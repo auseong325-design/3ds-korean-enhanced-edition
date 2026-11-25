@@ -1,16 +1,45 @@
 {
   "name": "nnid-settings",
   "summary": "닌텐도 네트워크 ID 설정(미국판 타이틀을 원본 그대로 설치): 한국 본체에서 필요한 message/KR_Hangeul/cave.msbt 제공",
-  "status": "초안 — 실기 미검증. cave.msbt가 없으면 한국 본체에서 실행 즉시 치명 오류가 난다",
+  "status": "실기 확인(2026-11-26): 실행, 키보드, PNID 연결, 글꼴, 본문·틀 한국어",
   "title_id": "000400100002C000",
   "version": 3072,
   "code_sha256": "608963179b1b148f724d833b3c03a335727d3b03ecd6885a8a190bf2bf18cb84",
-  "installs": ["000400100002C000", "0004001B00018002", "0004001B00018202"],
+  "installs": [
+    "000400100002C000",
+    "0004001B00018002",
+    "0004001B00018202"
+  ],
   "no_locale_txt": "locale.txt를 두면 오류 문구 아카이브를 타 지역 ID로 찾다 죽는다 (docs/ANALYSIS.md 4절)",
   "code_patch": "patch/code.s",
   "patch_format": "ips",
-  "files": [{"file": "font/nintendo.ttf", "from_build": "font/nintendo.ttf"}, {"file": "font/Hud.bcfnt", "from_extracted": "kor/000400300000A902_v15361/romfs/font/Hud_KR.bcfnt"}],
-  "web": [{"tree_from_extracted": "common/0004001B00018002_v9216/romfs", "html": [{"file": "index_US_English.html", "source": "content/html.json"}], "json": [{"file": "json/message_US_English.json", "source": "content/json.json"}]}],
+  "files": [
+    {
+      "file": "font/nintendo.ttf",
+      "from_build": "font/nintendo.ttf"
+    },
+    {
+      "file": "font/Hud.bcfnt",
+      "from_extracted": "kor/000400300000A902_v15361/romfs/font/Hud_KR.bcfnt"
+    }
+  ],
+  "web": [
+    {
+      "tree_from_extracted": "common/0004001B00018002_v9216/romfs",
+      "html": [
+        {
+          "file": "index_US_English.html",
+          "source": "content/html.json"
+        }
+      ],
+      "json": [
+        {
+          "file": "json/message_US_English.json",
+          "source": "content/json.json"
+        }
+      ]
+    }
+  ],
   "strings": [
     {
       "file": "message/KR_Hangeul/cave.msbt",
