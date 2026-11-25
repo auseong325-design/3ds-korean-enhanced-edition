@@ -5,13 +5,22 @@
   "title_id": "000400300000A902",
   "version": 15361,
   "code_sha256": "776bf72337e1204515a30d8f0ba594f3587a19f16598ac0012c2d3a3ed90092a",
-  "overlaps": ["luma/titles/000400300000A902/code.ips", "luma/titles/000400300000A902/romfs/message/KR_Hangeul/menu_msbt_LZ.bin"],
+  "overlaps": [
+    "luma/titles/000400300000A902/code.ips",
+    "luma/titles/000400300000A902/romfs/message/KR_Hangeul/menu_msbt_LZ.bin"
+  ],
   "code_patch": "patch/code.s",
   "patch_format": "ips",
   "strings": [
     {
       "file": "message/KR_Hangeul/menu_msbt_LZ.bin",
       "source": "strings/menu.json"
+    }
+  ],
+  "files": [
+    {
+      "file": "themeIcon/theme_JP_LZ.bin",
+      "from_extracted": "jpn/0004003000008202_v31745/romfs/themeIcon/theme_JP_LZ.bin"
     }
   ]
 }

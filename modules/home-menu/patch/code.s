@@ -250,29 +250,43 @@ cave_end:
     movne r0, #1
     b 0x002331EC
 
-; ── 테마·배지·마이 HOME 메뉴 (ZeroSkill1/CTR-Hacking "HOME Menu Patches" KOR, Unlicense) ──
-; 원본: https://github.com/ZeroSkill1/CTR-Hacking — 같은 내용을 이 파일에 옮겨 적었다. 근거: docs/ANALYSIS.md 3절.
+; ── 테마·배지·마이 HOME 메뉴: 순정(일·미·유럽판) 동작을 기준으로 직접 만든 것 ──
+; 이 기능들의 코드는 한국판에도 모두 있고 지역 검사로만 꺼져 있다(docs/ANALYSIS.md 3절). 한국을 다른 지역처럼 다루게 한다.
+; 같은 지점을 처음 공개한 것은 ZeroSkill1/CTR-Hacking(Unlicense)이다. 그쪽은 검사를 통째로 없애고, 여기서는 순정 구조를 남긴다.
+OPT_STOCK_BADGE equ 1       ; 1: 배지 데이터의 NNID 검사를 순정 그대로 둔다(PNID 연결 필요). 0: 검사를 건너뛴다(ZeroSkill과 같음)
 
-; Z1. 테마 extdata ID: 한국(지역 5)은 0을 돌려줘 테마를 열지 못한다. 항상 0x2CF(Anemone3DS 등과 같은 값).
+; T1. 테마 extdata ID(0x220944). 순정: JPN 0x2CC, USA 0x2CD, EUR 0x2CE, 그 밖의 지역 0(테마 없음).
+; 한국(지역 5)에 0x2CF를 더한다 — 다른 지역 값은 그대로다. 0x2CF는 ZeroSkill 패치·Anemone3DS 등 기존 한국판 테마 데이터와 같은 자리다.
 .org 0x00220944
-    mov r0, #0x200
-    add r0, r0, #0xCF
+    push {r4, r5, r6, lr}
+    bl 0x002320BC           ; 지역
     mov r1, #0
-    bx lr
+    cmp r0, #2
+    addls r0, r0, #0x2CC    ; 0~2 → 0x2CC~0x2CE (순정과 같음)
+    popls {r4, r5, r6, pc}
+    cmp r0, #5
+    moveq r0, #0x2C0
+    orreq r0, r0, #0x0F     ; 한국 → 0x2CF
+    movne r0, #0            ; 그 밖 → 0 (순정과 같음)
+    pop {r4, r5, r6, pc}
+.if . > 0x00220994
+    .error "T1이 원래 함수 크기를 넘는다"
+.endif
 
-; Z2. 배지 데이터를 읽을 때 act의 PrincipalId와 파일의 값을 비교하는 검사를 건너뛴다(항상 성공).
+; T2. 왼쪽 위 메뉴의 테마 관련 버튼(테마 변경, 마이 HOME 메뉴) 표시 스위치(0x280BD4).
+; 순정 코드는 "지역 == 5이면 숨김"이다. 비교 값을 없는 지역 번호로 바꿔 한국도 다른 지역처럼 보이게 한다.
+.org 0x00280BD4
+    cmp r5, #0xFF
+
+; 배지 버튼(0x280C14)은 순정 그대로 둔다: 일본은 항상, 그 밖의 지역(한국 포함)은 배지 데이터가 있을 때만 보인다.
+
+.if OPT_STOCK_BADGE == 0
+; T3·T4. 배지 데이터의 NNID(PrincipalId) 검사를 건너뛴다. 순정에서는 NNID가 연결돼 있어야 배지를 쓸 수 있다.
 .org 0x0026F528
     mov r0, #0
     pop {r4-r6, pc}
-
-; Z3. 배지 데이터를 만들 때 PrincipalId가 0이면 실패하는 검사를 건너뛴다.
 .org 0x0026F574
     b 0x0026F594
-
-; Z4. 왼쪽 위 메뉴의 테마 관련 버튼(테마 변경, 마이 HOME 메뉴)이 한국(지역 5)에서 숨는 것을 푼다.
-.org 0x00280BD4
-    mov r1, #0
-    nop
-    nop
+.endif
 
 .close
