@@ -1,0 +1,18 @@
+{
+  "name": "mset",
+  "summary": "본체 설정: 닌텐도 네트워크 ID 설정 진입, 비어 있는 한국어 문자열 채우기",
+  "status": "초안 — 실기 미검증",
+  "title_id": "0004001000027000",
+  "version": 7168,
+  "code_sha256": "0e09c8138426d69a49d7300fc78b5761950c72da74e77dd7f44603cc485e2f5b",
+  "installs": ["000400100002BF00"],
+  "code_patch": "patch/code.s",
+  "patch_format": "ips",
+  "strings": [
+    {
+      "file": "message_KR_LZ.bin",
+      "darc_path": "message_mset/KR_Hangeul/mset.msbt",
+      "source": "strings/mset.json"
+    }
+  ]
+}

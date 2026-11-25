@@ -1,0 +1,17 @@
+{
+  "name": "home-menu",
+  "summary": "HOME 메뉴: 비어 있는 한국어 문자열 채우기 (미버스·배지·마이 HOME 메뉴 등). 코드 패치는 분석 뒤 추가",
+  "status": "초안 — 실기 미검증",
+  "title_id": "000400300000A902",
+  "version": 15361,
+  "code_sha256": "776bf72337e1204515a30d8f0ba594f3587a19f16598ac0012c2d3a3ed90092a",
+  "overlaps": ["luma/titles/000400300000A902/code.ips", "luma/titles/000400300000A902/romfs/message/KR_Hangeul/menu_msbt_LZ.bin"],
+  "code_patch": "patch/code.s",
+  "patch_format": "ips",
+  "strings": [
+    {
+      "file": "message/KR_Hangeul/menu_msbt_LZ.bin",
+      "source": "strings/menu.json"
+    }
+  ]
+}

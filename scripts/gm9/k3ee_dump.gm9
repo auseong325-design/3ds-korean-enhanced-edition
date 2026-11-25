@@ -1,0 +1,69 @@
+# K3EE dump script (GodMode9 legacy .gm9 script, v1.9.2+ / v2.x)
+#
+# Put this file in  SD:/gm9/scripts/  and run it from
+#   GodMode9 -> HOME -> Scripts... -> k3ee_dump
+#
+# What it does (read-only on the console, writes only to the SD card):
+#   1. copies boot9.bin (needed by PC tools to decrypt titles) to 0:/gm9/out/k3ee/
+#   2. builds decrypted CIAs of every installed SysNAND system title into 0:/gm9/out/
+#   3. writes a small text file with console region / type for the project notes
+#
+# It does NOT copy console-unique secrets (OTP, movable.sed, SecureInfo, LFCS, tickets).
+# Needs roughly 400 MB free on the SD card and takes several minutes.
+
+set PREVIEW_MODE quick
+set ERRORMSG "K3EE dump stopped.\nCheck free space on the SD card\nand try again."
+set SUCCESSMSG "K3EE dump finished.\n \nCopy these to the PC:\n0:/gm9/out/*.cia\n0:/gm9/out/k3ee/"
+
+set K3OUT $[GM9OUT]/k3ee
+
+ask "K3EE dump\n \nRegion: $[REGION]\nSystem: $[RDTYPE] $[ONTYPE]\n \nThis builds decrypted CIAs of all\nSysNAND system titles into\n$[GM9OUT]\n(about 400 MB, several minutes).\n \nContinue?"
+
+mkdir $[K3OUT]
+
+# 1. boot9 (not console-unique; same on every retail 3DS)
+cp -w -n M:/boot9.bin $[K3OUT]/boot9.bin
+
+# 2. console summary (no serial number, no unique IDs)
+dumptxt $[K3OUT]/console.txt "region=$[REGION]"
+dumptxt -p $[K3OUT]/console.txt "type=$[RDTYPE] $[ONTYPE]"
+dumptxt -p $[K3OUT]/console.txt "hax=$[HAX]"
+dumptxt -p $[K3OUT]/console.txt "gm9=$[GM9VER]"
+dumptxt -p $[K3OUT]/console.txt "date=$[DATESTAMP]"
+
+# 3. system titles -> decrypted CIAs (standard build)
+# -o keeps going if a single title cannot be built (stubs etc.)
+set ERRORMSG "K3EE dump stopped while building CIAs."
+
+# system applications (System Settings, Mii Plaza, eShop, ...)
+for -r 1:/title/00040010 *.tmd
+    buildcia -o -s $[FORPATH]
+next
+
+# system applets (HOME Menu, Friend List, browser, ...)
+for -r 1:/title/00040030 *.tmd
+    buildcia -o -s $[FORPATH]
+next
+
+# system modules (act, friends, cfg, boss, ...)
+for -r 1:/title/00040130 *.tmd
+    buildcia -o -s $[FORPATH]
+next
+
+# system data archives
+for -r 1:/title/0004001b *.tmd
+    buildcia -o -s $[FORPATH]
+next
+for -r 1:/title/0004009b *.tmd
+    buildcia -o -s $[FORPATH]
+next
+for -r 1:/title/000400db *.tmd
+    buildcia -o -s $[FORPATH]
+next
+
+# firmware (NATIVE_FIRM etc.)
+for -r 1:/title/00040138 *.tmd
+    buildcia -o -s $[FORPATH]
+next
+
+echo "Done.\n \nCIAs: $[GM9OUT]\nboot9 + console.txt: $[K3OUT]"

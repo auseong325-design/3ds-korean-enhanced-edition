@@ -1,0 +1,20 @@
+{
+  "name": "memolib",
+  "summary": "미버스의 손글씨 입력 애플릿(전 지역 공통 타이틀을 원본 그대로 설치): 한국어 문자열을 코드에 넣는다(LayeredFS 사용 불가)",
+  "status": "초안 — 실기 미검증",
+  "title_id": "000400300000F602",
+  "version": 3072,
+  "code_sha256": "c198a6833cab9ce51c436020dc09b9fbbd548394f551bc5cc7d7224eeac0177d",
+  "installs": [
+    "000400300000F602"
+  ],
+  "code_patch": "patch/code.s",
+  "patch_format": "ips",
+  "code_includes": [
+    {
+      "name": "memo3ds_kr.msbt",
+      "msbt_from": "mes/US_English/memo3ds.msbt",
+      "source": "strings/memo3ds.json"
+    }
+  ]
+}

@@ -1,0 +1,62 @@
+{
+  "_comment": "scripts/setup_tools.py가 읽는 고정 버전 목록. sha256은 처음 받을 때 기록되고 이후 대조된다.",
+  "tools": {
+    "ctrtool": {
+      "version": "1.3.0",
+      "url": "https://github.com/3DSGuy/Project_CTR/releases/download/ctrtool-v1.3.0/ctrtool-v1.3.0-win_x64.zip",
+      "archive": "zip",
+      "check": "ctrtool.exe",
+      "purpose": "CIA/NCCH/ExeFS/RomFS 분석·추출",
+      "sha256": "8031dff3be72d0adb250fae1f969f27627e12a89ebc6dd074a15a75f87ddc949"
+    },
+    "makerom": {
+      "version": "0.19.0",
+      "url": "https://github.com/3DSGuy/Project_CTR/releases/download/makerom-v0.19.0/makerom-v0.19.0-win_x86_64.zip",
+      "archive": "zip",
+      "check": "makerom.exe",
+      "purpose": "CXI/CIA 빌드",
+      "sha256": "88df4455e60556374e202d507f54ee03fac7493ec9554ab853157524b6d69db0"
+    },
+    "3dstool": {
+      "version": "1.2.6",
+      "url": "https://github.com/dnasdw/3dstool/releases/download/v1.2.6/3dstool.zip",
+      "archive": "zip",
+      "check": "3dstool.exe",
+      "purpose": "RomFS 재빌드, code.bin BLZ 압축/해제",
+      "sha256": "481e20f445eb2f0f506d0d88cd750385bc8377670d681d6f66f584a176027806"
+    },
+    "darctool": {
+      "version": "1.2.0",
+      "url": "https://github.com/dnasdw/darctool/releases/download/v1.2.0/darctool.zip",
+      "archive": "zip",
+      "check": "darctool.exe",
+      "purpose": "darc 아카이브(HOME 메뉴 레이아웃 등) 풀기/묶기",
+      "sha256": "5a87cb59f5738faa8b25c8b7e585fd8affcae459823f2db5adab55a32fcff7f8"
+    },
+    "flips": {
+      "version": "198",
+      "url": "https://github.com/Alcaro/Flips/releases/download/v198/flips-windows.zip",
+      "archive": "zip",
+      "check": "flips.exe",
+      "purpose": "IPS/BPS 패치 생성·적용",
+      "sha256": "802bfb315dca08a2f765dd6864472ecbb2b482681045c573d5e4b657b8e5295d"
+    },
+    "armips": {
+      "version": "0.11.0",
+      "url": "https://github.com/Kingcom/armips/releases/download/v0.11.0/armips-v0.11.0-windows-x86.7z",
+      "archive": "7z",
+      "check": "armips.exe",
+      "purpose": "ARM 어셈블리 패치 작성",
+      "sha256": "ead4c8282867255c9e47cd8855383422d82e31908721405a5b7191b95125262b"
+    },
+    "ghidra": {
+      "version": "12.2",
+      "url": "https://github.com/NationalSecurityAgency/ghidra/releases/download/Ghidra_12.2_build/ghidra_12.2_PUBLIC_20261016.zip",
+      "archive": "zip",
+      "check": "ghidra_12.2_PUBLIC/ghidraRun.bat",
+      "purpose": "ARM11 코드 역공학 (JDK 25 필요)",
+      "large": true,
+      "sha256": "2c2cd776db3c1f6a097ba418922378ac3649cadd5e844a6f5f088ae628a7be67"
+    }
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "name": "olv",
+  "summary": "미버스 애플릿(일본판 타이틀을 원본 그대로 설치): 한국 본체에서 필요한 message/KR_Hangeul/cave.msbt 제공. Nimbus의 code.ips와 함께 쓴다",
+  "status": "초안 — 실기 미검증",
+  "title_id": "000400300000BC02",
+  "version": 4096,
+  "code_sha256": "d81d7feb85de1e8376d16ae6e2ba1b0d65083531f7c5699a1f10da5d46bab87e",
+  "installs": ["000400300000BC02", "0004001B00018102", "0004001B00018202"],
+  "overlaps": ["luma/titles/000400300000BC02/code.ips"],
+  "code_patch": "patch/code.s",
+  "patch_format": "ips",
+  "files": [{"file": "font/nintendo.ttf", "from_build": "font/nintendo.ttf"}, {"file": "font/Hud.bcfnt", "from_extracted": "kor/000400300000A902_v15361/romfs/font/Hud_KR.bcfnt"}],
+  "strings": [
+    {
+      "file": "message/KR_Hangeul/cave.msbt",
+      "new_from": "message/US_English/cave.msbt",
+      "source": "../_shared/cave.json"
+    }
+  ]
+}

@@ -1,0 +1,32 @@
+# 원본·작업 자료·도구는 저장소에 넣지 않는다 (Wii 프로젝트와 같은 규칙)
+/workspace/
+/tools/
+/external/
+/.venv/
+/.venv-linux/
+
+# 키·본체 고유 파일은 어디에 있든 제외
+boot9*.bin
+boot11*.bin
+otp*.bin
+otp*.mem
+movable.sed
+SecureInfo_*
+LocalFriendCodeSeed_*
+seeddb.bin
+aes_keys.txt
+*.cia
+*.cxi
+*.cfa
+*.3ds
+*.app
+ticket.db
+
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+.vscode/
+.idea/
+.claude/settings.local.json

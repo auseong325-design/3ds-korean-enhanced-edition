@@ -1,0 +1,10 @@
+{
+  "_comment": "미버스 손글씨 입력 애플릿(memolib)의 문자열 7개. 한국어 슬롯(KR_Hangeul)은 코드에 있지만 파일이 없어 직접 번역해 넣는다. 은 본체의 버튼 그림 글자다.",
+  "Dlog_SendCancel_OKbtn": "예",
+  "Dlog_SendCancel_NGbtn": "아니요",
+  "Button_Quit": "그만두기",
+  "Button_OK": "OK",
+  "Dlog_SendCancel_mes": "글 입력을 그만두시겠습니까?",
+  "MoveSlidebar": "캔버스 가장자리에 그리려면\n슬라이드 바를 좌우로 움직이십시오.",
+  "ReturnCanvas": " 캔버스를 가운데로 되돌리기"
+}

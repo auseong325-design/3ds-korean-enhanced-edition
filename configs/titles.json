@@ -1,0 +1,126 @@
+{
+  "_comment": "타이틀 ID 목록. 출처: 3dbrew Title list + ninupdates CSV (2026-11-25 대조). 버전은 ninupdates 기준 최신.",
+  "titles": [
+    {"id": "000400300000A902", "region": "kor", "kind": "applet", "name": "HOME Menu", "latest": 15361},
+    {"id": "0004003000008202", "region": "jpn", "kind": "applet", "name": "HOME Menu", "latest": 31745},
+    {"id": "0004003000008F02", "region": "usa", "kind": "applet", "name": "HOME Menu", "latest": 30720},
+    {"id": "0004003000009802", "region": "eur", "kind": "applet", "name": "HOME Menu", "latest": 29696},
+
+    {"id": "0004001000027000", "region": "kor", "kind": "app", "name": "System Settings (mset)", "latest": 7168},
+    {"id": "0004001000020000", "region": "jpn", "kind": "app", "name": "System Settings (mset)", "latest": 12289},
+    {"id": "0004001000021000", "region": "usa", "kind": "app", "name": "System Settings (mset)"},
+    {"id": "0004001000022000", "region": "eur", "kind": "app", "name": "System Settings (mset)"},
+
+    {"id": "000400100002BF00", "region": "jpn", "kind": "app", "name": "Nintendo Network ID Settings (act)", "missing_in_kor": true},
+    {"id": "000400100002C000", "region": "usa", "kind": "app", "name": "Nintendo Network ID Settings (act)", "missing_in_kor": true},
+    {"id": "000400100002C100", "region": "eur", "kind": "app", "name": "Nintendo Network ID Settings (act)", "missing_in_kor": true},
+
+    {"id": "000400300000BC02", "region": "jpn", "kind": "applet", "name": "Miiverse (olv)", "appid": "0x117", "missing_in_kor": true},
+    {"id": "000400300000BD02", "region": "usa", "kind": "applet", "name": "Miiverse (olv)", "appid": "0x117", "missing_in_kor": true},
+    {"id": "000400300000BE02", "region": "eur", "kind": "applet", "name": "Miiverse (olv)", "appid": "0x117", "missing_in_kor": true},
+    {"id": "0004003000008302", "region": "jpn", "kind": "applet", "name": "Miiverse posting (solv3)", "appid": "0x118", "missing_in_kor": true},
+    {"id": "0004003000008B02", "region": "usa", "kind": "applet", "name": "Miiverse posting (solv3)", "appid": "0x118", "missing_in_kor": true},
+    {"id": "000400300000BA02", "region": "eur", "kind": "applet", "name": "Miiverse posting (solv3)", "appid": "0x118", "missing_in_kor": true},
+    {"id": "000400300000F602", "region": "common", "kind": "applet", "name": "Miiverse library (memolib)", "appid": "0x209", "missing_in_kor": true},
+    {"id": "0004001B00018002", "region": "common", "kind": "data", "name": "NNID web data", "missing_in_kor": true},
+    {"id": "0004001B00018102", "region": "common", "kind": "data", "name": "Miiverse offline data", "missing_in_kor": true},
+    {"id": "0004001B00018202", "region": "common", "kind": "data", "name": "WebKit CROs (olv / NNID Settings)", "missing_in_kor": true},
+
+    {"id": "000400300000AF02", "region": "kor", "kind": "applet", "name": "Friend List"},
+    {"id": "0004003000008D02", "region": "jpn", "kind": "applet", "name": "Friend List"},
+    {"id": "000400300000B002", "region": "kor", "kind": "applet", "name": "Notifications"},
+    {"id": "0004003000008E02", "region": "jpn", "kind": "applet", "name": "Notifications"},
+    {"id": "000400300000AE02", "region": "kor", "kind": "applet", "name": "Internet Browser (spider)"},
+    {"id": "000400302000AE02", "region": "kor", "kind": "applet", "name": "Internet Browser (SKATER, New 3DS)"},
+    {"id": "0004003000008802", "region": "jpn", "kind": "applet", "name": "Internet Browser (spider)"},
+    {"id": "0004003020008802", "region": "jpn", "kind": "applet", "name": "Internet Browser (SKATER, New 3DS)"},
+    {"id": "000400300000CF02", "region": "kor", "kind": "applet", "name": "Error applet"},
+
+    {"id": "0004001000027900", "region": "kor", "kind": "app", "name": "Nintendo eShop (tiger)", "latest": 28673},
+    {"id": "0004001000020900", "region": "jpn", "kind": "app", "name": "Nintendo eShop (tiger)", "latest": 29696},
+    {"id": "000400300000E302", "region": "kor", "kind": "applet", "name": "eShop applet (mint)", "latest": 22530},
+    {"id": "000400300000C602", "region": "jpn", "kind": "applet", "name": "eShop applet (mint)", "latest": 22530},
+
+    {"id": "0004001020023100", "region": "jpn", "kind": "app", "name": "microSD Management (mcopy, New 3DS)", "missing_in_kor": true},
+    {"id": "0004001020024100", "region": "usa", "kind": "app", "name": "microSD Management (mcopy, New 3DS)", "missing_in_kor": true},
+    {"id": "0004001020025100", "region": "eur", "kind": "app", "name": "microSD Management (mcopy, New 3DS)", "missing_in_kor": true},
+
+    {"id": "0004001000027800", "region": "kor", "kind": "app", "name": "StreetPass Mii Plaza", "latest": 5120},
+    {"id": "0004001000020800", "region": "jpn", "kind": "app", "name": "StreetPass Mii Plaza"},
+    {"id": "0004001000021800", "region": "usa", "kind": "app", "name": "StreetPass Mii Plaza"},
+    {"id": "0004001000022800", "region": "eur", "kind": "app", "name": "StreetPass Mii Plaza"},
+
+    {"id": "0004001000020B00", "region": "jpn", "kind": "app", "name": "Nintendo Zone", "missing_in_kor": true},
+    {"id": "0004001000021B00", "region": "usa", "kind": "app", "name": "Nintendo Zone", "missing_in_kor": true},
+    {"id": "0004001000022B00", "region": "eur", "kind": "app", "name": "Nintendo Zone", "missing_in_kor": true},
+
+    {"id": "0004009B00014002", "region": "common", "kind": "data", "name": "Shared font (JPN/USA/EUR)"},
+    {"id": "0004009B00014102", "region": "common", "kind": "data", "name": "Shared font (CHN)"},
+    {"id": "0004009B00014202", "region": "common", "kind": "data", "name": "Shared font (KOR)"},
+    {"id": "0004009B00014302", "region": "common", "kind": "data", "name": "Shared font (TWN)"},
+
+    {"id": "0004013000001502", "region": "common", "kind": "sysmodule", "name": "am", "latest": 10245},
+    {"id": "0004013000001702", "region": "common", "kind": "sysmodule", "name": "cfg", "latest": 15360},
+    {"id": "0004013000002402", "region": "common", "kind": "sysmodule", "name": "ac", "latest": 9216},
+    {"id": "0004013000002902", "region": "common", "kind": "sysmodule", "name": "http", "latest": 14336},
+    {"id": "0004013000002C02", "region": "common", "kind": "sysmodule", "name": "nim", "latest": 14341},
+    {"id": "0004013000002F02", "region": "common", "kind": "sysmodule", "name": "ssl", "latest": 9217},
+    {"id": "0004013000003202", "region": "common", "kind": "sysmodule", "name": "friends (frd)", "latest": 21504},
+    {"id": "0004013000003402", "region": "common", "kind": "sysmodule", "name": "boss", "latest": 14337},
+    {"id": "0004013000003502", "region": "common", "kind": "sysmodule", "name": "news", "latest": 7168},
+    {"id": "0004013000003802", "region": "common", "kind": "sysmodule", "name": "act", "latest": 9216},
+    {"id": "0004013000008002", "region": "common", "kind": "sysmodule", "name": "ns", "latest": 23553}
+  ],
+  "groups": {
+    "pnid": {
+      "description": "1-A 단계(PNID·미버스): 한국판에 없는 계정/미버스 프런트엔드와 비교 대상",
+      "titles": [
+        "000400100002BF00", "000400100002C000", "000400100002C100",
+        "000400300000BC02", "000400300000BD02", "000400300000BE02",
+        "0004003000008302", "0004003000008B02", "000400300000BA02",
+        "000400300000F602", "0004001B00018002", "0004001B00018102", "0004001B00018202",
+        "0004001000027000", "0004001000020000", "0004001000021000", "0004001000022000",
+        "0004013000003802", "0004013000003202", "0004013000008002", "0004013000001702"
+      ]
+    },
+    "home": {
+      "description": "1-B 단계(HOME 메뉴 테마·배지·마이 HOME 메뉴): 지역별 HOME 메뉴",
+      "titles": ["000400300000A902", "0004003000008202", "0004003000008F02", "0004003000009802"]
+    },
+    "mcopy": {
+      "description": "microSD 관리 (New 3DS) + 이를 띄우는 본체 설정",
+      "titles": ["0004001020023100", "0004001020024100", "0004001020025100", "0004001000027000", "0004001000020000"]
+    },
+    "plaza": {
+      "description": "엇갈림 Mii 광장 (한국 지도 조사용)",
+      "titles": ["0004001000027800", "0004001000020800", "0004001000021800", "0004001000022800"]
+    },
+    "fonts": {
+      "description": "공유 시스템 글꼴 4종 (한글 출력 가능 범위 확인용)",
+      "titles": ["0004009B00014002", "0004009B00014102", "0004009B00014202", "0004009B00014302"]
+    },
+    "kor-base": {
+      "description": "한국판 기준선: HOME·설정·친구·알림·브라우저·e숍·오류 애플릿",
+      "titles": [
+        "000400300000A902", "0004001000027000", "000400300000AF02", "000400300000B002",
+        "000400300000AE02", "000400302000AE02", "000400300000CF02",
+        "0004001000027900", "000400300000E302", "0004001000027800"
+      ]
+    },
+    "sysmodules": {
+      "description": "네트워크·계정 관련 시스템 모듈 (지역 공통)",
+      "titles": [
+        "0004013000001502", "0004013000001702", "0004013000002402", "0004013000002902",
+        "0004013000002C02", "0004013000002F02", "0004013000003202", "0004013000003402",
+        "0004013000003502", "0004013000003802", "0004013000008002"
+      ]
+    },
+    "later": {
+      "description": "1-C/2군 후보: e숍·닌텐도 존 등 (지금은 받지 않아도 됨)",
+      "titles": [
+        "0004001000020900", "000400300000C602",
+        "0004001000020B00", "0004001000021B00", "0004001000022B00"
+      ]
+    }
+  }
+}

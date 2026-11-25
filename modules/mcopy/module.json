@@ -1,0 +1,22 @@
+{
+  "name": "mcopy",
+  "summary": "microSD 관리(New 3DS 전용, 일본판 타이틀을 원본 그대로 설치): 한국 본체에서 찾는 message_KR_LZ.bin과 font/Hud_KR.bcfnt 제공. 본체 설정의 진입 차단 해제는 modules/mset에 있다",
+  "status": "초안 — 실기 미검증",
+  "title_id": "0004001020023100",
+  "luma_title_id": "0004001000023100",
+  "version": 2049,
+  "code_sha256": "c4d620ed9992f5aab5b1056358394905847a53b188eed6f637eaf3baf0488ca0",
+  "installs": ["0004001020023100"],
+  "files": [{"file": "font/Hud_KR.bcfnt", "from_extracted": "kor/0004001000027000_v7168/romfs/font/Hud_KR.bcfnt"}],
+  "darc": [
+    {
+      "file": "message_KR_LZ.bin",
+      "members": {
+        "message_hud/KR_Hangeul/hud.msbt": {"from": "kor/0004001000027000_v7168/romfs/message_KR_LZ.bin::message_hud/KR_Hangeul/hud.msbt"},
+        "message_hud/KR_Hangeul/RI.mstl": {"from": "kor/0004001000027000_v7168/romfs/message_KR_LZ.bin::message_hud/KR_Hangeul/RI.mstl"},
+        "message_mcopy/KR_Hangeul/mcopy.msbt": {"from": "usa/0004001020024100_v1025/romfs/message_US_LZ.bin::message_mcopy/US_English/mcopy.msbt", "strings": "strings/mcopy.json"},
+        "message_mcopy/KR_Hangeul/RI.mstl": {"from": "usa/0004001020024100_v1025/romfs/message_US_LZ.bin::message_mcopy/US_English/RI.mstl"}
+      }
+    }
+  ]
+}

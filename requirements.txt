@@ -1,0 +1,7 @@
+# PC 분석 도구용 파이썬 패키지 (.venv에 설치)
+pyctr==0.7.6
+pycryptodomex==3.24.2
+capstone==5.0.9
+unicorn==2.1.4
+pytest==9.2.0
+fonttools==4.68.0
