@@ -63,3 +63,13 @@ def test_merge_ips_combines_and_rejects_overlap():
     assert ips_ranges(pa) == [(4, 8)]
     with pytest.raises(ValueError):
         merge_ips(original, pa, pc)
+
+
+def test_merge_ips_allows_identical_overlap():
+    from k3ee.ips import apply_ips, make_ips, merge_ips
+
+    original = bytes(32)
+    a = bytearray(original); a[4:8] = b"SAME"
+    b = bytearray(original); b[4:8] = b"SAME"; b[20:22] = b"XY"
+    merged = apply_ips(original, merge_ips(original, make_ips(original, bytes(a)), make_ips(original, bytes(b))))
+    assert merged[4:8] == b"SAME" and merged[20:22] == b"XY"

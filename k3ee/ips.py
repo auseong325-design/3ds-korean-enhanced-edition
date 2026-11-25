@@ -107,10 +107,13 @@ def ips_ranges(patch: bytes) -> list[tuple[int, int]]:
 def merge_ips(original: bytes, first: bytes, second: bytes) -> bytes:
     """두 IPS를 하나로 합친다(다른 프로젝트의 code.ips와 함께 쓰기 위한 것).
 
-    둘이 같은 바이트를 건드리면 ValueError. 결과는 `original`에 둘을 차례로 적용한 것과 같다.
+    둘이 같은 바이트를 다르게 고치면 ValueError(같은 값으로 고치는 겹침은 허용). 결과는 `original`에 둘을 차례로 적용한 것과 같다.
     """
+    a = apply_ips(original, first)
+    b = apply_ips(original, second)
     for a0, a1 in ips_ranges(first):
         for b0, b1 in ips_ranges(second):
-            if a0 < b1 and b0 < a1:
-                raise ValueError(f"두 패치가 겹친다: {a0:#x}-{a1:#x} / {b0:#x}-{b1:#x}")
-    return make_ips(original, apply_ips(apply_ips(original, first), second))
+            lo, hi = max(a0, b0), min(a1, b1)
+            if lo < hi and a[lo:hi] != b[lo:hi]:
+                raise ValueError(f"두 패치가 같은 바이트를 다르게 고친다: {lo:#x}-{hi:#x}")
+    return make_ips(original, apply_ips(a, second))

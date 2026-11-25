@@ -250,4 +250,29 @@ cave_end:
     movne r0, #1
     b 0x002331EC
 
+; ── 테마·배지·마이 HOME 메뉴 (ZeroSkill1/CTR-Hacking "HOME Menu Patches" KOR, Unlicense) ──
+; 원본: https://github.com/ZeroSkill1/CTR-Hacking — 같은 내용을 이 파일에 옮겨 적었다. 근거: docs/ANALYSIS.md 3절.
+
+; Z1. 테마 extdata ID: 한국(지역 5)은 0을 돌려줘 테마를 열지 못한다. 항상 0x2CF(Anemone3DS 등과 같은 값).
+.org 0x00220944
+    mov r0, #0x200
+    add r0, r0, #0xCF
+    mov r1, #0
+    bx lr
+
+; Z2. 배지 데이터를 읽을 때 act의 PrincipalId와 파일의 값을 비교하는 검사를 건너뛴다(항상 성공).
+.org 0x0026F528
+    mov r0, #0
+    pop {r4-r6, pc}
+
+; Z3. 배지 데이터를 만들 때 PrincipalId가 0이면 실패하는 검사를 건너뛴다.
+.org 0x0026F574
+    b 0x0026F594
+
+; Z4. 왼쪽 위 메뉴의 테마 관련 버튼(테마 변경, 마이 HOME 메뉴)이 한국(지역 5)에서 숨는 것을 푼다.
+.org 0x00280BD4
+    mov r1, #0
+    nop
+    nop
+
 .close
