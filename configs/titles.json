@@ -45,10 +45,21 @@
     {"id": "0004001020024100", "region": "usa", "kind": "app", "name": "microSD Management (mcopy, New 3DS)", "missing_in_kor": true},
     {"id": "0004001020025100", "region": "eur", "kind": "app", "name": "microSD Management (mcopy, New 3DS)", "missing_in_kor": true},
 
+    {"id": "0004001000027700", "region": "kor", "kind": "app", "name": "Mii Maker", "latest": 16},
+
     {"id": "0004001000027800", "region": "kor", "kind": "app", "name": "StreetPass Mii Plaza", "latest": 5120},
     {"id": "0004001000020800", "region": "jpn", "kind": "app", "name": "StreetPass Mii Plaza"},
     {"id": "0004001000021800", "region": "usa", "kind": "app", "name": "StreetPass Mii Plaza"},
     {"id": "0004001000022800", "region": "eur", "kind": "app", "name": "StreetPass Mii Plaza"},
+
+    {"id": "0004000E00027800", "region": "kor", "kind": "update", "name": "StreetPass Mii Plaza", "input_version": 9216},
+    {"id": "0004008C00027800", "region": "kor", "kind": "dlc", "name": "StreetPass Mii Plaza", "input_version": 0},
+    {"id": "0004000E00021800", "region": "usa", "kind": "update", "name": "StreetPass Mii Plaza", "input_version": 14432},
+    {"id": "0004008C00021800", "region": "usa", "kind": "dlc", "name": "StreetPass Mii Plaza", "input_version": 32},
+    {"id": "0004000E00022800", "region": "eur", "kind": "update", "name": "StreetPass Mii Plaza", "input_version": 14448},
+    {"id": "0004008C00022800", "region": "eur", "kind": "dlc", "name": "StreetPass Mii Plaza", "input_version": 48},
+    {"id": "0004000E00020800", "region": "jpn", "kind": "update", "name": "StreetPass Mii Plaza", "input_version": 14464},
+    {"id": "0004008C00020800", "region": "jpn", "kind": "dlc", "name": "StreetPass Mii Plaza", "input_version": 32},
 
     {"id": "0004001000020B00", "region": "jpn", "kind": "app", "name": "Nintendo Zone", "missing_in_kor": true},
     {"id": "0004001000021B00", "region": "usa", "kind": "app", "name": "Nintendo Zone", "missing_in_kor": true},

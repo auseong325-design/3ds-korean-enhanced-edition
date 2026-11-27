@@ -5,3 +5,4 @@ capstone==5.0.9
 unicorn==2.1.4
 pytest==9.2.0
 fonttools==4.68.0
+pillow==13.0.0

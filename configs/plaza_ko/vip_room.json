@@ -1,0 +1,11 @@
+{
+ "dlg_no_one_00": "아직 VIP인 Mii가\r\n없습니다.",
+ "dlg_no_one_01": "마음에 드는 소중한 Mii를\r\nVIP로 지정해 보세요.",
+ "dlg_remove_00": "VIP 룸에서\r\n내보냈습니다.",
+ "low_miis_num": "VIP인 Mii: [0]명 / 100명",
+ "dlg_vip_op_00": "엇갈림 Mii 광장 프리미엄을\r\n구입해 주셔서 감사합니다!",
+ "dlg_vip_op_01": "이곳에서는...",
+ "dlg_vip_op_02": "VIP로 지정한 Mii를\r\n한꺼번에 볼 수 있어요.",
+ "dlg_vip_op_03": "VIP인 Mii는 많이 엇갈려도\r\n계속 광장에 남아 있어요.",
+ "dlg_vip_op_04": "마음에 드는 Mii를\r\nVIP로 지정해 주세요."
+}

@@ -1,0 +1,18 @@
+{
+ "msg_legend2_support_call": "고용하기",
+ "msg_legend2_support_call_cancel": "그만두기",
+ "msg_legend2_support_info_shield": "게임 코인 [SUPPORT_COIN]개로 방패를 부수는\r\n방랑 용사를 고용한다.",
+ "msg_legend2_support_info_barrier": "게임 코인 [SUPPORT_COIN]개로 장치를 푸는\r\n방랑 용사를 고용한다.",
+ "msg_legend2_support_info_surprise": "게임 코인 [SUPPORT_COIN]개로\r\n방랑 용사에게 정찰을 맡긴다.",
+ "msg_legend2_support_info_cancel": "토끼에게 의지하지 않고\r\n싸운다.",
+ "msg_legend2_support_in": "괜찮으시다면\r\n제가 도와드릴게요!",
+ "msg_legend2_support_in_first": "아! 공짜는 아니에요.\r\n게임 코인을 받습니다!",
+ "msg_legend2_support_in_surprise_00": "왠지 불길한\r\n예감이 들어요...",
+ "msg_legend2_support_in_surprise_01": "방랑 용사를 고용해서\r\n정찰을 부탁하면 어떨까요?",
+ "msg_legend2_support_out": "방랑 용사님!\r\n부탁드려요~!!",
+ "msg_legend2_support_wander_hero_in": "방랑 용사가\r\n도착했다!",
+ "msg_legend2_support_wander_hero_out": "방랑 용사는\r\n임무를 마치고 돌아갔다.",
+ "msg_legend2_support_cancel_out": "곤란하실 때\r\n또 올게요.",
+ "msg_legend2_support_short_coin_00": "도와드리러 왔는데\r\n게임 코인이 부족한 것 같네요.",
+ "msg_legend2_support_short_coin_01": "공짜로는 일할 수 없어요.\r\n다음 기회에 봬요!"
+}

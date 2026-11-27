@@ -1,0 +1,15 @@
+{
+ "invalid_text": "nil",
+ "vip_room_menu_item_00": "VIP로 지정",
+ "vip_room_menu_item_01": "예",
+ "vip_room_menu_item_02": "아니요",
+ "vip_room_menu_item_04": "아니요",
+ "vip_room_menu_item_03": "VIP 해제",
+ "vip_room_menu_item_05": "해제",
+ "vip_room_notice_00": "VIP로 지정하시겠어요?",
+ "vip_room_notice_01": "VIP 룸이\r\n가득 찼습니다.",
+ "vip_room_notice_03": "VIP 룸에서\r\n내보내시겠어요?",
+ "vip_room_annotation_00": "VIP 룸에서 Mii를\r\n내보내 주세요.",
+ "vip_room_dlg_entry_00": "[MII_NAME] 님이\r\nVIP가 됐습니다!",
+ "vip_room_dlg_entry_01": "VIP는 VIP 룸에서\r\n한꺼번에 볼 수 있습니다."
+}

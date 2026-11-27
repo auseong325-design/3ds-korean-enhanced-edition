@@ -1,0 +1,16 @@
+{
+ "map_repeat_time": "x[0]",
+ "map_repeat_time_edge": "x[0]",
+ "dlg_map_clear_00": "일본 전 지역 제패!\r\n축하합니다!!",
+ "dlg_map_clear_01": "사실\r\n일본 지도만...",
+ "dlg_map_clear_02": "몇 번이든 다시\r\n색칠할 수 있답니다!",
+ "dlg_map_clear_03": "일본 지도 화면에서\r\n버튼을 눌러...",
+ "dlg_map_clear_04": "한 번 더\r\n색칠해 봐요!",
+ "dlg_map_repeat_caption_00": "한 번 더",
+ "dlg_map_repeat_00": "엇갈림 지도(일본)를\r\n처음부터 다시 하시겠어요?",
+ "dlg_map_repeat_yes_00": "한 번 더!",
+ "dlg_map_repeat_no_00": "안 할래요",
+ "dlg_map_repeat_01": "처음부터 시작됩니다.\r\n괜찮으시겠어요?",
+ "dlg_map_repeat_yes_01": "좋아요!",
+ "dlg_map_repeat_no_01": "그건 좀..."
+}

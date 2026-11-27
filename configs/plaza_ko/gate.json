@@ -1,0 +1,19 @@
+{
+ "caption_balloon_00": "말풍선",
+ "annouce_birthday_ticket_00": "상으로\r\n모자 티켓을 선물할게요!",
+ "annouce_birthday_ticket_01": "모자 교환소에서\r\n상품과 교환해 보세요.",
+ "birthday_00": "[MONTH]월 [DAY]일생이에요",
+ "birthday_01": "오늘이 생일이에요",
+ "birthday_02": "내일이 생일이에요",
+ "birthday_03": "어제가 생일이었어요",
+ "birthday_cap": "생일",
+ "dlg_broken_premium_00": "죄송합니다!",
+ "dlg_broken_premium_01": "엇갈림 Mii 광장 프리미엄의\r\n데이터가 손상되어\r\n인사를 생략합니다.",
+ "dlg_broken_premium_02": "｢설정｣의 ｢기타｣에서\r\n엇갈림 Mii 광장 프리미엄을\r\n삭제한 다음...",
+ "dlg_broken_premium_03": "엇갈림 생일이나 VIP 룸에서\r\n다시 다운로드해 주세요.",
+ "newly_arrived_quick": "[0]의\r\n[1]입니다~\r\n[2]",
+ "now_encount_T_headcount": "이번 입장",
+ "now_encount_sdwT_headcount": "이번 입장",
+ "unitT_headcount": "명",
+ "unit_sdwT_headcount": "명"
+}
