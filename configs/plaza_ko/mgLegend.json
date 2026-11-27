@@ -10,7 +10,7 @@
  "dlg_choice_rabbit_first_01": "미사용",
  "dlg_rabbit_first_00": "토끼 서포트란...",
  "dlg_rabbit_first_01": "토끼 서포트를 사용하겠는가?",
- "dlg_rabbit_first_02": "알겠네!\r\n이 설정은 언제든지\r\n바꿀 수 있다네.",
+ "dlg_rabbit_first_02": "토끼 서포트를\r\n[0][Kor:Particle char=\"ni\" ]로\r\n설정했네!",
  "dlg_belt_rabbit_first_02": "토끼 서포트",
  "dlg_rabbit_first_00_00": "위기에 빠졌을 때\r\n토끼가 도와주는 기능이라네.",
  "dlg_rabbit_first_00_01": "방패로 몸을 지키는\r\n고스트나...",

@@ -65,6 +65,7 @@
     {"id": "0004001000021B00", "region": "usa", "kind": "app", "name": "Nintendo Zone", "missing_in_kor": true},
     {"id": "0004001000022B00", "region": "eur", "kind": "app", "name": "Nintendo Zone", "missing_in_kor": true},
 
+    {"id": "0004009B00010202", "region": "common", "kind": "data", "name": "Mii data (CFL_Res)"},
     {"id": "0004009B00014002", "region": "common", "kind": "data", "name": "Shared font (JPN/USA/EUR)"},
     {"id": "0004009B00014102", "region": "common", "kind": "data", "name": "Shared font (CHN)"},
     {"id": "0004009B00014202", "region": "common", "kind": "data", "name": "Shared font (KOR)"},

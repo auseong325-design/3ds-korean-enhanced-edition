@@ -16,8 +16,13 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from k3ee.lz import decompress
 from k3ee.paths import BUILD, CONFIGS, EXTRACTED
 from k3ee import bcfnt
-from k3ee.plaza import CONTROL, gfa_members, localize, merge_table, messages, row_ids, static_particles, table_records, translatable
+from k3ee.plaza import CONTROL, gfa_members, localize, merge_table, messages, row_ids, table_records, translatable
+from k3ee.plaza_dlc import korean_region_files, korean_update_files
 from k3ee.plaza_font import extend
+from k3ee.plaza_port import (compile_hook, install_particle_hook, korean_exheader, patch_code,
+                             skip_meet3_patch_prompt)
+
+ROOT = Path(__file__).resolve().parents[1]
 from k3ee.titles import load_catalog
 
 REGIONS = ("kor", "usa", "jpn", "eur")
@@ -94,35 +99,58 @@ def korean_styles(data):
     return re.sub(rb"\\font\\[^\x00]+?\.bcfnt", font_path, data)
 
 
+DONOR = "jpn"          # 후기 실행부·리소스의 기반 지역. 한국 정발이 옮긴 원판과 같다.
+COMPARE = "usa"        # 같은 빌드의 다른 지역. 코드에서 지역 값 위치를 찾는 데 쓴다.
+LANG_DIR = {"kor": "KR_Hangeul", "jpn": "JP_Japanese", "usa": "US_English"}
+
+
 def stage_runtime(roots, out):
-    # PC 작업용. 한국 타이틀과 저장소 식별자는 원본에 두고 코드 배치만 이식한다.
-    korean, donor = (roots[r, "update"] for r in ("kor", "usa"))
-    header = bytearray((korean / "exheader.bin").read_bytes()[:0x400])
+    """후기 일본판 실행 코드에 한국판 고유 ID를 넣고, 실행 헤더를 한국 타이틀로 맞춘다."""
+    korean, donor, other = (roots[r, "update"] for r in ("kor", DONOR, COMPARE))
     source = (donor / "exheader.bin").read_bytes()
     code = (donor / "exefs/code.bin").read_bytes()
     pages = sum(struct.unpack_from("<I", source, start + 4)[0] for start in (16, 32, 48))
-    if len(code) != pages * 4096 or source[:8] != header[:8]:
+    if len(code) != pages * 4096:
         raise ValueError("광장 코드 배치 불일치")
-    header[0x10:0x40] = source[0x10:0x40]
+    code, report = patch_code(code, (other / "exefs/code.bin").read_bytes(),
+                              (korean / "exefs/code.bin").read_bytes())
+    header = korean_exheader(source, (korean / "exheader.bin").read_bytes())
+    # v9 세이브를 옮긴 뒤 닫힌 e숍에서 1세대 게임 2.0 콘텐츠를 받으려는 안내를 끈다(DLC에 이미 있음).
+    code, skipped = skip_meet3_patch_prompt(code)
+    report.update(skipped)
+    # 정발처럼 [Kor:Particle] 표시를 받침에 맞는 조사로 바꾸는 처리를 되살린다.
+    code, header, report["particle_hook"] = install_particle_hook(
+        code, header, lambda address: compile_hook(ROOT / "modules/plaza", out / "particle-hook", address))
     dest = out / "runtime-work"
     dest.mkdir()
     (dest / "exheader.bin").write_bytes(header)
     (dest / "code.bin").write_bytes(code)
+    return report
 
 
 def stage_update(roots, out):
     """후기 실행부용 업데이트 RomFS와 4지역 교환 목록을 구성한다."""
     romfs = out / "romfs"
-    for region in ("kor", "usa"):
-        source = roots[region, "update"] / "romfs"
-        for entry in source.iterdir():
-            if entry.name == "message":
-                continue
-            dest = romfs / entry.name
-            if entry.is_dir():
-                shutil.copytree(entry, dest, dirs_exist_ok=True)
-            else:
-                shutil.copyfile(entry, dest)
+    # 후기판 리소스가 기반이다. 정발 v9의 리소스는 후기판에서 구조가 바뀌어(예: region_kor의
+    # park/layout/main.gfa는 후기 코드가 찾는 button_pos_mask가 없음) 그대로 섞으면 멈춘다.
+    # 정발에서는 한국어 테두리 글꼴만 가져오고, 그림 속 한글은 따로 합친다.
+    donor = roots[DONOR, "update"] / "romfs"
+    for entry in donor.iterdir():
+        if entry.name == "message":
+            continue
+        dest = romfs / entry.name
+        if entry.is_dir():
+            shutil.copytree(entry, dest)
+        else:
+            shutil.copyfile(entry, dest)
+    for font in (roots["kor", "update"] / "romfs/font/LA4").glob("KR_*.bcfnt"):
+        shutil.copyfile(font, romfs / "font/LA4" / font.name)
+    # 정발 업데이트의 한국 전용 그림(엇갈림 배틀 아이콘)을 후기판 공통 파일에 옮긴다.
+    # 후기판에서 일본어 글자가 든 그림(광장 간판, 커뮤니티 안내)은 영어·유럽판처럼 글자 없는
+    # 공통 그림을 그대로 쓴다.
+    korean_art, korean_art_report = korean_update_files(donor, roots["kor", "update"] / "romfs")
+    for rel, data in korean_art.items():
+        (romfs / rel).write_bytes(data)
     font_title = next(
         title for title in load_catalog()["titles"] if title["name"] == "Shared font (KOR)"
     )
@@ -147,7 +175,8 @@ def stage_update(roots, out):
     if selected != set.union(*by_region.values()):
         raise ValueError("후기 교환 목록에 지역 한정 항목이 누락됨")
     return {"counts": {region: len(items) for region, items in by_region.items()},
-            "added_to_kor": sorted(selected - by_region["kor"])}
+            "added_to_kor": sorted(selected - by_region["kor"]),
+            "korean_update_art": korean_art_report}
 
 
 def extend_fonts(romfs, working):
@@ -204,63 +233,226 @@ def new_rows(korean, english):
     return added
 
 
-def build(out, *, azahar_mod=False):
+def source_cia(root):
+    """추출에 쓴 원본 CIA. 받은 파일 폴더(또는 PLAZA_CIA_DIR)에서 이름과 해시로 찾는다."""
+    import os
+
+    info = json.loads((root / "info.json").read_text("utf8"))
+    folder = Path(os.environ.get("PLAZA_CIA_DIR", Path.home() / "Downloads"))
+    path = folder / info["source"]
+    if not path.exists():
+        raise FileNotFoundError(f"원본 CIA가 없음: {path}")
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for block in iter(lambda: stream.read(1 << 22), b""):
+            digest.update(block)
+    if digest.hexdigest() != info["source_sha256"]:
+        raise ValueError(f"원본 CIA 해시 불일치: {path}")
+    return path
+
+
+def _read_cia(path, work, indices=None):
+    """공식 CIA에서 인증서 사슬·티켓·TMD와 복호화한 콘텐츠(번호 → 파일)를 꺼낸다."""
+    from k3ee.paths import ensure_boot9
+    from pyctr.type.cia import CIAReader, CIASection
+    from pyctr.type.ncch import NCCHSection
+
+    ensure_boot9()
+    work.mkdir(parents=True, exist_ok=True)
+    apps = {}
+    with CIAReader(path) as cia:
+        parts = []
+        for section in (CIASection.CertificateChain, CIASection.Ticket, CIASection.TitleMetadata):
+            with cia.open_raw_section(section) as stream:
+                parts.append(stream.read())
+        for index, ncch in cia.contents.items():
+            if indices is not None and index not in indices:
+                continue
+            apps[index] = work / f"{index:04x}.app"
+            with ncch.open_raw_section(NCCHSection.FullDecrypted) as data, apps[index].open("xb") as dest:
+                shutil.copyfileobj(data, dest, 1 << 22)
+    return parts[0], bytearray(parts[1]), bytearray(parts[2]), apps
+
+
+def prepare_dlc(roots, work):
+    """한국판 ID DLC의 콘텐츠 13개(복호화된 NCCH)와 TMD·티켓·인증서를 만든다.
+
+    - 콘텐츠 1–12: 기반 지역 DLC 그대로. 엇갈림 배틀(1)에는 정발 한국판의 한국풍 그림을 합친다.
+    - 콘텐츠 0(DLC 정보): 정발 한국판 것(한국어 SMDH·제품 코드)을 바탕으로 RomFS의 콘텐츠 정보를
+      12개 게임용으로 바꾼다. 정발처럼 `ContentInfoArchive_KOR_ko.bin`이고 설명 칸은 비운다.
+    - 모든 NCCH의 타이틀 ID·제품 코드를 한국판 DLC 것으로 바꾼다.
+    """
+    from k3ee.plaza_cia import (assemble_ncch, build_romfs, content_info_archive, ncch_parts,
+                                retitle, set_content, set_ncch_identity)
+
+    tool = ROOT / "tools/3dstool/3dstool.exe"
+    korean_info = json.loads((roots["kor", "dlc"] / "info.json").read_text("utf8"))
+    korean_dlc = int(korean_info["title_id"], 16)
+    product = korean_info["contents"]["0"]["product_code"].encode("ascii")
+    certs, ticket, tmd, apps = _read_cia(source_cia(roots[DONOR, "dlc"]), work / "donor")
+    # 엇갈림 배틀(콘텐츠 1)에 정발 한국판의 한국풍 병사·UI 그림을 합친다.
+    late_romfs = roots[DONOR, "dlc"] / "content1/romfs"
+    files, merged = korean_region_files(late_romfs, roots["kor", "dlc"] / "content1/romfs")
+    rebuild_cfa(apps[1], late_romfs, files, work / "content1")
+    # 콘텐츠 0은 정발 한국판 것을 바탕으로 한다.
+    _, _, _, korean_apps = _read_cia(source_cia(roots["kor", "dlc"]), work / "korean", {0})
+    parts = ncch_parts(tool, korean_apps[0], work / "content0")
+    tree = work / "content0/romfs-tree"
+    donor_root = roots[DONOR, "dlc"] / "romfs"
+    shutil.copytree(roots["kor", "dlc"] / "romfs", tree)
+    archive = next(donor_root.glob("ContentInfoArchive_*.bin")).read_bytes()
+    (tree / "ContentInfoArchive_KOR_ko.bin").write_bytes(content_info_archive(archive))
+    shutil.copyfile(donor_root / "MetaDataContentHeader.bin", tree / "MetaDataContentHeader.bin")
+    build_romfs(tool, tree, parts["romfs"])
+    assemble_ncch(tool, "cfa", apps[0], {k: v for k, v in parts.items() if k in ("header", "exefs", "romfs")})
+    for path in apps.values():
+        set_ncch_identity(path, korean_dlc, product)
+    retitle(tmd, ticket, korean_dlc, struct.unpack_from(">H", tmd, 0x1DC)[0])
+    for index, path in apps.items():
+        set_content(tmd, index, path)
+    return certs, ticket, tmd, apps, {"title_id": f"{korean_dlc:016X}", "contents": len(apps),
+                                      "korean_battle_art": merged}
+
+
+def stage_azahar_dlc(roots, out):
+    """Azahar용 한국판 ID DLC: SD의 title/<상위>/<하위>/content/00000000.tmd와
+    content/00000000/<콘텐츠 ID>.app(복호화된 NCCH). Azahar는 서명을 검사하지 않는다."""
+    from k3ee.plaza_cia import tmd_chunks
+
+    work = out.parent / "dlc-work"
+    _, _, tmd, apps, report = prepare_dlc(roots, work)
+    korean_dlc = int(report["title_id"], 16)
+    title = out / f"{korean_dlc >> 32:08x}" / f"{korean_dlc & 0xFFFFFFFF:08x}" / "content"
+    (title / "00000000").mkdir(parents=True)
+    for chunk in tmd_chunks(tmd):
+        shutil.move(apps[chunk["index"]], title / "00000000" / f"{chunk['id']:08x}.app")
+    (title / "00000000.tmd").write_bytes(tmd)
+    shutil.rmtree(work)
+    return report
+
+
+UPDATE_VERSION = 14464   # 일본판 후기 업데이트와 같은 번호. 정발 v9216보다 커서 업데이트로 설치된다.
+
+
+def stage_cia(roots, out):
+    """실기 설치용 CIA 두 개: 업데이트(0004000E00027800)와 DLC(0004008C00027800).
+
+    업데이트는 정발 한국판 v9 업데이트의 NCCH 머리·로고·평문 영역에 이 빌드의 실행 헤더·코드·
+    RomFS와 정발 아이콘(SMDH)을 넣는다. 코드는 압축하지 않으므로 실행 헤더의 압축 표시를 끈다.
+    일본판 후기 업데이트의 두 번째 콘텐츠(일본어 전자 설명서)는 정발 업데이트에 없어 넣지 않는다.
+    """
+    from k3ee.plaza_cia import (assemble_ncch, build_exefs, build_romfs, keep_contents, ncch_parts,
+                                retitle, set_content, write_cia)
+
+    tool = ROOT / "tools/3dstool/3dstool.exe"
+    work = out / "cia-work"
+    report = {}
+    certs, ticket, tmd, apps = _read_cia(source_cia(roots["kor", "update"]), work / "update", {0})
+    parts = ncch_parts(tool, apps[0], work / "update/parts")
+    exheader = bytearray((out / "runtime-work/exheader.bin").read_bytes())
+    exheader[0x0D] &= ~0x01          # .code 압축 표시
+    parts["exh"].write_bytes(exheader)
+    icon = (roots["kor", "update"] / "exefs/icon.bin").read_bytes()
+    parts["exefs"].write_bytes(build_exefs([(".code", (out / "runtime-work/code.bin").read_bytes()), ("icon", icon)]))
+    build_romfs(tool, out / "romfs", parts["romfs"])
+    program = work / "update/plaza-update.cxi"
+    assemble_ncch(tool, "cxi", program, parts)
+    tmd = keep_contents(tmd, {0})
+    update_id = int(json.loads((roots["kor", "update"] / "info.json").read_text("utf8"))["title_id"], 16)
+    retitle(tmd, ticket, update_id, UPDATE_VERSION)
+    set_content(tmd, 0, program)
+    report["update"] = write_cia(out / "cia/plaza-update-kor.cia", certs, bytes(ticket), bytes(tmd), {0: program})
+    certs, ticket, tmd, apps, report["dlc_contents"] = prepare_dlc(roots, work / "dlc")
+    report["dlc"] = write_cia(out / "cia/plaza-dlc-kor.cia", certs, bytes(ticket), bytes(tmd), apps)
+    shutil.rmtree(work)
+    return report
+
+
+def rebuild_cfa(path, romfs_dir, replacements, work):
+    """복호화된 CFA(RomFS만 있는 콘텐츠)의 RomFS를 파일 몇 개를 바꿔 다시 만든다(3dstool)."""
+    import subprocess
+
+    tool = ROOT / "tools/3dstool/3dstool.exe"
+    if work.exists():
+        shutil.rmtree(work)
+    tree = work / "romfs"
+    shutil.copytree(romfs_dir, tree)
+    for rel, data in replacements.items():
+        (tree / rel).write_bytes(data)
+    (work / "header.bin").write_bytes(path.read_bytes()[:0x200])
+    subprocess.run([str(tool), "-ctf", "romfs", str(work / "romfs.bin"), "--romfs-dir", str(tree)],
+                   check=True, capture_output=True)
+    subprocess.run([str(tool), "-ctf", "cfa", str(work / "out.cfa"), "--header", str(work / "header.bin"),
+                    "--romfs", str(work / "romfs.bin"), "--not-encrypt"], check=True, capture_output=True)
+    shutil.copyfile(work / "out.cfa", path)
+    shutil.rmtree(work)
+
+
+def message_dir(roots, region):
+    return roots[region, "update"] / "romfs/message" / LANG_DIR[region] / "message"
+
+
+def build(out, *, azahar_mod=False, cia=False):
     roots = inputs()
     modules = merge_dlc(roots, out)
-    ko = roots["kor", "update"] / "romfs/message/KR_Hangeul/message"
-    en = roots["usa", "update"] / "romfs/message/US_English/message"
+    ko = message_dir(roots, "kor")
+    donor_dir = message_dir(roots, DONOR)
+    compare_dir = message_dir(roots, COMPARE)
     working = out / "romfs/message/KR_Hangeul/message"
     shutil.copytree(ko, working)
     exchange = stage_update(roots, out)
-    stage_runtime(roots, out)
+    runtime = stage_runtime(roots, out)
     for filename, width in (("meet.bmss", 13), ("meet.bmsc", 5)):
-        donor = (en / filename).read_bytes()
+        donor = (donor_dir / filename).read_bytes()
         if width == 13:
             donor = korean_styles(donor)
         merged, _ = merge_table((ko / filename).read_bytes(), donor, width)
         (working / filename).write_bytes(merged)
     summary = {}
     pending = []
-    for file in sorted(en.rglob("*.bmsm")):
-        rel = file.relative_to(en)
+    for file in sorted(donor_dir.rglob("*.bmsm")):
+        rel = file.relative_to(donor_dir)
         src = file.read_bytes()
-        english = messages(src)
-        ids = row_ids(english)
+        source_rows = messages(src)
+        ids = row_ids(source_rows)
+        # 번역은 일본어 원문을 옮기되 제어 표시는 미국판 행에 맞춘 곳이 있다. 두 지역은 같은
+        # 실행 코드이므로 어느 쪽 표시든 채워진다.
+        compare_rows = messages((compare_dir / rel).read_bytes())
+        if [m.key for m in compare_rows] != [m.key for m in source_rows]:
+            raise ValueError(f"{DONOR}·{COMPARE} 행 키가 다름: {rel}")
+        alternatives = dict(zip(ids, (m.text for m in compare_rows)))
         dictionary = load_translations(file.stem)
         unknown = set(dictionary) - set(ids)
         if unknown:
             raise ValueError(f"원본에 없는 행 키: {rel} {sorted(unknown)[:5]}")
-        localized, count = localize(src, dictionary)
+        localized, count = localize(src, dictionary, alternatives=alternatives)
         if (ko / rel).exists():
             korean = messages((ko / rel).read_bytes())
-            added_ids = new_rows(korean, english)
+            added_ids = new_rows(korean, source_rows)
             rebuilt, added = merge_table((ko / rel).read_bytes(), localized, 6, wide_text=True)
             if len(added_ids) != added:
                 raise ValueError(f"병합 행 수 불일치: {rel}")
             wanted = added_ids
-            summary[rel.as_posix()] = {"source": "kor+usa", "rows": len(korean), "added": added,
+            summary[rel.as_posix()] = {"source": f"kor+{DONOR}", "rows": len(korean), "added": added,
                                        "translated": len(wanted & set(dictionary))}
         else:
             rebuilt = localized
             wanted = set(ids)
-            summary[rel.as_posix()] = {"source": "usa", "rows": len(english), "translated": count}
-        # 정발 행의 조사 선택 표시는 후기 실행 코드가 처리하지 못하므로 병기 표기로 바꾼다.
-        rebuilt, particles = static_particles(rebuilt)
-        if particles:
-            summary[rel.as_posix()]["particles"] = particles
+            summary[rel.as_posix()] = {"source": DONOR, "rows": len(source_rows), "translated": count}
         dest = working / rel
         dest.parent.mkdir(parents=True, exist_ok=True)
         dest.write_bytes(rebuilt)
         pending.extend({"file": rel.as_posix(), "key": row_id, "source": m.text}
-                       for m, row_id in zip(english, ids)
+                       for m, row_id in zip(source_rows, ids)
                        if row_id in wanted and row_id not in dictionary and translatable(m.text))
     fonts = extend_fonts(out / "romfs", working)
     provenance = {}
     for (region, kind), root in roots.items():
         info = json.loads((root / "info.json").read_text("utf8"))
         provenance[f"{region}/{kind}"] = {k: info[k] for k in ("title_id", "title_version", "source_sha256")}
-    for name, value in [("inventory", {"inputs": provenance, "modules": modules, "exchange": exchange, "fonts": fonts, "messages": summary}),
-                        ("pending", pending)]:
+    inventory = {"inputs": provenance, "donor": DONOR, "runtime": runtime,
+                 "modules": modules, "exchange": exchange, "fonts": fonts, "messages": summary}
+    for name, value in [("inventory", inventory), ("pending", pending)]:
         (out / f"{name}.json").write_text(json.dumps(value, ensure_ascii=False, indent=2), "utf8")
     if azahar_mod:
         update = provenance["kor/update"]["title_id"]
@@ -269,12 +461,33 @@ def build(out, *, azahar_mod=False):
         dest = out / "azahar/load/mods" / f"{mod_id:016X}"
         shutil.copytree(out / "runtime-work", dest)
         shutil.copytree(out / "romfs", dest / "romfs")
+        # LayeredFS는 덮어쓰기만 하고 하위 폴더 파일은 지울 수 없다(Azahar의 .stub는 최상위만).
+        # 설치된 정발 업데이트의 region_kor 파일은 후기 코드가 region_common보다 먼저 읽으므로,
+        # 후기판 region_common의 같은 파일로 덮는다. 실기용 CIA는 RomFS를 통째로 담아 필요 없다.
+        base = roots["kor", "update"] / "romfs"
+        shadowed = []
+        for path in base.rglob("*"):
+            rel = path.relative_to(base)
+            if not path.is_file() or (out / "romfs" / rel).exists() or rel.parts[0] != "region_kor":
+                continue
+            late = out / "romfs/region_common" / Path(*rel.parts[1:]).relative_to("common")
+            if late.exists():
+                target = dest / "romfs" / rel
+                target.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(late, target)
+                shadowed.append(rel.as_posix())
+        (out / "azahar/shadowed.json").write_text(json.dumps(shadowed, indent=1), "utf8")
+        stage_azahar_dlc(roots, out / "azahar/dlc")
+    if cia:
+        report = stage_cia(roots, out)
+        (out / "cia/report.json").write_text(json.dumps(report, ensure_ascii=False, indent=2), "utf8")
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out", type=Path, default=BUILD / "plaza")
     parser.add_argument("--azahar-mod", action="store_true", help="Azahar의 load/mods 경로도 생성")
+    parser.add_argument("--cia", action="store_true", help="실기 설치용 업데이트·DLC CIA도 생성(Luma 서명 패치 필요)")
     args = parser.parse_args()
     target = args.out
     if target.exists():
@@ -284,6 +497,6 @@ if __name__ == "__main__":
     target.parent.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(dir=target.parent) as tmp:
         stage = Path(tmp) / "stage"
-        build(stage, azahar_mod=args.azahar_mod)
+        build(stage, azahar_mod=args.azahar_mod, cia=args.cia)
         stage.rename(target)
     print(target)

@@ -72,34 +72,27 @@ def translatable(text: str) -> bool:
     return any(ch.isalpha() for ch in CONTROL.sub("", text))
 
 
+# 정발 조사 선택 표시. 앞 글자의 받침에 따라 조사 한 글자로 바뀐다(modules/plaza/particle.c).
+PARTICLE = re.compile(r'\[Kor:Particle(?: char="(none|ha|wo|ga|to|ni|ya|san)")? \]')
+
+
 def check_controls(source: str, text: str) -> None:
-    """제어 표시와 버튼 기호는 종류와 개수가 원문과 같아야 한다(순서·줄바꿈은 자유)."""
+    """제어 표시와 버튼 기호는 종류와 개수가 원문과 같아야 한다(순서·줄바꿈은 자유).
+
+    한국어에만 있는 조사 선택 표시는 원문에 없어도 된다.
+    """
     wanted = Counter(CONTROL.findall(source)) - Counter(BRACKET_TEXT)
-    if "\0" in text or Counter(CONTROL.findall(text)) != wanted:
+    found = Counter(CONTROL.findall(PARTICLE.sub("", text)))
+    if "\0" in text or found != wanted:
         raise ValueError("제어 표시 불일치")
 
 
-PARTICLE = re.compile(r'\[Kor:Particle(?: char="(\w+)")? \]')
-# 정발 실행 코드만 아는 조사 선택 표시. 앞말의 받침에 따라 한쪽을 골라 넣는다.
-PARTICLE_FORMS = {"wo": "을(를)", "ha": "은(는)", "ga": "이(가)", "to": "와(과)", "ni": "(으)", "ya": "(이)"}
+def localize(data: bytes, translations: dict[str, str], *, check: bool = True,
+             alternatives: dict[str, str] | None = None) -> tuple[bytes, int]:
+    """`row_ids`의 행 키로 문구를 바꾼다. 같은 영어 문구라도 행마다 따로 번역할 수 있다.
 
-
-def static_particles(data: bytes) -> tuple[bytes, int]:
-    """조사 선택 표시를 「을(를)」 같은 병기 표기로 바꾼다.
-
-    해외판 후기 실행 코드에는 이 표시를 처리하는 부분이 없다(코드에 Kor·Particle 문자열이 없음).
+    `alternatives`(행 키 → 다른 지역 문구)가 있으면 그 문구의 제어 표시와 맞아도 통과한다.
     """
-    table = {}
-    rows = messages(data)
-    for row, row_id in zip(rows, row_ids(rows)):
-        text = PARTICLE.sub(lambda m: PARTICLE_FORMS.get(m.group(1), ""), row.text)
-        if text != row.text:
-            table[row_id] = text
-    return localize(data, table, check=False)
-
-
-def localize(data: bytes, translations: dict[str, str], *, check: bool = True) -> tuple[bytes, int]:
-    """`row_ids`의 행 키로 문구를 바꾼다. 같은 영어 문구라도 행마다 따로 번역할 수 있다."""
     rows = messages(data)
     output = bytearray()
     cursor = changed = 0
@@ -109,11 +102,16 @@ def localize(data: bytes, translations: dict[str, str], *, check: bool = True) -
         expected.append((row.key, text))
         if text == row.text:
             continue
-        try:
-            if check:
-                check_controls(row.text, text)
-        except ValueError as error:
-            raise ValueError(f"{error}: {row_id}") from None
+        if check:
+            sources = [row.text] + ([alternatives[row_id]] if alternatives and row_id in alternatives else [])
+            for source in sources:
+                try:
+                    check_controls(source, text)
+                    break
+                except ValueError:
+                    continue
+            else:
+                raise ValueError(f"제어 표시 불일치: {row_id}")
         encoded = text.encode("utf-16-le")
         output.extend(data[cursor:row.start])
         output.extend(encoded)
