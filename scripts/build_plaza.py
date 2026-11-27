@@ -80,20 +80,42 @@ def merge_dlc(roots, out):
     return modules
 
 
+# 정발 v9의 한글 테두리 글꼴 → 같은 용도의 후기판 글꼴 파일 이름
+KOREAN_FONT_NAMES = {
+    "KR_cbf_std_edge.bcfnt": "cbf_std_edge.bcfnt",
+    "KR_telop_font_00.bcfnt": "telop_font_00.bcfnt",
+    "KR_mgBtl_telop_font.bcfnt": "mgBtl_telop_font.bcfnt",
+}
+SHARED_FONT = rb"\font\A4\cbf_std.bcfnt"
+
+
+def korean_font_base(name):
+    """후기판 LA4 글꼴 이름에 맞는 정발 한글 글꼴(같은 용도: 일반 테두리, 자막, 배틀 자막)."""
+    if "mgBtl_telop" in name:
+        return "KR_mgBtl_telop_font.bcfnt"
+    return "KR_telop_font_00.bcfnt" if "telop" in name else "KR_cbf_std_edge.bcfnt"
+
+
 def korean_styles(data):
-    # 지역판 폰트 파일은 동일한 용도(일반, 자막, 배틀 자막)별로 대응시킨다.
+    """스타일 표의 글꼴 경로를 후기 실행 코드가 직접 여는 파일 이름으로 맞춘다.
+
+    후기 코드는 `font/LA4/cbf_std_edge.bcfnt`·`telop_font_00.bcfnt`를 기본 글꼴로 미리 열고,
+    게임별 글꼴은 그 게임에 들어갈 때 이름으로 연다. 스타일이 다른 이름(정발의 KR_*)을 가리키면
+    같은 용도의 글꼴이 두 벌 올라가 실기에서 메모리가 모자란다(2026-11-28 실기 크래시).
+    그래서 후기판 파일 이름을 그대로 두고 그 파일의 내용을 한글 글꼴로 바꾼다(extend_fonts).
+    시스템(A4) 글꼴은 후기 코드가 본체 공유 글꼴로 대는 이름(cbf_std)으로 두면 한국 본체의
+    한글 공유 글꼴을 쓰므로 RomFS에 글꼴을 따로 넣지 않는다.
+    """
     def font_path(match):
         path = match.group()
-        if b"\\KR_" in path:
-            return path
+        name = path.rsplit(b"\\", 1)[-1].decode("ascii")
         if b"\\A4\\" in path:
-            dest = rb"\font\A4\cbf_ko-Hang-KR.bcfnt"
-        elif b"mgBtl_telop" in path:
-            dest = rb"\font\LA4\KR_mgBtl_telop_font.bcfnt"
-        elif b"telop" in path:
-            dest = rb"\font\LA4\KR_telop_font_00.bcfnt"
+            dest = SHARED_FONT
+        elif name in KOREAN_FONT_NAMES:
+            dest = rb"\font\LA4" + b"\\" + KOREAN_FONT_NAMES[name].encode("ascii")
         else:
-            dest = rb"\font\LA4\KR_cbf_std_edge.bcfnt"
+            return path
+        # 경로 뒤 필드의 4바이트 정렬을 유지한다(빈 바이트는 필드 사이 채움으로 읽힌다).
         return dest + bytes((len(path) - len(dest)) % 4)
 
     return re.sub(rb"\\font\\[^\x00]+?\.bcfnt", font_path, data)
@@ -143,28 +165,13 @@ def stage_update(roots, out):
             shutil.copytree(entry, dest)
         else:
             shutil.copyfile(entry, dest)
-    for font in (roots["kor", "update"] / "romfs/font/LA4").glob("KR_*.bcfnt"):
-        shutil.copyfile(font, romfs / "font/LA4" / font.name)
+    # 글꼴은 후기판 LA4 파일 이름을 그대로 두고 내용만 정발 한글 글꼴로 바꾼다(extend_fonts).
     # 정발 업데이트의 한국 전용 그림(엇갈림 배틀 아이콘)을 후기판 공통 파일에 옮긴다.
     # 후기판에서 일본어 글자가 든 그림(광장 간판, 커뮤니티 안내)은 영어·유럽판처럼 글자 없는
     # 공통 그림을 그대로 쓴다.
     korean_art, korean_art_report = korean_update_files(donor, roots["kor", "update"] / "romfs")
     for rel, data in korean_art.items():
         (romfs / rel).write_bytes(data)
-    font_title = next(
-        title for title in load_catalog()["titles"] if title["name"] == "Shared font (KOR)"
-    )
-    font_name = "cbf_ko-Hang-KR.bcfnt"
-    font_inputs = list(EXTRACTED.glob(f"*/{font_title['id']}_v*/romfs/{font_name}.lz"))
-    if not font_inputs:
-        raise FileNotFoundError("한국 공유 글꼴이 없습니다. fetch_nus.py --group fonts를 실행하세요.")
-    font_source = max(font_inputs, key=lambda path: int(path.parents[1].name.rsplit("_v", 1)[1]))
-    font = decompress(font_source.read_bytes())
-    if not font.startswith(b"CFNT"):
-        raise ValueError("한국 공유 글꼴 형식 불일치")
-    font_dir = romfs / "font/A4"
-    font_dir.mkdir(parents=True, exist_ok=True)
-    (font_dir / font_name).write_bytes(font)
     rel = Path("param/csv/exchangeCap.csv")
     def labels(path):
         rows = csv.reader(path.read_text("cp932").splitlines())
@@ -179,18 +186,43 @@ def stage_update(roots, out):
             "korean_update_art": korean_art_report}
 
 
-def extend_fonts(romfs, working):
-    """완성된 한국어 문구가 쓰는 글자를 스타일이 가리키는 테두리 글꼴마다 모아 빠진 글자를 채운다.
+def korean_system_font():
+    """한국 공유 글꼴(cbf_ko-Hang-KR). 테두리 글꼴의 빠진 글자를 만드는 원본으로만 쓴다."""
+    font_title = next(
+        title for title in load_catalog()["titles"] if title["name"] == "Shared font (KOR)"
+    )
+    font_inputs = list(EXTRACTED.glob(f"*/{font_title['id']}_v*/romfs/cbf_ko-Hang-KR.bcfnt.lz"))
+    if not font_inputs:
+        raise FileNotFoundError("한국 공유 글꼴이 없습니다. fetch_nus.py --group fonts를 실행하세요.")
+    font_source = max(font_inputs, key=lambda path: int(path.parents[1].name.rsplit("_v", 1)[1]))
+    font = decompress(font_source.read_bytes())
+    if not font.startswith(b"CFNT"):
+        raise ValueError("한국 공유 글꼴 형식 불일치")
+    return font
 
-    이름·항목 같은 짧은 문구는 다른 스타일의 대사에 끼워 넣어 표시될 수 있으므로
-    그 파일이 쓰는 모든 테두리 글꼴에 넣는다.
+
+DEFAULT_FONTS = ("cbf_std_edge.bcfnt", "telop_font_00.bcfnt")   # 후기 코드가 미리 여는 기본 글꼴
+
+
+def extend_fonts(romfs, working, korean_fonts):
+    """후기판 LA4 글꼴 파일마다 같은 용도의 정발 한글 글꼴에 그 글꼴로 쓰는 글자를 채워 바꿔 넣는다.
+
+    정발 글꼴의 원래 글리프(라틴·그리스 문자 등 Mii 이름용 포함)는 그대로 두고, 그 파일을
+    가리키는 스타일의 문구에 나오는 글자를 더한다. 이름·항목 같은 짧은 문구는 다른 스타일의
+    대사에 끼워 넣어 표시될 수 있으므로 그 문구 파일이 쓰는 테두리 글꼴에 함께 넣는다.
+    스타일 표에 없는 행(스타일 `nil`, 문구 `##`인 빈 자리)은 테두리 글꼴에 넣지 않는다.
     """
     font_dir = romfs / "font/LA4"
     style_font = {}
     for key, record in table_records((working / "meet.bmss").read_bytes(), 13):
         path = next((f for f in record.split(bytes(1)) if f.endswith(b".bcfnt")), b"").decode("ascii")
         style_font[key] = path.rsplit(chr(92), 1)[-1]
-    targets = sorted(p.name for p in font_dir.glob("KR_*.bcfnt"))
+    targets = sorted(p.name for p in font_dir.glob("*.bcfnt"))
+    if not set(DEFAULT_FONTS) <= set(targets):
+        raise ValueError("후기판 기본 글꼴이 없음")
+    referenced = {name for name in style_font.values() if name.startswith("KR_")}
+    if referenced:
+        raise ValueError(f"스타일이 정발 글꼴 이름을 가리킴: {sorted(referenced)}")
     wanted = {name: set() for name in targets}
     for file in sorted(working.rglob("*.bmsm")):
         used, shared = set(), set()
@@ -198,7 +230,7 @@ def extend_fonts(romfs, working):
             chars = {ord(c) for c in CONTROL.sub("", m.text) if c > " "} | {
                 ord(c) for c in m.text if "\ue000" <= c <= "\uf8ff"}
             font = style_font.get(m.style)
-            fonts = [font] if font in wanted else ([] if font else targets)
+            fonts = [font] if font in wanted else []
             for name in fonts:
                 wanted[name] |= chars
             used.update(fonts)
@@ -206,12 +238,13 @@ def extend_fonts(romfs, working):
                 shared |= chars
         for name in used:
             wanted[name] |= shared
-    system = bcfnt.parse((romfs / "font/A4/cbf_ko-Hang-KR.bcfnt").read_bytes())
+    system = bcfnt.parse(korean_system_font())
     report = {}
     for name in targets:
-        data, report[name] = extend((font_dir / name).read_bytes(), system, wanted[name])
+        base = korean_font_base(name)
+        data, report[name] = extend((korean_fonts / base).read_bytes(), system, wanted[name])
+        report[name].update({"base": base, "bytes": len(data), "donor_bytes": (font_dir / name).stat().st_size})
         (font_dir / name).write_bytes(data)
-        report[name]["bytes"] = len(data)
     return report
 
 
@@ -404,9 +437,10 @@ def build(out, *, azahar_mod=False, cia=False):
     runtime = stage_runtime(roots, out)
     for filename, width in (("meet.bmss", 13), ("meet.bmsc", 5)):
         donor = (donor_dir / filename).read_bytes()
+        korean = (ko / filename).read_bytes()
         if width == 13:
-            donor = korean_styles(donor)
-        merged, _ = merge_table((ko / filename).read_bytes(), donor, width)
+            donor, korean = korean_styles(donor), korean_styles(korean)
+        merged, _ = merge_table(korean, donor, width)
         (working / filename).write_bytes(merged)
     summary = {}
     pending = []
@@ -445,7 +479,7 @@ def build(out, *, azahar_mod=False, cia=False):
         pending.extend({"file": rel.as_posix(), "key": row_id, "source": m.text}
                        for m, row_id in zip(source_rows, ids)
                        if row_id in wanted and row_id not in dictionary and translatable(m.text))
-    fonts = extend_fonts(out / "romfs", working)
+    fonts = extend_fonts(out / "romfs", working, roots["kor", "update"] / "romfs/font/LA4")
     provenance = {}
     for (region, kind), root in roots.items():
         info = json.loads((root / "info.json").read_text("utf8"))

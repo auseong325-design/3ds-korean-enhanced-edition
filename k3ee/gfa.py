@@ -91,10 +91,15 @@ def read(data: bytes) -> list[tuple[str, int, bytes]]:
     return entries
 
 
+ALIGN = 0x80   # 항목 데이터 정렬. 원본 GFA는 모든 항목이 0x80 경계에 있다.
+
+
 def write(template: bytes, entries: list[tuple[str, int, bytes]], *, compress: bool = True) -> bytes:
     """원본(template)의 헤더 값과 이름 표를 유지하고 내용만 바꿔 다시 쓴다.
 
-    항목 이름·순서는 원본과 같아야 한다. 데이터 정렬은 원본의 항목 간격 규칙(16바이트)을 따른다.
+    항목 이름·순서는 원본과 같아야 한다. 항목은 원본처럼 0x80 경계에 둔다. 게임은 풀어 놓은
+    내용을 그대로 GPU 텍스처로 쓰므로(.arc 안 .bclim, .bcres 안 텍스처), 정렬이 어긋나면
+    에뮬레이터에서는 보이지만 실기에서는 광장 진입 때 GPU가 멈춘다(2026-11-28 실기 무한 로딩).
     """
     old = read(template)
     if [e[0] for e in old] != [e[0] for e in entries]:
@@ -103,7 +108,7 @@ def write(template: bytes, entries: list[tuple[str, int, bytes]], *, compress: b
     head = bytearray(template[:payload])
     body = bytearray()
     for i, (name, name_hash, content) in enumerate(entries):
-        body += bytes(-len(body) % 16)
+        body += bytes(-len(body) % ALIGN)
         offset = payload + len(body)
         name_at = struct.unpack_from("<I", head, index + 4 + 16 * i + 4)[0]
         struct.pack_into("<4I", head, index + 4 + 16 * i, name_hash, name_at, len(content), offset)
