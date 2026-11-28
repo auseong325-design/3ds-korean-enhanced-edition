@@ -1,0 +1,569 @@
+### rom/talk/Hall_BonusPlayStopped
+@Hall_BonusPlayStopped_000
+죄송하지만 연습용 뽑기 기계는
+오늘은 더 이상 쓸 수 없어요.<2.0:020404CD>
+@Hall_BonusPlayStopped_002
+<0.3:FF0000FF><0.3:FF0000FF>내일 <4.8:00000000><0.3:FF0000FF>부터<0.3:000000FF>
+다시 해 보실 수 있어요.<2.0:1F2B2BCD>
+### rom/talk/Hall_DisableServer
+@Hall_DisableServer_030
+좋아요! 그럼 서버에
+접속해 볼게요.<2.0:1F2B2BCD>
+@Hall_DisableServer_001
+...어라, 이상하네요. <0.3:FF0000FF>서버에
+접속하지 못했어요<0.3:000000FF>...<2.0:0D1010CD>
+@Hall_DisableServer_002
+그래서... 서버에 한 번 더
+접속해 볼까요?<2.0:030505CD>
+@Hall_DisableServer_003
+네, 접속해요!
+@Hall_DisableServer_004
+아니요, 포기할래요.
+@Hall_DisableServer_005
+알겠어요. 나중에 언제든
+다시 해 봐요.<2.0:1F2B2BCD>
+@Hall_DisableServer_006
+오락실에서 나가시려면
+<0.3:0000FFFF>{U+E073}HOME 버튼<0.3:000000FF>을 누르세요.<2.0:030505CD>
+@Hall_DisableServer_009
+그런데 플레이하시려면
+접속해 있어야 하거든요.<2.0:000808CD>
+@Hall_DisableServer_010
+서버에 문제가 있는 거라면
+제가 고칠 방법이 없어요.<2.0:001515CD>
+@Hall_DisableServer_011
+지금 안 된다면 조금
+기다리는 수밖에 없어요.<2.0:000A0ACD>
+### rom/talk/Hall_DisableWireless
+@Hall_DisableWireless_002
+음... 죄송한데,
+<0.3:FF0000FF>무선 통신이 꺼져<0.3:000000FF> 있어요.<2.0:000808CD>
+@Hall_DisableWireless_003
+그러면 인터넷에 접속할 수 없는데,
+문제는요...<2.0:000808CD>
+@Hall_DisableWireless_004
+여기서 플레이하려면 인터넷에
+접속해 있어야 해요.<2.0:21302ECD>
+@Hall_DisableWireless_005
+이 기계를 쓰려면 먼저
+<0.3:FF0000FF>무선 통신을 켜 주세요<0.3:000000FF>.<2.0:030505CD>
+@Hall_DisableWireless_006
+좋아요! 역시 척척이시네요.<2.0:001B1BCD>
+@Hall_DisableWireless_007
+알겠어요!
+@Hall_DisableWireless_008
+어떻게 켜요?
+@Hall_DisableWireless_020
+거기서 무선 통신을
+켤 수 있어요.<2.0:002A2ACD>
+@Hall_DisableWireless_022
+그럼 즐겁게 놀다 가세요!<2.0:030505CD>
+@Hall_DisableWireless_015
+그건 쓰시는 닌텐도 3DS 본체에
+따라 달라요.<2.0:003432CD>
+@Hall_DisableWireless_016
+본체에 <0.3:FF0000FF>무선 스위치<0.3:000000FF>가 있다면
+그걸 눌러 주세요!<2.0:002A2ACD>
+@Hall_DisableWireless_017
+옆의 램프가 켜지면
+무선 통신이 켜진 거예요.<2.0:171D1DCD>
+@Hall_DisableWireless_018
+스위치가 없는 본체라면 먼저
+<0.3:0000FFFF>HOME 메뉴<0.3:000000FF>로 가세요.<2.0:001515CD>
+@Hall_DisableWireless_019
+왼쪽 위 아이콘을 터치해서
+<0.3:FF0000FF>HOME 메뉴 설정<0.3:000000FF>을 여세요.<2.0:002A2ACD>
+### rom/talk/Hall_Disconnected
+@Hall_Discnt_006
+음... 죄송한데, <0.3:FF0000FF>인터넷에 접속돼
+있지 않은<0.3:000000FF> 것 같아요.<2.0:003432CD>
+@Hall_Discnt_007
+그런데 플레이하시려면
+접속해 있어야 하거든요.<2.0:000808CD>
+@Hall_Discnt_009
+다시 인터넷에
+접속해 볼까요?<2.0:030505CD>
+@Hall_Discnt_010
+네!
+@Hall_Discnt_015
+인터넷 공유기 가까이
+가 보세요. 나아질지도 몰라요.<2.0:001515CD>
+@Hall_Discnt_016
+아니요.
+@Hall_Discnt_017
+알겠어요. 나중에 언제든
+다시 해 봐요.<2.0:1F2B2BCD>
+@Hall_Discnt_018
+오락실에서 나가시려면
+<0.3:0000FFFF>{U+E073}HOME 버튼<0.3:000000FF>을 누르세요.<2.0:030505CD>
+@Hall_Discnt_019
+좋아요! 그럼 인터넷에
+접속해 볼게요.<2.0:1F2B2BCD>
+### rom/talk/Hall_Information1stTimeEntrance
+@Info1stEnt_000
+여기는 저희 <0.3:FF0000FF>안내 창구<0.3:000000FF>예요.<2.0:1E2A2ACD>
+@Info1stEnt_001
+궁금한 건 뭐든지 편하게
+물어보세요. 뭐든지요!<2.0:002C2CCD>
+@Info1stEnt_002
+여기서 <0.3:FF0000FF>소식지<0.3:000000FF>와 <0.3:FF0000FF>정보 공유<0.3:000000FF>
+설정을 바꿀 수 있어요.<2.0:001515CD>
+@Info1stEnt_003
+도움이 필요하실 땐
+제일 먼저 여기로 오세요.<2.0:171D1DCD>
+@Info1stEnt_004
+어... 너무 이상한 건
+물어보지 마시고요, 네?<2.0:21302ECD>
+### rom/talk/Hall_RenewBossData
+@Hall_RenewBD_000
+잠시만요!<2.0:181F1FCD>
+@Hall_RenewBD_001
+정말 죄송한데, 점검 때문에
+잠깐 문을 닫아야 해요.<2.0:001717CD>
+@Hall_RenewBD_002
+잠시 밖에서 기다려
+주시겠어요?<2.0:030505CD>
+@Hall_RenewBD_003
+금방 끝나요. 기다려 주셔서
+정말 고마워요!<2.0:020404CD>
+### rom/talk/Hall_ThemeShop1stTimeEntrance
+@ThemeShop1stEnt_040
+그리고... 대충 이게 다예요!<2.0:002525CD>
+@ThemeShop1stEnt_041
+한정 테마가 없어도
+배지는 충분히 즐길 수 있으니까<2.0:002C2CCD>
+@ThemeShop1stEnt_047
+테마숍에 왜 <0.3:FF0000FF>특별 코너<0.3:000000FF>가
+있냐고요?<2.0:002C2CCD><2.2>
+@ThemeShop1stEnt_048
+부담 갖지 마시고
+즐겁게 노세요!<2.0:001515CD><2.2>
+@ThemeShop1stEnt_017
+테마로 HOME 메뉴의 모습을
+이렇게 바꿀 수 있어요!<2.0:003A38CD><2.2>
+@ThemeShop1stEnt_019
+<0.3:FF0000FF>특별 행사 기간에 정해진 횟수만큼
+플레이를 사셔야<0.3:000000FF> 해요.<2.0:171D1DCD>
+@ThemeShop1stEnt_030
+이 엘리베이터를 타면 <0.3:FF0000FF>테마숍<0.3:000000FF>의
+<0.3:FF0000FF>특별 코너<0.3:000000FF>로 갈 수 있어요.<2.0:171D1DCD><2.2>
+@ThemeShop1stEnt_032
+바로 <0.3:FF0000FF>배지와 잘 어울리는 한정
+테마<0.3:000000FF>가 있는 곳이에요!<2.0:060707CD><2.2>
+@ThemeShop1stEnt_033
+어떻게 하는 건지 알려 드릴게요...<2.0:002525CD>
+@ThemeShop1stEnt_035
+테마숍 특별 코너에
+들어가시려면<2.0:001717CD>
+@ThemeShop1stEnt_036
+특별 행사마다 받을 수 있는
+<0.3:FF0000FF> 테마<0.3:000000FF>가 정해져 있어요.<2.0:001515CD>
+@ThemeShop1stEnt_037
+언젠가 정말 마음에 드는
+한정 테마가 나올지도 몰라요!<2.0:001C1CCD>
+@ThemeShop1stEnt_039
+받으려면 몇 번 플레이를 사야
+하는지는 따로 알려 드릴게요.<2.0:1F2B2BCD>
+### rom/talk/Training_Introduction
+@Hall_Training1st_000
+사장님이 만든 끝내주는
+<0.3:FF0000FF>연습용 뽑기 기계<0.3:000000FF>예요!<2.0:171D1DCD>
+@Hall_Training1st_001
+<0.3:0000FFFF>"실력에 자신이 붙으면
+유료 플레이도 해 보라고!"<0.3:000000FF><2.0:050B0BCD><2.2>
+@Hall_Training1st_003
+잠시만요! 시간 괜찮으세요?
+소개해 드릴 게 있어서요...<2.0:181F1FCD>
+@Hall_Training1st_005
+...라고 사장님이 전하라고 하셨어요.
+자, 전했어요!<2.0:002C2CCD>
+@Hall_Training1st_008
+장식할 수 있는 진짜 배지를
+받을 수는 없지만...<2.0:001717CD>
+@Hall_Training1st_009
+<0.3:FF0000FF>연습 배지<0.3:000000FF> 사이에 섞여 있고
+겉모습도 똑같아요.<2.0:001C1CCD>
+@Hall_Training1st_020
+매일 기계 하나를
+<0.3:FF0000FF>그날의 연습용 뽑기 기계<0.3:000000FF>로 정해요.<2.0:1D2727CD>
+@Hall_Training1st_021
+손님이 와 주시면 저는 정말 좋거든요.<2.0:111313CD>
+@Hall_Training1st_010
+<0.3:FF0000FF><0.2:7800>연습은 하루에 한 번<0.2:6400><0.3:000000FF>이에요.
+실력을 갈고닦기 딱 좋아요.<2.0:030505CD>
+@Hall_Training1st_011
+연습에도 긴장감이랑
+재미가 확 더해지죠?<2.0:171D1DCD>
+@Hall_Training1st_012
+대신 <0.2:7D00><0.3:FF0000FF>보너스 플레이를
+받을<0.3:000000FF><0.2:6400> 기회가 있어요.
+@Hall_Training1st_013
+<0.3:FF0000FF>보너스 배지<0.3:000000FF>를 하나만
+뽑으면 돼요!<2.0:001C1CCD>
+@Hall_Training1st_014
+<0.2:9600>단!<0.2:6400><2.0:111313CD>
+@Hall_Training1st_015
+연습용 뽑기 기계는
+매일 마음껏 쓰셔도 돼요!
+@Hall_Training1st_016
+아무튼 저는 이만 갈게요.
+오늘의 연습용 뽑기 기계, 즐기세요!<2.0:030505CD>
+@Hall_Training1st_017
+진짜 돈으로 할 때는
+자신 있게 하고 싶잖아요?<2.0:002B2BCD>
+@Hall_Training1st_018
+그럴 때 연습용 뽑기 기계예요.
+<0.3:FF0000FF>연습<0.3:000000FF>하기 딱 좋아요.<2.0:1E2A2ACD>
+@Hall_Training1st_019
+하지만 유료 플레이를 할지는
+전적으로 손님 마음이에요. 부담 없이<0.2:5000>.<0.2:6400><2.0:002525CD>
+### rom/talk/Training_Result_Disconnected
+@Training_Result_Disconnected_018
+본체를 <0.3:FF0000FF>슬립 모드<0.3:000000FF>로 해 두고
+나중에 다시 해 보는 건 어때요?<2.0:001515CD>
+@Training_Result_Disconnected_019
+<0.3:FF0000FF>슬립 모드<0.3:000000FF>는 전원을 훨씬 덜 써요.
+그렇게 시간을 벌 수 있어요!<2.0:002C2CCD>
+@Training_Result_Disconnected_030
+그렇군요... 정말 아쉽지만
+이해해요.<2.0:0D1010CD>
+@Training_Result_Disconnected_031
+지금 계속 플레이하시면
+또 이런 문제가 생길 수 있어요.<2.0:000808CD>
+@Training_Result_Disconnected_032
+그건 저도 싫으니까 여기서
+잠깐 쉬시는 게 좋겠어요.<2.0:000303CD>
+@Training_Result_Disconnected_033
+그래도 꼭 금방 다시 와 주세요!
+자주 들러 주세요! 안녕히 가세요~!<2.0:171D1DCD>
+@Training_Result_Disconnected_034
+...죄송해요. 좀 과했나요? 사장님이
+늘 밝게 하라고 해서요...<2.0:21302ECD>
+@Training_Result_Disconnected_035
+잘 안 돼서 속상해요!
+꼭 또 와 주시면 좋겠어요.<2.0:003735CD>
+@Training_Result_Disconnected_036
+...어라, 이상하네요. <0.3:FF0000FF>서버에
+접속하지 못했어요<0.3:000000FF>...<2.0:000808CD><2.0:000808CD>
+@Training_Result_Disconnected_037
+접속하지 못하면 <0.3:FF0000FF>방금 뽑은 게
+전부 사라져요<0.3:000000FF>.<2.0:000808CD>
+@Training_Result_Disconnected_038
+서버에 문제가 있는 거라면
+제가 고칠 방법이 없어요.<2.0:001515CD>
+@Training_Result_Disconnected_039
+지금 안 된다면 조금
+기다리는 수밖에 없어요.<2.0:000A0ACD>
+@Training_Result_Disconnected_050
+서버에 접속하지 않으면
+<0.3:FF0000FF>방금 뽑은 게 사라져요<0.3:000000FF>.<2.0:0D1010CD>
+@Training_Result_Disconnected_051
+지금 인터넷에 접속하기
+어려울 것 같다면<2.0:000808CD>
+@Training_Result_Disconnected_052
+본체를 <0.3:FF0000FF>슬립 모드<0.3:000000FF>로 해 두고
+나중에 다시 해 보는 건 어때요?<2.0:001515CD>
+@Training_Result_Disconnected_053
+<0.3:FF0000FF>슬립 모드<0.3:000000FF>는 전원을 훨씬 덜 써요.
+그렇게 시간을 벌 수 있어요!<2.0:002C2CCD>
+@Training_Result_Disconnected_055
+몇 번 실패하면 조금 기다렸다가
+다시 해 보는 게 좋아요.<2.0:030505CD>
+@Training_Result_Disconnected_000
+이런! <0.3:FF0000FF>무선 통신이
+꺼져 있는<0.3:000000FF> 것 같아요.<2.0:001515CD>
+@Training_Result_Disconnected_001
+뽑은 걸 저장하려면
+인터넷 연결이 필요하니까<2.0:000808CD>
+@Training_Result_Disconnected_002
+본체의 <0.3:FF0000FF>무선 스위치<0.3:000000FF>를 찾아서
+꾹 눌러 주세요!<2.0:002A2ACD>
+@Training_Result_Disconnected_003
+옆의 램프가 켜지면
+무선 통신이 켜진 거예요.<2.0:171D1DCD>
+@Training_Result_Disconnected_004
+램프가 켜졌어요!
+@Training_Result_Disconnected_005
+다시 말해 주세요.
+@Training_Result_Disconnected_006
+음... 인터넷 접속이
+잘 안 되네요.<2.0:003432CD>
+@Training_Result_Disconnected_007
+인터넷에 접속하지 않으면
+<0.3:FF0000FF>방금 뽑은 게 사라져요<0.3:000000FF>.<2.0:000808CD>
+@Training_Result_Disconnected_008
+인터넷 공유기 가까이
+가 보세요. 나아질지도 몰라요.<2.0:001515CD>
+@Training_Result_Disconnected_009
+어쨌든 접속될 때까지
+<0.3:FF0000FF>전원은 끄지 마세요<0.3:000000FF>.<2.0:001515CD>
+@Training_Result_Disconnected_021
+연결 상태가 좋다 싶으면
+말씀해 주세요, 아셨죠?<2.0:1F2B2BCD>
+@Training_Result_Disconnected_022
+됐다! 성공!
+다시 영업 시작이에요!<2.0:161A1ACD><2.1:0A0000CD>
+@Training_Result_Disconnected_023
+그럼 <0.3:FF0000FF>결과<0.3:000000FF>를
+볼까요?<2.0:030505CD>
+@Training_Result_Disconnected_024
+좋아요, 접속해요!
+@Training_Result_Disconnected_025
+포기할래요.
+@Training_Result_Disconnected_026
+정말로<0.3:FF0000FF> 방금 뽑은 걸
+저장하지 않고 포기하시겠어요<0.3:000000FF>?<2.0:111313CD>
+@Training_Result_Disconnected_027
+아니요! 포기 안 해요!
+@Training_Result_Disconnected_028
+네. 포기할래요.
+@Training_Result_Disconnected_029
+알겠어요!<2.0:1F2B2BCD>
+@Training_Result_Disconnected_040
+다만 전원이 꺼지면 <0.3:FF0000FF>방금
+뽑은 게 사라져요<0.3:000000FF>.<2.0:000808CD>
+@Training_Result_Disconnected_041
+배터리를 아끼려면 본체를
+<0.3:FF0000FF>슬립 모드<0.3:000000FF>로 해 두세요.<2.0:002C2CCD>
+@Training_Result_Disconnected_042
+아! 아니면 충전기를 연결하세요!
+그게 더 좋겠네요.<2.0:002C2CCD>
+@Training_Result_Disconnected_044
+그래서... 서버에 한 번 더
+접속해 볼까요?<2.0:030505CD>
+@Training_Result_Disconnected_045
+네, 접속해요!
+@Training_Result_Disconnected_046
+아니요, 포기할래요.
+@Training_Result_Disconnected_047
+좋아요! 그럼 서버에
+접속해 볼게요.<2.0:1F2B2BCD>
+@Training_Result_Disconnected_048
+...안타깝지만 안 되네요.
+접속하지 못했어요.<2.0:000808CD>
+@Training_Result_Disconnected_049
+정말로 다시 안 해 보실
+거예요?!<2.0:21302ECD>
+@Training_Result_Disconnected_010
+다시 인터넷에
+접속해 볼까요?<2.0:001515CD>
+@Training_Result_Disconnected_011
+네!
+@Training_Result_Disconnected_012
+아니요.
+@Training_Result_Disconnected_013
+좋아요! 그럼 인터넷에
+접속해 볼게요.<2.0:1F2B2BCD>
+@Training_Result_Disconnected_014
+안 되네요... 여전히
+접속이 안 돼요...<2.0:0D1010CD>
+@Training_Result_Disconnected_015
+정말로 다시 안 해 보실
+거예요?!<2.0:21302ECD>
+@Training_Result_Disconnected_016
+인터넷에 접속하지 않으면
+<0.3:FF0000FF>방금 뽑은 게 사라져요<0.3:000000FF>.<2.0:000808CD>
+@Training_Result_Disconnected_017
+지금 인터넷에 접속하기
+어려울 것 같다면<2.0:000808CD>
+### rom/talk/Training_Result
+@Training_Result_007
+무료 플레이 즐기세요!<2.0:040606CD>
+@Training_Result_008
+고수의 솜씨는 언제 봐도 멋져요.
+또 뭘 보여 주실지 기대돼요!<2.0:001919CD>
+@Training_Result_009
+<0.3:FF0000FF><0.2:9600>슈퍼 보너스를 받았어요!<0.2:6400><0.3:000000FF><2.0:001818CD>
+@Training_Result_020
+그리고 연습 배지를 <4.3:03CD>개 넘게 모으셔서
+<0.3:FF0000FF><4.3:01CD>회 무료 <0.3:FF0000FF>플레이<0.3:FF0000FF><0.3:000000FF>를 더 드려요.
+@Training_Result_022
+그래서... 전부 몇 번이냐면요...
+어디 보자... 아! <0.3:FF0000FF><4.3:02CD>번<0.3:000000FF>이에요!<2.0:060707CD><2.2>
+@Training_Result_023
+그리고, 이게 다예요!<2.0:001818CD><2.2>
+@Training_Result_024
+알겠어요! 바로 그쪽으로
+모셔다 드릴게요.<2.0:002C2CCD>
+@Training_Result_025
+괜찮아요. 마음이 바뀌면
+언제든 할 수 있어요.<2.0:003735CD>
+@Training_Result_026
+이어서 진짜 기계도...
+라고 말하고 싶지만...<2.0:001717CD>
+@Training_Result_027
+손님은 이번 달에 이미
+유료 플레이를 한도까지 하셨네요!<2.0:001B1BCD>
+@Training_Result_028
+내키시면 내일도 잘 부탁해요!<2.0:003735CD>
+@Training_Result_029
+오늘의 연습용 뽑기 기계
+즐거우셨어요!?<2.0:030505CD>
+@Training_Result_040
+연습은 얼마든지 할 수 있으니
+내일 또 오세요!<2.0:002A2ACD>
+@Training_Result_041
+이번 판으로 <0.3:FF0000FF>보너스가 아닌 연습
+배지를 <4.3:03CD>개<0.3:000000FF>나 모으셨어요!<2.0:001B1BCD>
+@Training_Result_042
+열심히 하신 보상으로
+<0.3:FF0000FF><4.3:01CD>회 <0.3:FF0000FF>무료 플레이<0.3:FF0000FF><0.3:000000FF>를 드려요!<2.0:030505CD>
+@Training_Result_043
+그럼 이 기계의 원래 모델인
+뽑기 기계로 안내해 드릴게요.<2.0:1D2727CD>
+@Training_Result_044
+그렇게 연습하셨으니 진짜도
+해 보고 싶으실 것 같아서요.<2.0:121414CD>
+@Training_Result_045
+아이고... 이건 좀
+너무 어려웠나 봐요.<2.0:001717CD>
+@Training_Result_046
+그래도 몸은 다 푸셨죠?
+...그렇죠? ...아마도요?<2.0:002C2CCD>
+@Training_Result_060
+꽤 멋지죠?<2.0:001B1BCD>
+@Training_Result_061
+음... 역시 어려웠나 봐요...<2.0:001717CD>
+@Training_Result_062
+뭐, 이런 날도 있는 거죠!<2.0:001717CD>
+@Training_Result_063
+<0.3:FF0000FF>연습은 하루에 한 번<0.3:000000FF>이에요.
+꾸준히 실력을 시험해 보세요!<2.0:002C2CCD>
+@Training_Result_064
+<0.2:8200><0.3:FF0000FF>보너스!<0.3:000000FF><0.2:6400><2.0:001818CD>
+@Training_Result_065
+오늘은 <0.3:FF0000FF>그럭저럭<0.3:000000FF>
+하셨네요?<2.0:001818CD>
+@Training_Result_067
+보상으로 <0.3:0000FFFF>사장님<0.3:000000FF>이 <0.3:FF0000FF><4.3:04CD>회<0.3:000000FF>
+<0.3:FF0000FF>무료 플레이<0.3:000000FF>를 드리라고 하셨어요.<2.0:171D1DCD><2.2>
+@Training_Result_010
+엄청나게 뽑으셨네요!
+역시 대단해요! 진짜 존경해요!<2.0:001818CD>
+@Training_Result_011
+...저 기계가 좀 어려운
+편인데도요.<2.0:001717CD>
+@Training_Result_012
+여기까지 와 주셨는데
+이렇게 끝나면 너무 아쉬워요...<2.0:003432CD>
+@Training_Result_013
+아, 좋은 생각이 났어요! 방금 건
+없던 걸로 해요. ...한 번 더 할래요?<2.0:030505CD><2.4>
+@Training_Result_015
+감이 남아 있을 때 <0.3:FF0000FF>진짜 기계<0.3:000000FF>도
+해 보시겠어요?<2.0:030505CD><2.4>
+@Training_Result_016
+물론이죠!
+@Training_Result_017
+나중에요...
+@Training_Result_018
+좋아요, <0.3:0000FFFF>연습하신 뽑기 기계<0.3:000000FF>로
+안내해 드릴게요.<2.0:002A2ACD><2.2>
+@Training_Result_019
+<0.3:FF0000FF>대성공<0.3:000000FF> 축하해요!<2.0:001818CD>
+@Training_Result_031
+보상으로 <0.3:0000FFFF>사장님<0.3:000000FF>이 <0.3:FF0000FF><4.3:00CD>회<0.3:000000FF>
+<0.3:FF0000FF>무료 플레이<0.3:000000FF>를 드리라고 하셨어요.<2.0:171D1DCD><2.2>
+@Training_Result_032
+가볍게 몸 풀기 좋았죠?<2.0:002C2CCD>
+@Training_Result_033
+네, 부탁해요!
+@Training_Result_034
+아니요, 괜찮아요.
+@Training_Result_035
+오늘 기계는 확실히
+어려운 편이에요!<2.0:020404CD>
+@Training_Result_036
+아! 진짜 기계도
+꼭 해 보세요.<2.0:003735CD>
+@Training_Result_037
+연습이 완벽을 만든다잖아요?<2.0:1D2727CD>
+@Training_Result_038
+준비해 드릴게요!
+잠깐이면 돼요...<2.0:1F2B2BCD>
+@Training_Result_039
+오늘 <0.3:FF0000FF>꽤 잘하셨네요<0.3:000000FF>,
+그렇죠?<2.0:1D2727CD>
+@Training_Result_050
+단골손님한테는
+좀 아쉬운 결과일까요...<2.0:003432CD>
+@Training_Result_051
+음... 이 기계는 어려웠나 봐요...<2.0:003432CD>
+@Training_Result_052
+모처럼 와 주셨는데
+이걸로 끝나는 것도 좀 그렇죠...<2.0:003432CD>
+@Training_Result_053
+그러니까... 방금 건 없던 걸로 해요!
+한 번 더 어때요?<2.0:030505CD><2.4>
+@Training_Result_054
+한 번 더 할래요
+@Training_Result_055
+그만할래요
+@Training_Result_056
+역시 손님! 화끈하시네요~!<2.0:1D2727CD>
+@Training_Result_057
+그럼 준비할게요!<2.0:1F2B2BCD>
+@Training_Result_058
+그래요!
+뭐, 오늘 기계는 어려웠으니까요!<2.0:020404CD>
+@Training_Result_059
+여기선 얼마든지 연습할 수 있으니
+내일도 와서 실력을 갈고닦아 주세요!<2.0:002A2ACD>
+@Training_Result_005
+우와! 오늘 손맛이
+정말 좋으시네요?<2.0:001818CD>
+@Training_Result_006
+아무튼 <0.3:0000FFFF>연습하신 뽑기 기계<0.3:000000FF>로
+안내해 드릴게요.<2.0:002A2ACD>
+### rom/talk/Training_Start_DisableWireless
+@Training_Start_DisableWireless_010
+옆의 램프가 켜지면
+무선 통신이 켜진 거예요.<2.0:171D1DCD>
+@Training_Start_DisableWireless_011
+스위치가 없는 본체라면 먼저
+<0.3:0000FFFF>HOME 메뉴<0.3:000000FF>로 가세요.<2.0:001515CD>
+@Training_Start_DisableWireless_012
+왼쪽 위 아이콘을 터치해서
+<0.3:FF0000FF>HOME 메뉴 설정<0.3:000000FF>을 여세요.<2.0:002A2ACD>
+@Training_Start_DisableWireless_013
+거기서 무선 통신을
+켤 수 있어요!<2.0:002A2ACD>
+@Training_Start_DisableWireless_014
+다 되면 홀로 나갔다가
+다시 들어와 주세요.<2.0:030505CD>
+@Training_Start_DisableWireless_000
+잠시만요! 끼어들어서 죄송한데...<2.0:111313CD>
+@Training_Start_DisableWireless_001
+<0.3:FF0000FF>무선 통신이 꺼져<0.3:000000FF>
+있는 것 같아요.<2.0:000808CD>
+@Training_Start_DisableWireless_002
+그러면 인터넷에 접속할 수 없는데,
+문제는요...<2.0:000808CD>
+@Training_Start_DisableWireless_003
+여기서 플레이하려면 인터넷에
+접속해 있어야 해요.<2.0:21302ECD>
+@Training_Start_DisableWireless_004
+연습용 뽑기 기계를 쓰려면 먼저
+<0.3:FF0000FF>무선 통신을 켜 주세요<0.3:000000FF>.<2.0:030505CD>
+@Training_Start_DisableWireless_005
+알겠어요!
+@Training_Start_DisableWireless_006
+어떻게 켜요?
+@Training_Start_DisableWireless_007
+좋아요! 그럼 맡길게요.<2.0:001B1BCD>
+@Training_Start_DisableWireless_008
+그건 쓰시는 닌텐도 3DS 본체에
+따라 달라요.<2.0:003432CD>
+@Training_Start_DisableWireless_009
+본체에 <0.3:FF0000FF>무선 스위치<0.3:000000FF>가 있다면
+그걸 눌러 주세요!<2.0:002A2ACD>
+### rom/talk/Training_Start_Disconnected
+@Training_Start_Disconnected_000
+음... 죄송한데, 인터넷에 접속돼
+있지 않은 것 같아요.<2.0:000808CD>
+@Training_Start_Disconnected_001
+그런데 플레이하시려면
+접속해 있어야 하거든요.<2.0:0D1010CD>
+@Training_Start_Disconnected_002
+인터넷 공유기 가까이
+가 보세요. 나아질지도 몰라요.<2.0:001515CD>

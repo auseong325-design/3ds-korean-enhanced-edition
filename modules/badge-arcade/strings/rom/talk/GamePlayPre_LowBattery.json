@@ -1,0 +1,15 @@
+{
+ "GamePlayPre_LowBatt_000": "음, 끼어들어서 죄송한데... <2.0:111313CD>",
+ "GamePlayPre_LowBatt_001": "<0.3:FF0000FF>본체 배터리가 얼마\n안 남았어요<0.3:000000FF>! 전원이 꺼지면<2.0:111313CD>",
+ "GamePlayPre_LowBatt_002": "<0.3:FF0000FF>구입하고 남은 플레이가\n사라져요<0.3:000000FF>.<2.0:000808CD>",
+ "GamePlayPre_LowBatt_003": "<0.3:FF0000FF>마지막으로 저장한 뒤에 뽑은\n배지도 사라져요<0.3:000000FF>.<2.0:0D1010CD>",
+ "GamePlayPre_LowBatt_004": "그러면 너무 속상하겠죠?\n저도 마음이 아플 거예요!<2.0:000808CD>",
+ "GamePlayPre_LowBatt_005": "그러니 계속하기 전에\n충전을 시작해 주세요.<2.0:001515CD>",
+ "GamePlayPre_LowBatt_006": "본체에 충전기만\n연결하시면 돼요!<2.0:030505CD>",
+ "GamePlayPre_LowBatt_007": "좋아요, 충전 중이에요!",
+ "GamePlayPre_LowBatt_008": "그냥 나중에 할게요.",
+ "GamePlayPre_LowBatt_009": "알겠어요. ...그래도 제 말\n꼭 기억해 주세요, 아셨죠?<2.0:1F2B2BCD>",
+ "GamePlayPre_LowBatt_010": "배터리 때문에 하루를 망치시면\n정말 속상할 거예요!<2.0:001B1BCD>",
+ "GamePlayPre_LowBatt_012": "네? 이상하네요. 아직\n충전이 안 되고 있는 것 같아요...<2.0:003432CD>",
+ "GamePlayPre_LowBatt_013": "좋아요! 훨씬 낫네요. 이제\n걱정 없이 계속하셔도 돼요!<2.0:161A1ACD><2.1:0A0000CD>"
+}

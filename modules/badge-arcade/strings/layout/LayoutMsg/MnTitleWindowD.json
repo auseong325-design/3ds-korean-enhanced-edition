@@ -1,0 +1,14 @@
+{
+ "ApplicationRestart": "업데이트가 끝났습니다.\n<0.3:FF0000FF>HOME 버튼<0.3:000000FF>을 눌러\n소프트웨어를 종료한 다음\n다시 시작해 주십시오.",
+ "DownloadCancel": " 취소",
+ "DontPowerDown": "<0.3:FF0000FF>전원을 끄지 마십시오.<0.3:000000FF>",
+ "ApplicationExit1stLine": "<0.3:FF0000FF>HOME 버튼<0.3:000000FF>: 종료",
+ "UploadingNexData": "<0.3:0084F1FF>데이터를 업데이트하고 있습니다...<0.3:000000FF>",
+ "ApplicationExit2ndLine": "<0.3:0000FFFF>START<0.3:000000FF>: 시작",
+ "ConnectingNetwork": "<0.3:0084F1FF>닌텐도 네트워크에\n접속하고 있습니다...<0.3:000000FF>",
+ "LoadingData": "<0.3:0084F1FF>데이터를 읽고 있습니다...<0.3:000000FF>",
+ "WritingData": "SD 카드에 쓰고 있습니다...",
+ "DownloadingData": "<0.3:0084F1FF>데이터를 다운로드하고 있습니다...<0.3:000000FF>",
+ "UpdatingBadgeData": "<0.3:0084F1FF>배지 데이터를 업데이트하고 있습니다...<0.3:000000FF>",
+ "DownloadingNexData": "<0.3:0084F1FF>데이터를 다운로드하고 있습니다...<0.3:000000FF>"
+}

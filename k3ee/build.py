@@ -13,6 +13,8 @@ module.json 형식:
                 RomFS의 `file`로 그대로 넣는다(예: 대체 글꼴)
   darc          (선택) [{file, members}] — 다른 타이틀의 darc에서 꺼낸 파일로 새 darc를 만든다(build_darc_entry 참고)
   web           (선택) [{tree_from_extracted, html, json}] — 웹 본문 묶음을 RomFS로 복사하고 번역을 입힌다(build_web 참고)
+  sarc          (선택) [{file, from_extracted, strings_dir}] — 다른 언어의 SARC(MSBT 묶음)에 번역을 입혀 RomFS의
+                `file`로 넣는다(build_sarc_entry 참고). 배지 뽑기 센터처럼 새 언어 폴더를 만들 때 쓴다
   strings       (선택) [{file, darc_path?, source}] — RomFS의 `file`(LZ 압축 MSBT, 또는 MSBT를 담은 LZ 압축 darc)에
                 `source`(JSON: 레이블 → 문자열)를 적용한다. `new_from`이 있으면 그 원본 파일을 바탕으로 `file`을 새로 만든다
 
@@ -179,6 +181,46 @@ def build_web(entry: dict, module_dir: Path, out_romfs: Path) -> list[Path]:
     return made
 
 
+def build_sarc_entry(entry: dict, module_dir: Path, out_romfs: Path) -> tuple[Path, int]:
+    """다른 언어의 SARC(MSBT 묶음)를 바탕으로 번역을 입힌 SARC를 만든다.
+
+    entry: {file, from_extracted, strings_dir} — SARC 안 `<경로>.msbt`의 번역은 `strings_dir/<경로>.json`
+    (레이블 → 문자열). 번역 파일이 없는 MSBT와 MSBT가 아닌 파일은 원본 그대로 둔다. 바꾼 레이블 수를 돌려준다.
+    """
+    from . import sarc
+    from .msbt import read_msbt
+
+    source = (EXTRACTED / entry["from_extracted"]).read_bytes()
+    files = sarc.read(source)
+    strings = module_dir / entry["strings_dir"]
+    changes: dict[str, bytes] = {}
+    count = 0
+    for path in sorted(strings.rglob("*.json")):
+        member = path.relative_to(strings).with_suffix(".msbt").as_posix()
+        if member not in files:
+            raise BuildError(f"{path}: SARC에 {member}가 없다")
+        table = json.loads(path.read_text(encoding="utf-8"))
+        table = {k: v for k, v in table.items() if not k.startswith("_")}
+        original = read_msbt(files[member])
+        for label, text in table.items():
+            if label in original and _tags(text) != _tags(original[label]):
+                raise BuildError(f"{member} {label}: 제어 표시가 원문과 다르다")
+        changes[member] = patch_msbt(files[member], table)
+        count += len(table)
+    target = out_romfs / entry["file"]
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_bytes(sarc.replace(source, changes))
+    return target, count
+
+
+def _tags(text: str) -> list[str]:
+    """문구 안의 제어 표시 목록(순서 무관 비교를 위해 정렬). 글자색 같은 꾸밈은 번역에서 자리가 바뀔 수 있다.
+    영어 단·복수형을 고르는 표시(<3.1:…>)는 한국어에서 뺄 수 있으므로 비교에서 제외한다."""
+    import re
+
+    return sorted(t for t in re.findall(r"</?\d+\.\d+(?::[0-9A-F]*)?>", text) if not t.startswith("<3.1:"))
+
+
 def build_module(module_dir: Path, out_root: Path) -> list[Path]:
     """모듈 하나를 빌드하고 만든 파일 목록을 돌려준다."""
     meta = json.loads((module_dir / "module.json").read_text(encoding="utf-8"))
@@ -213,6 +255,8 @@ def build_module(module_dir: Path, out_root: Path) -> list[Path]:
         made.append(build_darc_entry(entry, module_dir, out_dir / "romfs"))
     for entry in meta.get("web", []):
         made += build_web(entry, module_dir, out_dir / "romfs")
+    for entry in meta.get("sarc", []):
+        made.append(build_sarc_entry(entry, module_dir, out_dir / "romfs")[0])
     for entry in meta.get("strings", []):
         build_strings(extracted / "romfs", entry, module_dir, out_dir / "romfs")
         made.append(out_dir / "romfs" / entry["file"])

@@ -1,0 +1,16 @@
+{
+ "Hall_DisableWireless_002": "음... 죄송한데,\n<0.3:FF0000FF>무선 통신이 꺼져<0.3:000000FF> 있어요.<2.0:000808CD>",
+ "Hall_DisableWireless_003": "그러면 인터넷에 접속할 수 없는데,\n문제는요...<2.0:000808CD>",
+ "Hall_DisableWireless_004": "여기서 플레이하려면 인터넷에\n접속해 있어야 해요.<2.0:21302ECD>",
+ "Hall_DisableWireless_005": "이 기계를 쓰려면 먼저\n<0.3:FF0000FF>무선 통신을 켜 주세요<0.3:000000FF>.<2.0:030505CD>",
+ "Hall_DisableWireless_006": "좋아요! 역시 척척이시네요.<2.0:001B1BCD>",
+ "Hall_DisableWireless_007": "알겠어요!",
+ "Hall_DisableWireless_008": "어떻게 켜요?",
+ "Hall_DisableWireless_020": "거기서 무선 통신을\n켤 수 있어요.<2.0:002A2ACD>",
+ "Hall_DisableWireless_022": "그럼 즐겁게 놀다 가세요!<2.0:030505CD>",
+ "Hall_DisableWireless_015": "그건 쓰시는 닌텐도 3DS 본체에\n따라 달라요.<2.0:003432CD>",
+ "Hall_DisableWireless_016": "본체에 <0.3:FF0000FF>무선 스위치<0.3:000000FF>가 있다면\n그걸 눌러 주세요!<2.0:002A2ACD>",
+ "Hall_DisableWireless_017": "옆의 램프가 켜지면\n무선 통신이 켜진 거예요.<2.0:171D1DCD>",
+ "Hall_DisableWireless_018": "스위치가 없는 본체라면 먼저\n<0.3:0000FFFF>HOME 메뉴<0.3:000000FF>로 가세요.<2.0:001515CD>",
+ "Hall_DisableWireless_019": "왼쪽 위 아이콘을 터치해서\n<0.3:FF0000FF>HOME 메뉴 설정<0.3:000000FF>을 여세요.<2.0:002A2ACD>"
+}

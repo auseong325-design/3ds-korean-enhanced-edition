@@ -1,0 +1,11 @@
+{
+ "GamePlaying_LowBatt_000": "잠깐만요! <0.3:FF0000FF>본체 배터리가\n얼마 안 남았어요<0.3:000000FF>!<2.0:21302ECD>",
+ "GamePlaying_LowBatt_001": "여기 계시는 동안 배터리가 다 되면\n정말 큰일 나요.<2.0:000808CD>",
+ "GamePlaying_LowBatt_002": "<0.3:FF0000FF>마지막으로 저장한 뒤에 뽑은\n배지가 사라져요<0.3:000000FF>.<2.0:0D1010CD>",
+ "GamePlaying_LowBatt_003": "되도록 빨리 본체를\n충전해 주세요!<2.0:111313CD>",
+ "GamePlaying_LowBatt_004": "지금 바로 충전할 수 없는\n곳에 계시다면<2.0:000808CD><2.2>",
+ "GamePlaying_LowBatt_005": "<0.3:0000FFFF>\"본체를 슬립 모드로 해서\n배터리를 아껴라.\"<0.3:000000FF><2.0:050B0BCD><2.2>",
+ "GamePlaying_LowBatt_006": "사장님 조언인데요, 저도\n완전 같은 생각이에요.<2.0:000B0BCD>",
+ "GamePlaying_LowBatt_007": "걱정 없도록 얼른\n충전해 주세요!<2.0:040606CD>",
+ "GamePlaying_LowBatt_008": "<0.3:FF0000FF>구입하고 남은 플레이도\n사라져요<0.3:000000FF>.<2.0:000808CD>"
+}

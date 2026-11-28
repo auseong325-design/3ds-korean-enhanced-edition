@@ -8,6 +8,11 @@
 OPT_SAVE_SAFE equ 1           ; 0이면 H16·H17을 뺀다
 OPT_BANNER    equ 1           ; 0이면 H18(위 화면의 미버스 배너·제목)을 뺀다
 OPT_LAUNCH_FX equ 1           ; 0이면 H19(실행 연출의 시작 위치)를 뺀다
+; 1-C 선택(아래 "1-C 준비" 절). 동굴 코드에서도 쓰므로 여기서 정한다.
+OPT_BADGE_ARCADE equ 1        ; 배지 뽑기 센터 타이틀: 0 순정(한국 0004000000153700, 발매되지 않음) 1 미국 2 유럽 3 일본
+                              ; 기본은 미국판: modules/badge-arcade가 미국판에 한국어를 넣는다(2026-11-28)
+OPT_THEME_SHOP   equ 1        ; 테마숍 지역: 0 순정(한국은 앱 ID가 빈 문자열 → 목록 없음) 1 미국 2 유럽(영국) 3 일본
+                              ; 기본은 미국: 미국판 목록·상세 자료가 닌텐도 CDN에 남아 있다(2026-11-28 확인, docs/SHOP.md 3절)
 
 ; H1. 위쪽 막대의 MvsToggle 애니메이션: 지역이 한국이어도 아이콘을 보이게 한다.
 .org 0x002B12F4
@@ -287,6 +292,71 @@ OPT_STOCK_BADGE equ 1       ; 1: 배지 데이터의 NNID 검사를 순정 그�
     pop {r4-r6, pc}
 .org 0x0026F574
     b 0x0026F594
+.endif
+
+; ── 1-C 준비. 근거: docs/SHOP.md. 선택 값(OPT_BADGE_ARCADE·OPT_THEME_SHOP)은 파일 맨 위에서 정한다. 실기 미검증 ──
+
+.if OPT_BADGE_ARCADE
+; B1. FUN_00200AA0(지역 → 배지 뽑기 센터 타이틀 ID)의 한국 칸 리터럴. 높은 32비트(0x00040000)는 함수가 따로 넣는다.
+; 일본 0x134600, 미국 0x153500, 유럽 0x153600, (호주 없음), 중국 0x153800, 한국 0x153700, 대만 0x153900.
+.org 0x00200B24
+  .if OPT_BADGE_ARCADE == 1
+    .word 0x00153500
+  .elseif OPT_BADGE_ARCADE == 2
+    .word 0x00153600
+  .else
+    .word 0x00134600
+  .endif
+.endif
+
+.if OPT_THEME_SHOP
+; 테마숍은 한 지역의 자료 묶음(앱 ID·프로그램 ID·국가·언어)이 서로 맞아야 한다. 한국 본체는 앱 ID가 비어 있고,
+; 프로그램 ID는 일본 칸을 쓰며, 국가·언어는 KR·ko라서 어느 지역 자료와도 맞지 않는다. 넷을 고른 지역으로 맞춘다.
+; S1. SpotPass(BOSS) 작업 thmtop·thmlist·thmdtls·thmnews를 등록하는 세 함수에서 "일·미·유럽이 아닌 지역"의
+; 앱 ID 리터럴(빈 문자열 0x314AEC)을 고른 지역의 문자열로 바꾼다. 주소 형식은
+; https://npdl.cdn.nintendowifi.net/p01/nsa/<앱 ID>/<작업>/<국가>/<언어>/... 이다.
+THEME_APP_ID equ 0x00314AB0 + (OPT_THEME_SHOP == 1) * 0x14 + (OPT_THEME_SHOP == 2) * 0x28
+.org 0x001FB6F8
+    .word THEME_APP_ID
+.org 0x00244740
+    .word THEME_APP_ID
+.org 0x00244A80
+    .word THEME_APP_ID
+; S2. 테마숍 프로그램 ID(FUN_001FB8AC: 일본 0x000400100002CC00, 미국 …2CD00, 유럽 …2CE00)의 지역 분기표 한국(5) 칸.
+; 순정은 일본 칸이다. SpotPass 자료 머리의 프로그램 ID가 고른 지역 것이므로 맞춘다. 부르는 곳 28곳은 모두 테마숍 SpotPass·알림 처리다.
+.org 0x001FB8DC
+    .word 0x001FB8E4 + (OPT_THEME_SHOP == 1) * 8 + (OPT_THEME_SHOP == 2) * 0x10
+; S3. 주소를 만드는 FUN_001FB320 안에서만 국가·언어 칸을 고른 지역 값으로 바꾼다. 문자열은 순정 표에서 그대로 꺼낸다:
+; 국가 = FUN_001FD24C(국가 번호, 표 0x32E9F4), 언어 = FUN_00216334(언어 번호, 표 0x32ECE4). 그 앞에서 번호를 읽던 명령을 고정 번호로 바꾼다.
+; 국가 번호 1 JP, 49 US, 110 GB. 언어 번호 0 ja, 1 en. 이 함수 밖(본체 설정·e숍 등)의 국가·언어는 그대로 KR·ko다.
+  .if OPT_THEME_SHOP == 1
+TS_COUNTRY equ 49
+TS_LANG    equ 1
+  .elseif OPT_THEME_SHOP == 2
+TS_COUNTRY equ 110
+TS_LANG    equ 1
+  .else
+TS_COUNTRY equ 1
+TS_LANG    equ 0
+  .endif
+.org 0x001FB370                 ; thmdtls 언어: 원본 bl FUN_0021DD2C(본체 언어 → 언어 번호)
+    mov r0, #TS_LANG
+.org 0x001FB380                 ; thmdtls 국가: 원본 ldrh r0, [r0](본체 국가 번호)
+    mov r0, #TS_COUNTRY
+.org 0x001FB41C                 ; thmnews 언어
+    mov r0, #TS_LANG
+.org 0x001FB48C                 ; thmtop 국가(있는지 확인용)
+    mov r0, #TS_COUNTRY
+.org 0x001FB4A8                 ; thmtop 언어(있는지 확인용)
+    mov r0, #TS_LANG
+.org 0x001FB4C4                 ; thmtop 언어
+    mov r0, #TS_LANG
+.org 0x001FB4D8                 ; thmtop 국가
+    mov r0, #TS_COUNTRY
+.org 0x001FB558                 ; thmlist 언어
+    mov r0, #TS_LANG
+.org 0x001FB570                 ; thmlist 국가
+    mov r0, #TS_COUNTRY
 .endif
 
 .close

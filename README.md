@@ -8,13 +8,13 @@
 
 - 구상·로드맵: [docs/PLAN.md](docs/PLAN.md)
 - 조사 근거와 선행 프로젝트: [docs/RESEARCH.md](docs/RESEARCH.md)
-- 정적 분석 결과: [docs/ANALYSIS.md](docs/ANALYSIS.md)
+- 정적 분석 결과: [docs/ANALYSIS.md](docs/ANALYSIS.md), 1-C 준비: [docs/SHOP.md](docs/SHOP.md), 엇갈림 Mii 광장: [docs/PLAZA.md](docs/PLAZA.md)
 - 실기 시험 절차와 기록: [docs/TESTING.md](docs/TESTING.md)
 - 소유자 준비물(본체에서 뽑을 것): [docs/DUMPING.md](docs/DUMPING.md)
 - 작업 규칙: [AGENTS.md](AGENTS.md)
 - 라이선스: 자체 코드는 [GPL-3.0](LICENSE)
 
-## 현재 상태 (2026-11-26)
+## 현재 상태 (2026-11-28)
 
 한국판 New 3DS XL 실기(EmuNAND·SysNAND 공용 SD)에서 확인된 것:
 
@@ -22,8 +22,16 @@
 - HOME 메뉴 **미버스 아이콘**(터치·십자키·A·배너·실행 연출) → 일본판 미버스 애플릿 → **Juxtaposition 접속**, 한글·요일 표시, 손글씨 입력 한국어
 - **microSD 관리**(New 3DS) 한국어, 실행 중 전원 버튼 크래시 수정
 - HOME 메뉴 **테마 변경**(순정 구조 기준 직접 패치). 배지는 데이터가 없어 미확인
+- **엇갈림 Mii 광장 후기 버전**(일본판 v14464 코드를 한국판 타이틀로, 추가 게임 13개 전체 한국어, 정발 v9 세이브 계승): 실기용 업데이트·DLC CIA로 모든 게임 정상 작동 → [docs/PLAZA.md](docs/PLAZA.md)
 
-닌텐도 타이틀은 CDN 원본을 그대로 설치하고, 고치는 것은 전부 Luma 경로의 `code.ips`·RomFS 교체 파일이다.
+준비만 하고 실기 미검증인 것: 게임 안 미버스 게시 애플릿 한국어(`modules/solv3`), 테마 셔플·마이 HOME 메뉴 확인 목록(T11),
+**배지 뽑기 센터 한국어**(미국판 + 문구 1,952줄 + 한국 지역 코드 패치, `modules/badge-arcade`, T13),
+HOME 배지 장식을 서버 없이 보는 **시험 배지 홈브류**(`apps/k3ee-badge`, T14),
+**테마숍 열람**(닌텐도 CDN에 남은 미국판 목록을 한국 본체가 받게 하는 HOME 패치, T15),
+1-C(배지 뽑기 센터·테마숍·e숍) 분석 → [docs/SHOP.md](docs/SHOP.md), 2군 1차 조사 → [docs/GROUP2.md](docs/GROUP2.md).
+
+시스템 기능은 닌텐도 타이틀을 CDN 원본 그대로 설치하고, 고치는 것은 전부 Luma 경로의 `code.ips`·RomFS 교체 파일이다.
+엇갈림 Mii 광장만은 자작 업데이트·DLC CIA로 설치한다(Luma 서명 패치 필요, [docs/PLAZA-INSTALL.md](docs/PLAZA-INSTALL.md)).
 모듈은 `modules/`, 근거는 [docs/ANALYSIS.md](docs/ANALYSIS.md), 시험 경과는 [docs/TESTING.md](docs/TESTING.md).
 
 ## 빠른 시작
@@ -46,6 +54,12 @@ boot9.bin을 `workspace\private\`에 둔 뒤:
 
 CIA(`cias/k3ee/`)는 본체에서 FBI로 설치한다.
 
+관리 앱(설치 상태 보기)과 배지 시험 앱(미검증)은 WSL Ubuntu의 devkitPro로 빌드한다. 결과 `workspace\build\manager\k3ee.3dsx`·`k3ee-badge.3dsx`를 SD의 `3ds/`에 넣고 Homebrew Launcher에서 실행한다.
+
+```powershell
+.venv\Scripts\python.exe scripts\build_manager.py
+```
+
 ## 구조
 
 ```text
@@ -54,6 +68,8 @@ configs/titles.json  타이틀 ID 목록과 그룹 (3dbrew·ninupdates 대조)
 configs/tools.lock.json  PC 도구 고정 버전
 k3ee/                공용 Python 모듈 (추출, code.bin→ELF, IPS, LZ11·darc·MSBT 읽기/쓰기, 모듈 빌드)
 modules/<이름>/      기능 모듈: module.json, armips 패치, 한국어 문자열 → Luma용 code.bps·RomFS 교체 파일
+apps/k3ee-manager/   관리 앱(3DS 홈브류, libctru·citro2d). 지금은 설치 상태 보기만 한다(scripts/build_manager.py)
+apps/k3ee-badge/     배지 시험 앱: HOME 메뉴 배지 extdata에 시험 배지 넣기·내보내기·가져오기·되돌리기
 scripts/             fetch_nus · extract_title · code2elf · setup_tools · check_env · build_modules · make_cia · deploy_sd · build_font
 scripts/analysis/    정적 분석 도구 (역어셈블, 참조 검색, Ghidra headless, NS 표 에뮬레이션)
 scripts/gm9/         GodMode9용 본체 덤프 스크립트

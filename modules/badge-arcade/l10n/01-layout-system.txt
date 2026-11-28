@@ -1,0 +1,249 @@
+### layout/LayoutMsg/CmnCaptionWindowChoiceD
+@CannotExportPrize
+가지고 있는 배지 수를
+줄여 주십시오.
+<0.2:5000>배지 상자에는 배지를
+1,000개까지만 넣을 수 있습니다.<0.2:6400>
+@ExportNo
+{U+E001} 아니요
+@CannotExportCategory
+가지고 있는 분류 수를
+줄여 주십시오.
+<0.2:5000>배지 상자에는 분류를
+100개까지만 넣을 수 있습니다.<0.2:6400>
+@ExportYes
+<0.3:FF0000FF>{U+E000} 예<0.3:000000FF>
+@CannotExportYes
+{U+E000} OK
+@RunExport
+이대로 확정하시겠습니까?
+<0.2:4B00>HOME 메뉴에 장식한 배지는
+모두 배지 상자로 돌아갑니다.
+시간이 조금 걸릴 수 있습니다.<0.2:6400>
+### layout/LayoutMsg/CmnCaptionWindowU
+@CreateHomemenuExtSave
+HOME 메뉴 데이터를
+SD 카드에 저장하고 있습니다...
+@ApplicationExit
+<0.3:FF0000FF>{U+E073}HOME 버튼<0.3:000000FF>: 종료
+@ForceRestart
+업데이트가 끝났습니다.
+<0.3:FF0000FF>{U+E073}HOME 버튼<0.3:000000FF>을 눌러
+소프트웨어를 종료한 다음
+다시 시작해 주십시오.
+@DontPowerDown
+<0.3:FF0000FF>전원을 끄지 마십시오.<0.3:000000FF>
+@CreateExtSave
+배지 뽑기 센터 데이터를
+SD 카드에 저장하고 있습니다...
+### layout/LayoutMsg/CmnWaitIconRightDownU
+@IconT_SavingPrize
+저장 중...
+@IconT_FullPrize
+배지 상자가 가득 찼습니다.
+### layout/LayoutMsg/MgCrBadgeSign
+@BadgeSign-SignT
+<0.3:FF0000FF>아직 없는 배지<0.3:000000FF>
+### layout/LayoutMsg/MgCrBonusBase
+@attentionT
+이 배지는 연습용이라
+가질 수 없습니다.
+### layout/LayoutMsg/MgCrBonusLoserNumber
+@LoserTextT
+연습 배지:
+### layout/LayoutMsg/MgCrEftCompleteBook
+@CompleteT
+세트 완성!
+### layout/LayoutMsg/MgCrRsltSignD
+@BtnBadgeGet-BtnT
+{U+E002} 모두 받기
+### layout/LayoutMsg/MnBookD
+@ExpCompT
+완성한 세트:
+@ExpPrT
+가진 배지:
+@CnpExpT
+완성한 세트:
+@Category-CategoryT
+분류:
+@ExpPageT
+모으기 시작한 세트:
+@BtnBack-BtnT
+{U+E001} 돌아가기
+### layout/LayoutMsg/MnDespairU
+@CenterT
+<0.3:FF0000FF>{U+E073}HOME 버튼<0.3:000000FF>: 종료
+### layout/LayoutMsg/MnExportCategoryD
+@RunExportButton
+{U+E002} 확정
+@BackWithShortcut
+{U+E001} 돌아가기
+@HOMEMarkT
+HOME 메뉴에 장식 중인 배지가 있습니다.
+@CannotExportButton
+{U+E002} 확정
+@BackWithoutShortcut
+돌아가기
+@ExplanationT
+배지
+### layout/LayoutMsg/MnExportCategoryU
+@ChangeT
+다 고르면 <0.3:FF0000FF><0.1:0000>{U+E002} 확정<0.1:FFFF><0.3:000000FF>을 눌러 주십시오.
+@ExportActivate
+넣기
+@ExportInactivate
+빼기
+@WaitT
+잠시 기다려 주십시오...
+@PrT
+배지
+@CaseT
+배지 상자
+@CategoryT
+분류
+### layout/LayoutMsg/MnHallAttention
+@StartT-SignT
+<0.3:0084F1FF>게임 시작<0.3:000000FF>
+@AttentionT
+미성년자는 보호자와 함께 아래 내용을
+읽어 주십시오.
+
+이 게임에서는 실제 돈을 내고
+배지 뽑기 기계를 플레이할 수 있습니다.
+
+실제 돈을 쓰기 전에는 반드시 보호자의
+허락을 받고, 결제할 때도 보호자에게
+도움을 받아 주십시오.
+### layout/LayoutMsg/MnHallBtnBadgeD
+@DefaultText
+{U+E003} 배지 장식하기
+### layout/LayoutMsg/MnHallBtnBookD
+@DefaultText
+{U+E002} 컬렉션 보기
+@New-NumT
+NEW
+### layout/LayoutMsg/MnHallNormalU
+@EnterPost
+<0.3:009B00FF>Miiverse 갤러리<0.3:000000FF>
+@EnterShop
+<0.3:D95A00FF>테마숍<0.3:000000FF>
+@EnterFree
+<0.3:832323FF>연습용 뽑기 기계<0.3:000000FF>
+@EnterOption
+<0.3:0084F1FF>안내 창구<0.3:000000FF>
+@EnterBook
+<0.3:D70000FF>컬렉션<0.3:000000FF>
+@EnterPay
+<0.3:FF3F00FF>배지 뽑기 기계<0.3:000000FF>
+### layout/LayoutMsg/MnPostLookD
+@PictureL-MgPostBtnMiiverse-MiiverseT
+Miiverse로 가기
+@PictureL-PostT
+내 HOME 메뉴를 Miiverse에서 자랑해 보세요!
+@BtnBack-BtnT
+{U+E001} 홀로 돌아가기
+@BtnDeco-BtnT
+{U+E003} 배지 장식하기
+### layout/LayoutMsg/MnTitleD
+@TimeT
+영업 시간 <4.8:00000000> - <4.8:FFFFFFFF>
+### layout/LayoutMsg/MnTitleStartD
+@DefaultText
+{U+E000}를 눌러 시작!
+@HOMEGuideT
+{U+E073}: HOME 메뉴로 돌아가기
+### layout/LayoutMsg/MnTitleWindowD
+@ApplicationRestart
+업데이트가 끝났습니다.
+<0.3:FF0000FF>{U+E073}HOME 버튼<0.3:000000FF>을 눌러
+소프트웨어를 종료한 다음
+다시 시작해 주십시오.
+@DownloadCancel
+{U+E001} 취소
+@DontPowerDown
+<0.3:FF0000FF>전원을 끄지 마십시오.<0.3:000000FF>
+@ApplicationExit1stLine
+<0.3:FF0000FF>{U+E073}HOME 버튼<0.3:000000FF>: 종료
+@UploadingNexData
+<0.3:0084F1FF>데이터를 업데이트하고 있습니다...<0.3:000000FF>
+@ApplicationExit2ndLine
+<0.3:0000FFFF>START<0.3:000000FF>: 시작
+@ConnectingNetwork
+<0.3:0084F1FF>닌텐도 네트워크에
+접속하고 있습니다...<0.3:000000FF>
+@LoadingData
+<0.3:0084F1FF>데이터를 읽고 있습니다...<0.3:000000FF>
+@WritingData
+SD 카드에 쓰고 있습니다...
+@DownloadingData
+<0.3:0084F1FF>데이터를 다운로드하고 있습니다...<0.3:000000FF>
+@UpdatingBadgeData
+<0.3:0084F1FF>배지 데이터를 업데이트하고 있습니다...<0.3:000000FF>
+@DownloadingNexData
+<0.3:0084F1FF>데이터를 다운로드하고 있습니다...<0.3:000000FF>
+### rom/system/ECApplet
+@ItemName
+배지 뽑기 센터
+유료 플레이
+@ECardName
+배지 뽑기 센터
+플레이 코드
+@ItemDescription
+결제 후에는 환불되지 않습니다.
+자세한 내용은 전자설명서를 확인하십시오.
+@ECardDescription
+플레이 코드는 한 번만 쓸 수 있습니다.
+자세한 내용은 전자설명서를 확인하십시오.
+@ECardDisclaimer
+이 구입으로 배지 뽑기 센터의 배지 뽑기 기계를 %d회 플레이할 수 있습니다. 이 플레이는 이번에 배지 뽑기 센터를 이용하는 동안에만 유효하며 환불되지 않습니다. 배지 뽑기 센터를 플레이하려면 인터넷 접속이 필요합니다.
+### rom/system/ErrorApplet
+@OperationDeniedOther
+SD 카드에 접근할 수 없습니다.
+@NnidConflict
+지금 닌텐도 네트워크 ID가
+저장 데이터의 닌텐도 네트워크 ID와
+다릅니다. 저장 데이터를
+삭제했습니다.
+@NnidCannotGet
+닌텐도 네트워크 ID를 찾을 수 없습니다.
+닌텐도 네트워크 ID를 만들거나
+이 본체에 연결해 주십시오.
+@Broken
+저장 데이터가 손상되어
+초기화합니다.
+@BadgeBroken
+HOME 메뉴의 배지 데이터가
+손상되어 초기화합니다.
+@NnidBadgeConflict
+지금 닌텐도 네트워크 ID가
+HOME 메뉴 배지 데이터의
+닌텐도 네트워크 ID와 다릅니다.
+배지 데이터를 삭제했습니다.
+@NotEmptySpace
+배지를 더 이상 장식할 수 없습니다.
+@CFLFormatted
+Mii 스튜디오의 저장 데이터가 손상되어 초기화했습니다.
+
+@BadFormat
+SD 카드를 읽을 수 없습니다.
+전원을 끄고 SD 카드를 포맷해 주십시오.
+@Unknown
+SD 카드를 읽을 수 없습니다.
+@NotEnoughSpace
+SD 카드의 여유 공간이 부족합니다.
+본체 설정의 데이터 관리에서
+SD 카드의 필요 없는 데이터를
+삭제해 주십시오.
+@MediaAccess
+SD 카드에 접근할 수 없습니다.
+전원을 끄고 SD 카드를 뺐다가 다시 꽂은 다음 다시 시도해 주십시오.
+@None
+에러가 발생했습니다.
+@WriteProtected
+SD 카드에 쓸 수 없습니다.
+전원을 끄고 SD 카드의 쓰기 금지 스위치를 해제한 후 다시 꽂아 주십시오.
+### rom/system/Olv
+@SalesmanName
+점장
+@TopicTag
+HOME 메뉴 꾸미기

@@ -1,0 +1,17 @@
+{
+ "Training_Start_DisableWireless_010": "옆의 램프가 켜지면\n무선 통신이 켜진 거예요.<2.0:171D1DCD>",
+ "Training_Start_DisableWireless_011": "스위치가 없는 본체라면 먼저\n<0.3:0000FFFF>HOME 메뉴<0.3:000000FF>로 가세요.<2.0:001515CD>",
+ "Training_Start_DisableWireless_012": "왼쪽 위 아이콘을 터치해서\n<0.3:FF0000FF>HOME 메뉴 설정<0.3:000000FF>을 여세요.<2.0:002A2ACD>",
+ "Training_Start_DisableWireless_013": "거기서 무선 통신을\n켤 수 있어요!<2.0:002A2ACD>",
+ "Training_Start_DisableWireless_014": "다 되면 홀로 나갔다가\n다시 들어와 주세요.<2.0:030505CD>",
+ "Training_Start_DisableWireless_000": "잠시만요! 끼어들어서 죄송한데...<2.0:111313CD>",
+ "Training_Start_DisableWireless_001": "<0.3:FF0000FF>무선 통신이 꺼져<0.3:000000FF>\n있는 것 같아요.<2.0:000808CD>",
+ "Training_Start_DisableWireless_002": "그러면 인터넷에 접속할 수 없는데,\n문제는요...<2.0:000808CD>",
+ "Training_Start_DisableWireless_003": "여기서 플레이하려면 인터넷에\n접속해 있어야 해요.<2.0:21302ECD>",
+ "Training_Start_DisableWireless_004": "연습용 뽑기 기계를 쓰려면 먼저\n<0.3:FF0000FF>무선 통신을 켜 주세요<0.3:000000FF>.<2.0:030505CD>",
+ "Training_Start_DisableWireless_005": "알겠어요!",
+ "Training_Start_DisableWireless_006": "어떻게 켜요?",
+ "Training_Start_DisableWireless_007": "좋아요! 그럼 맡길게요.<2.0:001B1BCD>",
+ "Training_Start_DisableWireless_008": "그건 쓰시는 닌텐도 3DS 본체에\n따라 달라요.<2.0:003432CD>",
+ "Training_Start_DisableWireless_009": "본체에 <0.3:FF0000FF>무선 스위치<0.3:000000FF>가 있다면\n그걸 눌러 주세요!<2.0:002A2ACD>"
+}

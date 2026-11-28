@@ -1,0 +1,32 @@
+{
+  "name": "badge-arcade",
+  "summary": "배지 뽑기 센터(미국판 0004000000153500 + 업데이트 v5136, 소유자가 따로 설치): 한국 본체에서 미국 자료를 쓰게 하고 한국어 문구(KRko)를 넣는다",
+  "status": "미검증. 서버는 대체 서버(BadgeCade 등)를 공식 절차대로 쓴다. 이 모듈은 앱과 문구만 다룬다",
+  "title_id": "0004000E00153500",
+  "luma_title_id": "0004000000153500",
+  "version": 5136,
+  "code_sha256": "54ba1b54386eaa2d95726294819fa9d095f01f95c054b415c25fd3d1cbb4aacb",
+  "user_installs": [
+    "0004000000153500",
+    "0004000E00153500"
+  ],
+  "code_patch": "patch/code.s",
+  "patch_format": "ips",
+  "sarc": [
+    {
+      "file": "message/rom/KRko/Center.sarc",
+      "from_extracted": "usa/0004000E00153500_v5136/romfs/message/rom/USen/Center.sarc",
+      "strings_dir": "strings/rom"
+    },
+    {
+      "file": "message/rom/KRko/LayoutMsg.sarc",
+      "from_extracted": "usa/0004000E00153500_v5136/romfs/message/rom/USen/LayoutMsg.sarc",
+      "strings_dir": "strings/layout"
+    },
+    {
+      "file": "message/boss_USA/KRko/Center_DefaultRomfs.sarc",
+      "from_extracted": "usa/0004000E00153500_v5136/romfs/message/boss_USA/USen/Center_DefaultRomfs.sarc",
+      "strings_dir": "strings/boss"
+    }
+  ]
+}

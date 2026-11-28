@@ -1,0 +1,7 @@
+{
+ "CreateHomemenuExtSave": "HOME 메뉴 데이터를\nSD 카드에 저장하고 있습니다...",
+ "ApplicationExit": "<0.3:FF0000FF>HOME 버튼<0.3:000000FF>: 종료",
+ "ForceRestart": "업데이트가 끝났습니다.\n<0.3:FF0000FF>HOME 버튼<0.3:000000FF>을 눌러\n소프트웨어를 종료한 다음\n다시 시작해 주십시오.",
+ "DontPowerDown": "<0.3:FF0000FF>전원을 끄지 마십시오.<0.3:000000FF>",
+ "CreateExtSave": "배지 뽑기 센터 데이터를\nSD 카드에 저장하고 있습니다..."
+}

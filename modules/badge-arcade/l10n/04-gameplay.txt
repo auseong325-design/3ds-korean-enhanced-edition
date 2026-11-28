@@ -1,0 +1,734 @@
+### rom/talk/GamePlay_SmallD
+@GamePlay_SmallD_More18Play
+좋아요! 18번
+남았어요. 즐기세요!<2.0:003937CD>
+@GamePlay_SmallD_More09Play
+9번 남았어요.
+힘내세요!<2.0:001B1BCD>
+@GamePlay_SmallD_More13Play
+13번 남았어요.
+마음껏 하세요!<2.0:003937CD>
+@GamePlay_SmallD_More06Play
+6번 남았어요.
+아껴 쓰세요!<2.0:111313CD>
+@GamePlay_SmallD_More11Play
+11번 남았어요.
+행운을 빌어요!<2.0:21302ECD>
+@GamePlay_SmallD_More04Play
+4번 남았어요!<2.0:171D1DCD>
+@GamePlay_SmallD_CraneShortcut
+오, <0.3:FF0000FF>소프트웨어 실행
+배지<0.3:000000FF>가 있네요!<2.0:001515CD>
+@GamePlay_SmallD_More02Play
+2번 남았어요.
+아, 떨린다!<2.0:111313CD>
+@GamePlay_SmallD_MoreNoPlay
+끝! 수고했어요!<2.0:001818CD>
+@GamePlay_SmallD_GetThreePrize00
+한 번에 3개나?!
+대단해요!<2.0:001818CD>
+@GamePlay_SmallD_Payment
+<0.3:FF0000FF>{U+E000}<0.3:000000FF>을 누르면 시작해요.<2.0:002A2ACD>
+@GamePlay_SmallD_DontPay
+어라? 역시
+안 하실 거예요?<2.0:003432CD>
+@GamePlay_SmallD_EcAfterNext
+<0.3:FF0000FF>저를 터치<0.3:000000FF>해서
+말씀해 주세요!<2.0:1F2B2BCD>
+@GamePlay_SmallD_Last72hours
+이건 <0.3:0000FFFF>오늘과
+내일까지<0.3:000000FF>예요.<2.0:000A0ACD>
+@GamePlay_SmallD_Morethan20Play
+우와! 플레이가
+많이 남았네요.<2.0:001C1CCD>
+@GamePlay_SmallD_EcAfter
+배지를 다시
+채우고 싶으시면<2.0:171D1DCD>
+@GamePlay_SmallD_NotGet
+<0.3:FF0000FF>{U+E002}<0.3:000000FF>을 누르고 있으면
+없는 배지가 보여요.<2.0:001515CD>
+@GamePlay_SmallD_More16Play
+16번 남았어요.
+즐기세요!<2.0:030505CD>
+@GamePlay_SmallD_More14Play
+아직 14번
+남았어요. 힘내요.<2.0:001A1ACD>
+@GamePlay_SmallD_More07Play
+7번 남았어요.
+행운의 숫자 7!<2.0:171D1DCD>
+@GamePlay_SmallD_More12Play
+12번 남았어요.
+힘껏 해 봐요.<2.0:001A1ACD>
+@GamePlay_SmallD_More05Play
+5번 남았어요.
+실력을 보여 줘요!<2.0:030505CD>
+@GamePlay_SmallD_EcBefore
+오! 이걸
+해 보시게요?<2.0:001B1BCD>
+@GamePlay_SmallD_JumpHome
+<0.3:FF0000FF>{U+E003}<0.3:000000FF>을 누르면
+HOME 메뉴를 꾸며요.<2.0:000A0ACD>
+@GamePlay_SmallD_Last4hours
+이건 내일 아침이면
+사라져요!<2.0:002A2ACD>
+@GamePlay_SmallD_GetOnePrize00
+오, 잘했어요.<2.0:001818CD>
+@GamePlay_SmallD_GetOnePrize01
+좋아요!<2.0:001C1CCD>
+@GamePlay_SmallD_GetManyPrize00
+완전 <0.3:FF0000FF>배지 뽑기
+달인<0.3:000000FF>이시네요!<2.0:202F2DCD>
+@GamePlay_SmallD_GetOnePrize02
+축하해요!<2.0:001818CD>
+@GamePlay_SmallD_GetManyPrize01
+굉장했어요!<2.0:003A38CD>
+@GamePlay_SmallD_GetOnePrize03
+잘했어요.<2.0:001B1BCD>
+@GamePlay_SmallD_GetOnePrize04
+대박이에요!<2.0:00302ECD>
+@GamePlay_SmallD_SavingBadge
+<0.3:FF0000FF>전원을 끄지 말고
+기다려 주세요.<0.3:000000FF><2.0:002525CD>
+@GamePlay_SmallD_More19Play
+19번 남았네요?
+<0.3:FF0000FF>대단해요<0.3:000000FF>!<2.0:003A38CD>
+@GamePlay_SmallD_CraneSplit
+이 기계에는
+<0.3:FF0000FF>왕배지<0.3:000000FF>가 있어요.<2.0:001515CD>
+@GamePlay_SmallD_More17Play
+17번 남았어요.
+행운을 빌어요!<2.0:001B1BCD>
+@GamePlay_SmallD_More15Play
+15번 남았어요.
+즐기세요!<2.0:001C1CCD>
+@GamePlay_SmallD_More08Play
+8번 남았어요.
+좋아하는 숫자예요.<2.0:001C1CCD>
+@GamePlay_SmallD_More10Play
+10번 남았어요.
+좋네요.<2.0:111313CD>
+@GamePlay_SmallD_More03Play
+이제 3번 남았어요.
+행운을 빌어요!<2.0:060707CD>
+@GamePlay_SmallD_More01Play
+마지막 플레이예요.
+있는 힘껏 해 봐요!<2.0:121414CD>
+@GamePlay_SmallD_ChangeCaseAfterPay_00
+<0.3:FF0000FF>{U+E004}/{U+E005}<0.3:000000FF>로
+기계를 바꿀 수 있어요.<2.0:002A2ACD>
+@GamePlay_SmallD_DontPowerOff
+플레이 중에는 <0.3:FF0000FF>전원을
+끄지 마세요<0.3:000000FF>!<2.0:000A0ACD>
+@GamePlay_SmallD_ChangeCaseAfterPay_01
+플레이 사이에 기계를
+바꿔도 괜찮아요.<2.0:002A2ACD>
+@GamePlay_SmallD_Last28hours
+이건 <0.3:FF0000FF>오늘이
+마지막 날<0.3:000000FF>이에요!<2.0:002C2CCD>
+@GamePlay_SmallD_PressToPlay
+<0.3:FF0000FF>버튼을 누르고 있으면
+<0.3:000000FF>크레인이 움직여요.<2.0:002A2ACD>
+@GamePlay_SmallD_ChangeTheFee
+곤란한 일이 있으면
+<0.3:FF0000FF>저를 터치<0.3:000000FF>하세요.<2.0:002B2BCD>
+@GamePlay_SmallD_GetTwoPrize00
+좋아요! 잘했어요.<2.0:001C1CCD>
+### rom/talk/GamePlay_TouchTheRabbit
+@GamePlay_TouchTheRbt_010
+<4.1:02CD>회 플레이 <4.2:02CD>
+@GamePlay_TouchTheRbt_011
+<4.1:01CD>회 플레이 <4.2:01CD>
+@GamePlay_TouchTheRbt_012
+알겠어요. 바로 할게요!<2.0:1F2B2BCD><2.3:14000000>
+@GamePlay_TouchTheRbt_013
+알겠어요!<2.0:003634CD><2.3:14000000>
+@GamePlay_TouchTheRbt_014
+역시 괜찮아요.
+@GamePlay_TouchTheRbt_015
+뭘 해 드릴까요?<2.0:030505CD><2.2>
+@GamePlay_TouchTheRbt_016
+<0.3:832323FF>없는 배지가 뭐예요?<0.3:000000FF>
+@GamePlay_TouchTheRbt_017
+<0.3:FF0000FF>{U+E002}<0.3:000000FF>을 누르면 이미 가진
+배지를 볼 수 있어요.<2.0:001515CD><2.3:1E000000>
+@GamePlay_TouchTheRbt_018
+<0.3:FF0000FF>플레이 코드<0.3:000000FF>가 있으면
+<0.3:FF0000FF>여기서<0.3:000000FF> 입력하세요!<2.0:030505CD><2.3:14000000>
+@GamePlay_TouchTheRbt_019
+<0.3:832323FF>플레이 코드가 있어요!<0.3:000000FF>
+@GamePlay_TouchTheRbt_000
+어서 오세요! 도와드릴 게
+있나요?<2.0:030505CD><2.2><2.4>
+@GamePlay_TouchTheRbt_002
+<0.3:832323FF>배지를 다시 채워 주세요!<0.3:000000FF>
+@GamePlay_TouchTheRbt_003
+아니요! 괜찮아요.
+@GamePlay_TouchTheRbt_004
+그럼 알겠어요.<2.3:0F000000>
+@GamePlay_TouchTheRbt_005
+알겠어요!<2.0:1F2B2BCD><2.3:14000000>
+@GamePlay_TouchTheRbt_006
+<0.3:832323FF>묶음 설정.<0.3:000000FF>
+@GamePlay_TouchTheRbt_007
+뭘 해 드릴까요?<2.0:030505CD><2.2><2.4>
+@GamePlay_TouchTheRbt_008
+<4.1:04CD>회 플레이 <4.2:04CD>
+@GamePlay_TouchTheRbt_009
+<4.1:03CD>회 플레이 <4.2:03CD>
+@GamePlay_TouchTheRbt_020
+<0.3:FF0000FF>플레이 코드<0.3:000000FF>를 쓰면 <0.3:FF0000FF>정해진
+횟수만큼 플레이<0.3:000000FF>할 수 있어요.<2.0:000A0ACD>
+@GamePlay_TouchTheRbt_021
+하지만 <0.3:0000FFFF>플레이 코드는
+한 번만 쓸 수 있어요<0.3:000000FF>, 아셨죠?<2.0:002C2CCD>
+@GamePlay_TouchTheRbt_022
+<0.3:FF0000FF>플레이 코드<0.3:000000FF>를 받으면
+여기서 입력하세요!<2.0:030505CD><2.3:14000000>
+### rom/talk/GamePlaying_AllBadgeGet
+@GamePlaying_ABG_014
+<0.3:FF0000FF>컬렉션<0.3:000000FF>이 정말 알차졌네요.
+나중에 꼭 구경해 보세요.<2.0:003937CD>
+@GamePlaying_ABG_015
+좋아요! 또 세트를 완성했네요!
+축하해요.<2.0:001818CD>
+@GamePlaying_ABG_016
+점점 실력이 느시네요.
+저 진짜 감탄했어요!<2.0:001818CD>
+@GamePlaying_ABG_017
+어머, 또 세트 완성이에요!
+잘했어요.<2.0:001818CD>
+@GamePlaying_ABG_018
+오늘만 벌써 다섯 번째 세트예요!
+...네, 세고 있었어요.<2.0:001818CD>
+@GamePlaying_ABG_019
+우와! 또 하나 해치웠네요!
+멋져요.<2.0:001818CD>
+@GamePlaying_ABG_000
+이 기계의 배지를 전부
+뽑으셨네요! 잘했어요.<2.0:001818CD>
+@GamePlaying_ABG_020
+오늘 일곱 번째 세트 완성이에요.
+불붙으셨네요!<2.0:001818CD>
+@GamePlaying_ABG_021
+잠깐만요! 속도 좀 늦추지 않으면
+배지가 동나겠어요!<2.0:21302ECD>
+@GamePlaying_ABG_022
+우와! <0.3:FF0000FF>배지 뽑기 달인<0.3:000000FF>이시네요!
+사장님한테 꼭 말해야지.<2.0:001818CD>
+@GamePlaying_ABG_023
+설마 정말 전부 다 뽑으실 거예요?!
+이건 꼭 봐야겠어요.<2.0:001818CD>
+@GamePlaying_ABG_024
+믿을 수 없어요! 손님은... 그러니까...
+<0.3:FF0000FF>배지 뽑기 챔피언<0.3:000000FF>이에요!<2.0:001818CD>
+### rom/talk/GamePlaying_DontPowerOff
+@GamePlaying_DPOFF_000
+잠시만요! 하시던 중에
+끼어들어서 죄송한데...<2.0:171D1DCD>
+@GamePlaying_DPOFF_001
+이 오락실에 관해 <0.3:0000FFFF>아주
+중요한 걸<0.3:000000FF> 알려 드려야 해서요.<2.0:072525CD>
+@GamePlaying_DPOFF_005
+<0.3:FF0000FF>구입하고 남은 플레이도
+사라져요<0.3:000000FF>.<2.0:000808CD>
+@GamePlaying_DPOFF_006
+아셨죠? <0.3:FF0000FF>정말 중요한 거<0.3:000000FF>니까
+꼭 기억해 주세요.<2.0:121414CD>
+@GamePlaying_DPOFF_007
+다음으로, <0.3:FF0000FF>여기서 플레이하는 중에는
+SD 카드를 절대 빼지 마세요<0.3:000000FF>.<2.0:111313CD>
+@GamePlaying_DPOFF_008
+너무 호들갑 떨어서 죄송해요.
+손님이 걱정돼서 그래요.<2.0:001717CD>
+@GamePlaying_DPOFF_012
+<0.3:FF0000FF>전원은 켠 채로<0.3:000000FF>, <0.3:FF0000FF>SD 카드는
+꽂은 채로<0.3:000000FF> 두세요, 아셨죠?<2.0:173735CD>
+@GamePlaying_DPOFF_014
+먼저, <0.3:FF0000FF>여기서 플레이하는 중에는
+절대로 전원을 끄지 마세요<0.3:000000FF>.<2.0:1E2A2ACD>
+@GamePlaying_DPOFF_016
+<0.3:FF0000FF>마지막으로 저장한 뒤에 뽑은
+배지가 사라져요<0.3:000000FF>.<2.0:0D1010CD>
+### rom/talk/GamePlaying_LowBattery
+@GamePlaying_LowBatt_000
+잠깐만요! <0.3:FF0000FF>본체 배터리가
+얼마 안 남았어요<0.3:000000FF>!<2.0:21302ECD>
+@GamePlaying_LowBatt_001
+여기 계시는 동안 배터리가 다 되면
+정말 큰일 나요.<2.0:000808CD>
+@GamePlaying_LowBatt_002
+<0.3:FF0000FF>마지막으로 저장한 뒤에 뽑은
+배지가 사라져요<0.3:000000FF>.<2.0:0D1010CD>
+@GamePlaying_LowBatt_003
+되도록 빨리 본체를
+충전해 주세요!<2.0:111313CD>
+@GamePlaying_LowBatt_004
+지금 바로 충전할 수 없는
+곳에 계시다면<2.0:000808CD><2.2>
+@GamePlaying_LowBatt_005
+<0.3:0000FFFF>"본체를 슬립 모드로 해서
+배터리를 아껴라."<0.3:000000FF><2.0:050B0BCD><2.2>
+@GamePlaying_LowBatt_006
+사장님 조언인데요, 저도
+완전 같은 생각이에요.<2.0:000B0BCD>
+@GamePlaying_LowBatt_007
+걱정 없도록 얼른
+충전해 주세요!<2.0:040606CD>
+@GamePlaying_LowBatt_008
+<0.3:FF0000FF>구입하고 남은 플레이도
+사라져요<0.3:000000FF>.<2.0:000808CD>
+### rom/talk/GamePlaying_NEXMntNotice
+@GamePlaying_NEXMntNotice_000
+잠시만요! 배지 뽑는 중에
+귀찮게 해서 죄송한데요,<2.0:181F1FCD>
+@GamePlaying_NEXMntNotice_002
+<0.3:FF0000FF><4.9><0.3:000000FF>부터 <0.3:FF0000FF>특별 점검
+작업<0.3:000000FF>을 시작해요.<2.0:111313CD>
+@GamePlaying_NEXMntNotice_003
+큰 작업이라서 <0.3:0000FFFF>다시 문을 열기까지
+시간이 꽤 걸려요<0.3:000000FF>.<2.0:001717CD>
+@GamePlaying_NEXMntNotice_004
+<4.9>까지는 플레이를
+끝내 주세요, 아셨죠?<2.0:000303CD>
+@GamePlaying_NEXMntNotice_005
+남은 몇 판 알차게 즐기세요!
+자, 할 수 있어요!<2.0:003735CD>
+### rom/talk/GamePlayPre_1stTimeEntrance
+@GamePre_1stEntrance_010
+기계는 <0.3:FF0000FF>언제든지<0.3:000000FF>
+바꿀 수 있어요!<2.0:171D1DCD>
+@GamePre_1stEntrance_011
+한 기계에서만 플레이를
+다 쓸 필요는 없어요.<2.0:030505CD>
+@GamePre_1stEntrance_012
+<0.3:FF0000FF>{U+E004}/{U+E005} <0.3:000000FF>로 다음 기계로
+바꿀 수 있어요.<2.0:1E2A2ACD>
+@GamePre_1stEntrance_000
+또 왔어요! 자꾸 귀찮게 해서
+죄송한데, 참고로요...<2.0:020404CD>
+@GamePre_1stEntrance_004
+<0.3:0000FFFF>이 아이콘<0.3:000000FF>들이 지금 있는
+뽑기 기계들이에요.<2.0:1E2A2ACD>
+@GamePre_1stEntrance_009
+아, 그리고 <0.3:FF0000FF>쓸모 있는
+정보<0.3:000000FF>가 하나 더 있어요...<2.0:001515CD>
+### rom/talk/GamePlayPre_DisableWireless
+@GamePlayPre_DisableWireless_011
+이 기계를 쓰려면 먼저
+<0.3:FF0000FF>무선 통신을 켜 주세요<0.3:000000FF>.<2.0:030505CD>
+@GamePlayPre_DisableWireless_012
+그건 쓰시는 닌텐도 3DS 본체에
+따라 달라요.<2.0:003432CD>
+@GamePlayPre_DisableWireless_013
+본체에 <0.3:FF0000FF>무선 스위치<0.3:000000FF>가 있다면
+그걸 눌러 주세요!<2.0:002A2ACD>
+@GamePlayPre_DisableWireless_014
+스위치가 없는 본체라면 먼저
+<0.3:0000FFFF>HOME 메뉴<0.3:000000FF>로 가세요.<2.0:001515CD>
+@GamePlayPre_DisableWireless_018
+좋아요! 그렇게 하고 나서
+다시 해 봐요.<2.0:030505CD>
+@GamePlayPre_DisableWireless_019
+왼쪽 위 아이콘을 터치해서
+<0.3:FF0000FF>HOME 메뉴 설정<0.3:000000FF>을 여세요.<2.0:002A2ACD>
+@GamePlayPre_DisableWireless_000
+잠시만요! 끼어들어서 죄송한데...<2.0:111313CD>
+@GamePlayPre_DisableWireless_001
+<0.3:FF0000FF>무선 통신이 꺼져<0.3:000000FF>
+있는 것 같아요.<2.0:000808CD>
+@GamePlayPre_DisableWireless_002
+그러면 인터넷에 접속할 수 없는데,
+문제는요...<2.0:000808CD>
+@GamePlayPre_DisableWireless_003
+여기서 플레이하려면 인터넷에
+접속해 있어야 해요.<2.0:21302ECD>
+@GamePlayPre_DisableWireless_004
+알겠어요!
+@GamePlayPre_DisableWireless_005
+어떻게 켜요?
+@GamePlayPre_DisableWireless_020
+거기서 무선 통신을
+켤 수 있어요.<2.0:002A2ACD>
+@GamePlayPre_DisableWireless_021
+옆의 램프가 켜지면
+무선 통신이 켜진 거예요.<2.0:171D1DCD>
+@GamePlayPre_DisableWireless_022
+좋아요! 그럼 맡길게요.<2.0:001B1BCD>
+### rom/talk/GamePlayPre_Disconnected
+@GamePlayPre_Disconnected_000
+음... 죄송한데, 인터넷에 접속돼
+있지 않은 것 같아요.<2.0:000808CD>
+@GamePlayPre_Disconnected_002
+그런데 플레이하시려면
+접속해 있어야 하거든요.<2.0:0D1010CD>
+@GamePlayPre_Disconnected_005
+인터넷 공유기 가까이
+가 보세요. 나아질지도 몰라요.<2.0:001515CD>
+### rom/talk/GamePlayPre_ExplainBombArm
+@GamePlayPre_ExplBomb_000
+잠시만요! 끼어들어서 죄송한데,
+완전 멋진 소식이 있어요...<2.0:181F1FCD>
+@GamePlayPre_ExplBomb_001
+이 기계에는 <0.3:FF0000FF>폭탄 크레인<0.3:000000FF>이
+달려 있어요! 대박이죠?!<2.0:171D1DCD>
+@GamePlayPre_ExplBomb_002
+<0.3:FF0000FF>버튼<0.3:000000FF>에서 손을 떼면
+폭탄을 던지고, 그러면...<2.0:002A2ACD>
+@GamePlayPre_ExplBomb_003
+<0.3:FF0000FF><0.2:9600>콰광!<0.2:6400><0.3:000000FF><2.0:060707CD>
+@GamePlayPre_ExplBomb_004
+폭탄이 터지면 주변 배지가
+전부 날아가요.<2.0:030505CD>
+@GamePlayPre_ExplBomb_005
+폭탄은 <0.3:0000FFFF>진자<0.3:000000FF>처럼
+좌우로 흔들려요.<2.0:001515CD>
+@GamePlayPre_ExplBomb_006
+타이밍을 잘 맞추면 그 궤도를
+잘 이용할 수 있어요.<2.0:002C2CCD>
+@GamePlayPre_ExplBomb_007
+오, 이걸로 <0.3:FF0000FF>빵빵 터지게<0.3:000000FF>
+즐기시는 모습, 빨리 보고 싶어요!<2.0:121414CD>
+### rom/talk/GamePlayPre_ExplainHammerArm
+@GamePlayPre_ExplHammer_003
+보기엔 좀 과격하지만
+걱정 마세요.<2.0:003432CD>
+@GamePlayPre_ExplHammer_004
+배지가 깨지거나 하진 않으니까
+마음껏 하세요!<2.0:030505CD>
+@GamePlayPre_ExplHammer_005
+제가 해 봐서 아는데, 망치 크레인
+휘두르는 거 진짜 재밌어요!<2.0:121414CD>
+@GamePlayPre_ExplHammer_006
+<0.2:7D00><0.3:FF0000FF>쾅<0.3:000000FF>!<0.2:6400> 하고 내리쳐서
+배지를 날려 버려요.<2.0:060707CD>
+@GamePlayPre_ExplHammer_000
+오! 이걸 해 보시게요?
+그럼 제가 다 알려 드릴게요.<2.0:181F1FCD>
+@GamePlayPre_ExplHammer_001
+이 기계에는 <0.3:FF0000FF>망치 크레인<0.3:000000FF>이라는
+멋진 게 달려 있어요.<2.0:171D1DCD>
+@GamePlayPre_ExplHammer_002
+<0.3:FF0000FF>버튼<0.3:000000FF>에서 손을 떼면...<2.0:002A2ACD>
+### rom/talk/GamePlayPre_ExplainShortcutBadge
+@GamePlayPre_ExplShortcutB_000
+이 기계에는 <0.3:FF0000FF>특정 소프트웨어를
+시작하는<0.3:000000FF> 배지가 들어 있어요.<2.0:1E2A2ACD>
+@GamePlayPre_ExplShortcutB_001
+예를 들면 <0.3:FF0000FF>카메라 모양<0.3:000000FF>
+배지가 있어요.<2.0:001515CD>
+@GamePlayPre_ExplShortcutB_002
+오! 끼어들어서 죄송한데,
+엄청 멋진 소식이 있어요.<2.0:181F1FCD>
+@GamePlayPre_ExplShortcutB_003
+HOME 메뉴에서 그걸 터치하면
+<0.3:FF0000FF>닌텐도 3DS 카메라<0.3:000000FF>가 시작돼요.<2.0:171D1DCD>
+@GamePlayPre_ExplShortcutB_004
+<0.3:FF0000FF>엇갈림 Mii 광장<0.3:000000FF>을 시작하는
+배지 같은 것도 있어요.<2.0:003432CD>
+@GamePlayPre_ExplShortcutB_005
+그러니까 <0.3:0000FFFF>소프트웨어 아이콘처럼
+생긴<0.3:000000FF> 배지를 잘 찾아보세요!<2.0:030505CD>
+@GamePlayPre_ExplShortcutB_006
+즐거운 배지 사냥 되세요!<2.0:003735CD>
+### rom/talk/GamePlayPre_ExplainStickArm
+@GamePlayPre_ExplStick_000
+잠시만요! 끼어들어도 될까요?<2.0:181F1FCD>
+@GamePlayPre_ExplStick_001
+이 기계에는 <0.3:FF0000FF>막대 크레인<0.3:000000FF>이라는
+게 달려 있어요.<2.0:171D1DCD>
+@GamePlayPre_ExplStick_002
+원하는 배지 바로 위에
+잘 맞춰야 해요.<2.0:002A2ACD>
+@GamePlayPre_ExplStick_003
+잘 겨냥하면 막대가 배지를
+출구로 밀어 넣어요.<2.0:001B1BCD>
+@GamePlayPre_ExplStick_004
+<0.3:0000FFFF>버튼에서 손을 뗀 뒤에도
+크레인이 조금 미끄러지니까<0.3:000000FF> 조심하세요.<2.0:001515CD>
+@GamePlayPre_ExplStick_005
+원하는 배지를 뽑으려면<0.3:FF0000FF> 타이밍이
+정말 중요해요<0.3:000000FF>.<2.0:030505CD>
+@GamePlayPre_ExplStick_006
+<0.3:FF0000FF>버튼<0.3:000000FF>에서 손을 떼면 막대가
+쭉 내려와서...<0.3:FF0000FF><0.2:7800>쿵<0.2:6400><0.3:000000FF>!<2.0:060707CD>
+@GamePlayPre_ExplStick_007
+그래도 계속하다 보면
+분명 요령이 생길 거예요.<2.0:121414CD>
+### rom/talk/GamePlayPre_LowBattery
+@GamePlayPre_LowBatt_000
+음, 끼어들어서 죄송한데... <2.0:111313CD>
+@GamePlayPre_LowBatt_001
+<0.3:FF0000FF>본체 배터리가 얼마
+안 남았어요<0.3:000000FF>! 전원이 꺼지면<2.0:111313CD>
+@GamePlayPre_LowBatt_002
+<0.3:FF0000FF>구입하고 남은 플레이가
+사라져요<0.3:000000FF>.<2.0:000808CD>
+@GamePlayPre_LowBatt_003
+<0.3:FF0000FF>마지막으로 저장한 뒤에 뽑은
+배지도 사라져요<0.3:000000FF>.<2.0:0D1010CD>
+@GamePlayPre_LowBatt_004
+그러면 너무 속상하겠죠?
+저도 마음이 아플 거예요!<2.0:000808CD>
+@GamePlayPre_LowBatt_005
+그러니 계속하기 전에
+충전을 시작해 주세요.<2.0:001515CD>
+@GamePlayPre_LowBatt_006
+본체에 충전기만
+연결하시면 돼요!<2.0:030505CD>
+@GamePlayPre_LowBatt_007
+좋아요, 충전 중이에요!
+@GamePlayPre_LowBatt_008
+그냥 나중에 할게요.
+@GamePlayPre_LowBatt_009
+알겠어요. ...그래도 제 말
+꼭 기억해 주세요, 아셨죠?<2.0:1F2B2BCD>
+@GamePlayPre_LowBatt_010
+배터리 때문에 하루를 망치시면
+정말 속상할 거예요!<2.0:001B1BCD>
+@GamePlayPre_LowBatt_012
+네? 이상하네요. 아직
+충전이 안 되고 있는 것 같아요...<2.0:003432CD>
+@GamePlayPre_LowBatt_013
+좋아요! 훨씬 낫네요. 이제
+걱정 없이 계속하셔도 돼요!<2.0:161A1ACD><2.1:0A0000CD>
+### rom/talk/GamePlayPre_NEXMntNotice
+@GamePlayPre_NEXMntNotice_000
+잠시만요!<2.0:181F1FCD>
+@GamePlayPre_NEXMntNotice_001
+막 플레이하려던 참에
+끼어들어서 죄송한데,<2.0:020404CD>
+@GamePlayPre_NEXMntNotice_002
+<0.3:FF0000FF><4.9><0.3:000000FF>부터 <0.3:FF0000FF>특별 점검
+작업<0.3:000000FF>을 시작해요.<2.0:111313CD>
+@GamePlayPre_NEXMntNotice_003
+큰 작업이라서 <0.3:0000FFFF>다시 문을 열기까지
+시간이 꽤 걸려요<0.3:000000FF>.<2.0:001717CD>
+@GamePlayPre_NEXMntNotice_004
+한두 판 이상 하실 거라면
+나중에 오시는 게 좋아요.<2.0:001515CD>
+### rom/talk/GamePlayPre_NEXMntStarted
+@GamePlayPre_NEXMntNotice_001
+정말 죄송하지만,<2.0:000303CD>
+@GamePlayPre_NEXMntNotice_002
+곧 <0.3:FF0000FF>특별 점검 작업<0.3:000000FF>을
+진행하겠사옵니다.<2.0:111313CD>
+@GamePlayPre_NEXMntNotice_003
+헤헤, 죄송해요. 사장님이
+말투 좀 고치라고 해서요.<2.0:020404CD>
+@GamePlayPre_NEXMntNotice_004
+너무 과했죠? ...아무튼
+다음에 또 봐요!<2.0:003735CD>
+@GamePlayPre_NEXMntNotice_006
+<0.3:0000FFFF>다시 문을 열기까지
+조금 시간이 걸려요.<0.3:000000FF><2.0:000808CD>
+@GamePlayPre_NEXMntNotice_007
+번거롭게 해서 다시 한번 죄송해요.<2.0:001717CD>
+@GamePlayPre_NEXMntNotice_008
+존경하옵는 고객님의 재방문을
+진심으로 기다리겠사옵니다!<2.0:171D1DCD>
+@GamePlayPre_NEXMntStarted_000
+잠시만요! 잠깐 기다려 주세요!<2.0:111313CD>
+### rom/talk/GamePlayPre_PaymentLimit
+@GamePlayPre_Pmt_010
+많이 놀아 주신 손님께
+정말 죄송하지만...<2.0:001717CD>
+@GamePlayPre_Pmt_011
+<0.3:0000FFFF>손님이 무리해서 돈을
+너무 많이 쓰지 않도록 하는 거야...<0.3:000000FF><2.0:050B0BCD><2.2>
+@GamePlayPre_Pmt_012
+...라고 사장님이 그러셨어요!<2.0:111313CD>
+@GamePlayPre_Pmt_013
+유료 플레이 말고는
+평소대로 놀 수 있으니까...<2.0:001C1CCD>
+@GamePlayPre_Pmt_014
+<0.3:0000FFFF>연습용 뽑기 기계<0.3:000000FF>나<0.3:0000FFFF> Miiverse<0.3:000000FF> <0.3:0000FFFF>갤러리<0.3:000000FF>에
+놀러 와 주세요!<2.0:002C2CCD>
+@GamePlayPre_Pmt_015
+<0.3:FF0000FF>다음 달 1일 아침<0.3:000000FF>이면 다시
+유료 플레이를 할 수 있어요!<2.0:111313CD>
+@GamePlayPre_Pmt_016
+다음 달에도 잘 부탁해요!<2.0:171D1DCD>
+@GamePlayPre_Pmt_000
+안녕하세요~ 실례할게요!<2.0:181F1FCD>
+@GamePlayPre_Pmt_004
+저희 가게는 <0.3:FF0000FF>유료 플레이가
+한 달에 1만 엔까지<0.3:000000FF>로 정해져 있어요!<2.0:000808CD>
+@GamePlayPre_Pmt_005
+손님의 유료 플레이가
+<0.3:FF0000FF>다음 판에서 이번 달 1만 엔을 넘어서<0.3:000000FF>...<2.0:001515CD>
+@GamePlayPre_Pmt_007
+<0.3:FF0000FF>다음 달 1일까지는 <0.3:000000FF>유료 플레이를
+할 수 없어요! 죄송해요!<2.0:000303CD><2.2>
+@GamePlayPre_Pmt_009
+이번 달에 저희 가게에서
+많이 놀아 주셔서 고마워요!<2.0:001C1CCD>
+### rom/talk/GamePlayPre_RenewBossData
+@GamePlayPre_RenewBD_000
+잠시만요!<2.0:181F1FCD>
+@GamePlayPre_RenewBD_001
+정말 죄송한데, 정기 점검 때문에
+잠깐 문을 닫아야 해요.<2.0:001717CD>
+@GamePlayPre_RenewBD_002
+잠시 밖에서 기다려
+주시겠어요?<2.0:030505CD>
+@GamePlayPre_RenewBD_003
+금방 끝나요. 기다려 주셔서
+정말 고마워요!<2.0:020404CD>
+### rom/talk/GamePlayPre_RetryFreeplay
+@GamePlayPre_RetryFreeplay_001
+이런! <0.3:FF0000FF>무선 통신이
+꺼져 있는<0.3:000000FF> 것 같아요.<2.0:001515CD>
+@GamePlayPre_RetryFreeplay_002
+무료 게임을 하려면
+인터넷 연결이 필요하니까<2.0:000808CD>
+@GamePlayPre_RetryFreeplay_003
+본체의 <0.3:FF0000FF>무선 스위치<0.3:000000FF>를 찾아서
+꾹 눌러 주세요!<2.0:002A2ACD>
+@GamePlayPre_RetryFreeplay_004
+스위치 옆 램프가 켜지면
+준비 끝이에요!<2.0:171D1DCD>
+@GamePlayPre_RetryFreeplay_005
+램프가 켜졌어요!
+@GamePlayPre_RetryFreeplay_006
+다시 말해 주세요.
+@GamePlayPre_RetryFreeplay_008
+음... 인터넷 접속이
+잘 안 되네요.<2.0:003432CD>
+@GamePlayPre_RetryFreeplay_009
+그런데 무료 게임을 하려면
+접속해 있어야 하거든요.<2.0:000808CD>
+@GamePlayPre_RetryFreeplay_020
+본체를 <0.3:FF0000FF>슬립 모드<0.3:000000FF>로 해 두고
+나중에 다시 해 보는 건 어때요?<2.0:001515CD>
+@GamePlayPre_RetryFreeplay_021
+<0.3:FF0000FF>슬립 모드<0.3:000000FF>는 전원을 훨씬 덜 써요.
+그렇게 시간을 벌 수 있어요.<2.0:002C2CCD>
+@GamePlayPre_RetryFreeplay_022
+연결 상태가 좋다 싶으면
+말씀해 주세요, 아셨죠?<2.0:1F2B2BCD>
+@GamePlayPre_RetryFreeplay_023
+됐다! 성공!
+다시 영업 시작이에요!<2.0:161A1ACD><2.1:0A0000CD>
+@GamePlayPre_RetryFreeplay_024
+자, 그럼 무료 게임을
+즐겨 주세요!<2.0:030505CD>
+@GamePlayPre_RetryFreeplay_025
+좋아요, 접속해요!
+@GamePlayPre_RetryFreeplay_026
+포기할래요.
+@GamePlayPre_RetryFreeplay_027
+정말로 <0.3:FF0000FF>이 무료 게임을
+포기하시겠어요<0.3:000000FF>?<2.0:111313CD>
+@GamePlayPre_RetryFreeplay_028
+아니요! 포기 안 해요!
+@GamePlayPre_RetryFreeplay_029
+네. 포기할래요.
+@GamePlayPre_RetryFreeplay_040
+네, 접속해요!
+@GamePlayPre_RetryFreeplay_041
+아니요, 포기할래요.
+@GamePlayPre_RetryFreeplay_042
+좋아요! 그럼 서버에
+접속해 볼게요.<2.0:1F2B2BCD>
+@GamePlayPre_RetryFreeplay_043
+...안타깝지만 안 되네요.
+접속하지 못했어요.<2.0:000808CD>
+@GamePlayPre_RetryFreeplay_044
+정말로 다시 안 해 보실
+거예요?!<2.0:21302ECD>
+@GamePlayPre_RetryFreeplay_045
+서버에 접속하지 않으면
+<0.3:FF0000FF>무료 게임이 사라져요<0.3:000000FF>.<2.0:111313CD>
+@GamePlayPre_RetryFreeplay_046
+지금 인터넷에 접속하기
+어려울 것 같다면<2.0:000808CD>
+@GamePlayPre_RetryFreeplay_047
+본체를 <0.3:FF0000FF>슬립 모드<0.3:000000FF>로 해 두고
+나중에 다시 해 보는 건 어때요?<2.0:001515CD>
+@GamePlayPre_RetryFreeplay_048
+<0.3:FF0000FF>슬립 모드<0.3:000000FF>는 전원을 훨씬 덜 써요.
+그렇게 시간을 벌 수 있어요.<2.0:002C2CCD>
+@GamePlayPre_RetryFreeplay_049
+몇 번 실패하면 조금 기다렸다가
+다시 해 보는 게 좋아요.<2.0:1F2B2BCD>
+@GamePlayPre_RetryFreeplay_010
+인터넷 공유기 가까이
+가 보세요. 나아질지도 몰라요.<2.0:001515CD>
+@GamePlayPre_RetryFreeplay_011
+어쨌든 접속될 때까지
+<0.3:FF0000FF>전원은 끄지 마세요<0.3:000000FF>.<2.0:001515CD>
+@GamePlayPre_RetryFreeplay_012
+다시 인터넷에
+접속해 볼까요?<2.0:001515CD>
+@GamePlayPre_RetryFreeplay_013
+네!
+@GamePlayPre_RetryFreeplay_014
+아니요.
+@GamePlayPre_RetryFreeplay_015
+좋아요! 그럼 인터넷에
+접속해 볼게요.<2.0:1F2B2BCD>
+@GamePlayPre_RetryFreeplay_016
+안 되네요... 여전히
+접속이 안 돼요...<2.0:0D1010CD>
+@GamePlayPre_RetryFreeplay_017
+정말로 다시 안 해 보실
+거예요?!<2.0:21302ECD>
+@GamePlayPre_RetryFreeplay_018
+인터넷에 접속하지 않으면
+<0.3:FF0000FF>무료 게임이 사라져요<0.3:000000FF>.<2.0:111313CD>
+@GamePlayPre_RetryFreeplay_019
+지금 인터넷에 접속하기
+어려울 것 같다면<2.0:000808CD>
+@GamePlayPre_RetryFreeplay_030
+바로 그거예요!<2.0:1F2B2BCD>
+@GamePlayPre_RetryFreeplay_031
+그렇군요... 정말 아쉽지만
+이해해요.<2.0:0D1010CD>
+@GamePlayEnd_RetrySavingTS_046
+지금 계속 플레이하시면
+또 이런 문제가 생길 수 있어요.<2.0:000808CD>
+@GamePlayPre_RetryFreeplay_032
+...어라, 이상하네요. <0.3:FF0000FF>서버에
+접속하지 못했어요<0.3:000000FF>...<2.0:000808CD>
+@GamePlayPre_RetryFreeplay_033
+그런데 무료 게임을 하려면
+접속해 있어야 하거든요.<2.0:000808CD>
+@GamePlayPre_RetryFreeplay_034
+서버에 문제가 있는 거라면
+제가 고칠 방법이 없어요.<2.0:001515CD>
+@GamePlayPre_RetryFreeplay_035
+지금 안 된다면 조금
+기다리는 수밖에 없어요.<2.0:000A0ACD>
+@GamePlayPre_RetryFreeplay_036
+다만 본체 전원이 꺼지면
+<0.3:FF0000FF>무료 게임이 사라져요<0.3:000000FF>.<2.0:000808CD>
+@GamePlayPre_RetryFreeplay_037
+배터리를 아끼려면 본체를
+<0.3:FF0000FF>슬립 모드<0.3:000000FF>로 해 두세요.<2.0:002C2CCD>
+@GamePlayPre_RetryFreeplay_038
+아! 아니면 충전기를 연결하세요!
+그게 더 좋겠네요.<2.0:002C2CCD>
+@GamePlayPre_RetryFreeplay_039
+그래서... 서버에 한 번 더
+접속해 볼까요?<2.0:030505CD>
+@GamePlayEnd_RetrySavingTS_061
+그건 저도 싫으니까 여기서
+잠깐 쉬시는 게 좋겠어요.<2.0:000303CD>
+@GamePlayEnd_RetrySavingTS_062
+그래도 꼭 금방 다시 와 주세요!
+자주 들러 주세요! 안녕히 가세요~!<2.0:171D1DCD>
+@GamePlayEnd_RetrySavingTS_063
+...죄송해요. 좀 과했나요? 사장님이
+늘 밝게 하라고 해서요...<2.0:21302ECD>
+@GamePlayEnd_RetrySavingTS_064
+잘 안 돼서 속상해요!
+꼭 또 와 주시면 좋겠어요.<2.0:003735CD>
+@GamePlayPre_RetryFreeplay_050
+무료 게임은 <0.3:FF0000FF><0.3:FF0000FF>내일 <4.8:00000000><0.3:FF0000FF>까지<0.3:000000FF>
+하실 수 있어요.<2.0:1D2727CD>
+@GamePlayPre_RetryFreeplay_051
+무료 게임은 <0.3:FF0000FF><0.3:FF0000FF>내일 <4.8:00000000><0.3:FF0000FF>까지<0.3:000000FF>
+하실 수 있어요.<2.0:1D2727CD>
+@GamePlayPre_RetryFreeplay_052
+무료 게임은 <0.3:FF0000FF><0.3:FF0000FF>내일 <4.8:00000000><0.3:FF0000FF>까지<0.3:000000FF>
+하실 수 있어요.<2.0:1D2727CD>

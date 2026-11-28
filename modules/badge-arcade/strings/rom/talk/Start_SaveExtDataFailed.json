@@ -1,0 +1,9 @@
+{
+ "Start_SaveExtDataFailed_000": "어서 오세요! ...그게, 말하기가\n좀 곤란한데요.<2.0:002525CD>",
+ "Start_SaveExtDataFailed_001": "방금 <0.3:FF0000FF>SD 카드에 데이터를\n저장하려고<0.3:000000FF> 했는데... 실패했어요.<2.0:000808CD>",
+ "Start_SaveExtDataFailed_002": "문제는 아마 <0.3:FF0000FF>SD 카드가\n가득 찼거나<0.3:000000FF><2.0:003432CD>",
+ "Start_SaveExtDataFailed_003": "<0.3:FF0000FF>SD 카드가 쓰기 금지\n상태<0.3:000000FF>일 거예요.<2.0:001515CD>",
+ "Start_SaveExtDataFailed_004": "전원을 끄고 SD 카드를\n확인해 주시겠어요?<2.0:111313CD>",
+ "Start_SaveExtDataFailed_005": "제 짐작으로는<2.0:001515CD>",
+ "Start_SaveExtDataFailed_007": "문제를 해결하셨다 싶으면\n바로 다시 와 주세요!<2.0:003735CD>"
+}

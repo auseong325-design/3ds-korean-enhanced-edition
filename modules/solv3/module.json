@@ -1,0 +1,24 @@
+{
+  "name": "solv3",
+  "summary": "미버스 게시 애플릿(게임 안에서 미버스에 글을 올릴 때 뜨는 애플릿, 일본판 타이틀을 원본 그대로 설치): 한국 본체에서 찾는 message/KR_Hangeul/message.msbt·RI.mstl 제공. HOME 메뉴·NS는 이미 한국에서 일본판 ID(0x118 → …8302)를 쓴다",
+  "status": "미검증. Juxtaposition은 3DS 게임 안 미버스를 아직 지원하지 않으므로, 실기에서 볼 것은 '게임이 게시 애플릿을 불렀을 때 멈추지 않고 한국어 안내가 나오는가'까지다",
+  "title_id": "0004003000008302",
+  "version": 6,
+  "code_sha256": "b9dac804d5956eb11ce12c5185638e37fe90b6a257ca533270e92546ef912790",
+  "installs": [
+    "0004003000008302"
+  ],
+  "files": [
+    {
+      "file": "message/KR_Hangeul/RI.mstl.lz",
+      "from_extracted": "jpn/0004003000008302_v6/romfs/message/JP_Japanese/RI.mstl.lz"
+    }
+  ],
+  "strings": [
+    {
+      "file": "message/KR_Hangeul/message.msbt.lz",
+      "new_from": "message/JP_Japanese/message.msbt.lz",
+      "source": "strings/message.json"
+    }
+  ]
+}

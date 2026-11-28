@@ -1,0 +1,16 @@
+{
+ "OperationDeniedOther": "SD 카드에 접근할 수 없습니다.",
+ "NnidConflict": "지금 닌텐도 네트워크 ID가\n저장 데이터의 닌텐도 네트워크 ID와\n다릅니다. 저장 데이터를\n삭제했습니다.",
+ "NnidCannotGet": "닌텐도 네트워크 ID를 찾을 수 없습니다.\n닌텐도 네트워크 ID를 만들거나\n이 본체에 연결해 주십시오.",
+ "Broken": "저장 데이터가 손상되어\n초기화합니다.",
+ "BadgeBroken": "HOME 메뉴의 배지 데이터가\n손상되어 초기화합니다.",
+ "NnidBadgeConflict": "지금 닌텐도 네트워크 ID가\nHOME 메뉴 배지 데이터의\n닌텐도 네트워크 ID와 다릅니다.\n배지 데이터를 삭제했습니다.",
+ "NotEmptySpace": "배지를 더 이상 장식할 수 없습니다.",
+ "CFLFormatted": "Mii 스튜디오의 저장 데이터가 손상되어 초기화했습니다.\n",
+ "BadFormat": "SD 카드를 읽을 수 없습니다.\n전원을 끄고 SD 카드를 포맷해 주십시오.",
+ "Unknown": "SD 카드를 읽을 수 없습니다.",
+ "NotEnoughSpace": "SD 카드의 여유 공간이 부족합니다.\n본체 설정의 데이터 관리에서\nSD 카드의 필요 없는 데이터를\n삭제해 주십시오.",
+ "MediaAccess": "SD 카드에 접근할 수 없습니다.\n전원을 끄고 SD 카드를 뺐다가 다시 꽂은 다음 다시 시도해 주십시오.",
+ "None": "에러가 발생했습니다.",
+ "WriteProtected": "SD 카드에 쓸 수 없습니다.\n전원을 끄고 SD 카드의 쓰기 금지 스위치를 해제한 후 다시 꽂아 주십시오."
+}

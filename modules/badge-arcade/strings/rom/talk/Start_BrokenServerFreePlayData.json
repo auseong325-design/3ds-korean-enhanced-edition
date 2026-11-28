@@ -1,0 +1,11 @@
+{
+ "Start_BrokenServerData_000": "어서 오세요! ...그게, 말하기가\n좀 곤란한데요.<2.0:181F1FCD>",
+ "Start_BrokenServerData_001": "<0.3:FF0000FF>닌텐도 서버의 데이터<0.3:000000FF>에\n<0.3:FF0000FF>문제가 생겼어요<0.3:000000FF>.<2.0:000808CD>",
+ "Start_BrokenServerData_002": "정말 죄송한데, 나중에\n다시 와 주시겠어요?<2.0:001515CD>",
+ "Start_BrokenServerData_003": "몇 번 다시 해 봐도\n계속 안 된다면<2.0:000808CD>",
+ "Start_BrokenServerData_004": "<0.3:FF0000FF>닌텐도 고객 지원<0.3:000000FF>에\n문의해 주세요.<2.0:001515CD>",
+ "Start_BrokenServerData_005": "연락처는 닌텐도 고객 지원\n사이트에서 찾을 수 있어요.<2.0:001515CD>",
+ "Start_BrokenServerData_006": "어딘지 아시죠?\nsupport.nintendo.com이에요.<2.0:002A2ACD>",
+ "Start_BrokenServerData_007": "제가 드릴 수 있는 말은 이 정도예요.\n더 도와드리지 못해서 죄송해요!<2.0:000303CD>",
+ "Start_BrokenServerData_008": "조심히 가세요! 또 금방\n오셨으면 좋겠어요!<2.0:003735CD>"
+}

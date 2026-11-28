@@ -1,0 +1,552 @@
+### rom/talk/Start_BadgeDataVersionUp
+@Start_BadgeVerUp_001
+어서 오세요!<2.0:181F1FCD>
+@Start_BadgeVerUp_002
+손님의 컬렉션이 <0.3:FF0000FF>최신 배지 데이터<0.3:000000FF>로
+아직 바뀌지 않은 것 같아요.<2.0:111313CD>
+@Start_BadgeVerUp_003
+들어가시기 전에 데이터를
+업데이트해야 해요.<2.0:002525CD>
+@Start_BadgeVerUp_004
+지금 해도 괜찮으세요? 인터넷 연결과
+배터리는 충분한가요?<2.0:001515CD>
+@Start_BadgeVerUp_005
+네, 업데이트할게요!
+@Start_BadgeVerUp_006
+아니요.
+@Start_DataSalvStart_015
+알겠어요! 준비하는 데 잠깐만
+시간이 필요해요. 기다려 주세요.<2.0:1F2B2BCD>
+@Start_DataSalvStart_016
+괜찮아요. 준비되시면
+말씀해 주세요.<2.0:001515CD>
+@Start_DataSalvStart_017
+끝났어요! ...그런데 해당 배지 중에
+HOME 메뉴에 장식한 게 있었다면<2.0:001515CD>
+@Start_DataSalvStart_018
+거의 다 됐어요! 조금만 더
+기다려 주세요...<2.0:001515CD>
+@Start_DataSalvStart_019
+<0.3:FF0000FF>배지 상자<0.3:000000FF>로 옮겨 뒀어요.
+거기서 찾으시면 돼요!<2.0:030505CD>
+### rom/talk/Start_BrokenServerFreePlayData
+@Start_BrokenServerData_000
+어서 오세요! ...그게, 말하기가
+좀 곤란한데요.<2.0:181F1FCD>
+@Start_BrokenServerData_001
+<0.3:FF0000FF>닌텐도 서버의 데이터<0.3:000000FF>에
+<0.3:FF0000FF>문제가 생겼어요<0.3:000000FF>.<2.0:000808CD>
+@Start_BrokenServerData_002
+정말 죄송한데, 나중에
+다시 와 주시겠어요?<2.0:001515CD>
+@Start_BrokenServerData_003
+몇 번 다시 해 봐도
+계속 안 된다면<2.0:000808CD>
+@Start_BrokenServerData_004
+<0.3:FF0000FF>닌텐도 고객 지원<0.3:000000FF>에
+문의해 주세요.<2.0:001515CD>
+@Start_BrokenServerData_005
+연락처는 닌텐도 고객 지원
+사이트에서 찾을 수 있어요.<2.0:001515CD>
+@Start_BrokenServerData_006
+어딘지 아시죠?
+support.nintendo.com이에요.<2.0:002A2ACD>
+@Start_BrokenServerData_007
+제가 드릴 수 있는 말은 이 정도예요.
+더 도와드리지 못해서 죄송해요!<2.0:000303CD>
+@Start_BrokenServerData_008
+조심히 가세요! 또 금방
+오셨으면 좋겠어요!<2.0:003735CD>
+### rom/talk/Start_BrokenServerOwnBadgeData
+@Start_BrokenServerData_009
+연락처는 닌텐도 고객 지원
+사이트에서 찾을 수 있어요.<2.0:001515CD>
+@Start_BrokenServerData_010
+어딘지 아시죠?
+support.nintendo.com이에요.<2.0:002A2ACD>
+@Start_BrokenServerData_011
+제가 드릴 수 있는 말은 이 정도예요.
+더 도와드리지 못해서 죄송해요!<2.0:000303CD>
+@Start_BrokenServerData_012
+조심히 가세요! 또 금방
+오셨으면 좋겠어요!<2.0:003735CD>
+@Start_BrokenServerData_004
+어서 오세요! ...그게, 말하기가
+좀 곤란한데요.<2.0:181F1FCD>
+@Start_BrokenServerData_005
+<0.3:FF0000FF>서버에 저장된 배지 데이터<0.3:000000FF>에
+<0.3:FF0000FF>문제가 생겼어요<0.3:000000FF>.<2.0:000808CD>
+@Start_BrokenServerData_007
+몇 번 다시 해 봐도
+계속 안 된다면<2.0:000808CD>
+@Start_BrokenServerData_008
+<0.3:FF0000FF>닌텐도 고객 지원<0.3:000000FF>에
+문의해 주세요.<2.0:001515CD>
+### rom/talk/Start_DataSalvageEnd
+@Start_DataSalvEnd_000
+기다리게 해서 죄송해요.<2.0:002525CD>
+@Start_DataSalvEnd_001
+저장 데이터 정리를 끝냈어요.
+이제 깔끔해졌어요.<2.0:1F2B2BCD>
+@Start_DataSalvEnd_002
+준비 끝! 마음껏
+즐기세요!<2.0:171D1DCD>
+### rom/talk/Start_DataSalvageStart
+@Start_DataSalvStart_000
+어서 오세요! ...그게, 말하기가
+좀 곤란한데요.<2.0:002525CD>
+@Start_DataSalvStart_001
+저장 데이터에 문제가
+있는 것 같아요.<2.0:001515CD>
+@Start_DataSalvStart_002
+고치기 전에는 들여보내
+드릴 수가 없어요.<2.0:002A2ACD>
+@Start_DataSalvStart_003
+지금까지 뽑은 배지는
+무사할 거예요. 걱정 마세요.<2.0:002A2ACD>
+@Start_DataSalvStart_004
+그래서... 지금 제가 저장 데이터를
+고쳐 드려도 될까요?<2.0:030505CD>
+@Start_DataSalvStart_005
+네, 부탁해요!
+@Start_DataSalvStart_020
+그동안 <0.3:0000FFFF>나가고<0.3:000000FF> 싶으시면
+<0.3:FF0000FF>{U+E073}HOME 버튼<0.3:000000FF>을 누르세요.<2.0:002A2ACD>
+@Start_DataSalvStart_012
+아니요, 괜찮아요.
+@Start_DataSalvStart_013
+알겠어요! 그럼 시작할게요.<2.0:1F2B2BCD>
+@Start_DataSalvStart_014
+금방 끝나요. 작업하는 동안
+전원을 끄지 마세요, 아셨죠?<2.0:001515CD>
+@Start_DataSalvStart_015
+데이터 수리는 머리 쓰는 일이라서요.
+평소 하던 일보다 훨씬요...<2.0:001717CD>
+@Start_DataSalvStart_016
+아, 그리고 미리 말씀드릴 게
+있는데요...<2.0:001717CD>
+@Start_DataSalvStart_017
+끝나고 나서 제가 좀 깜빡깜빡해서
+했던 말을 또 할지도 몰라요.<2.0:020404CD>
+@Start_DataSalvStart_018
+그래도 걱정 말고 너그럽게 봐주세요.
+자, 시작할게요!<2.0:001515CD>
+@Start_DataSalvStart_019
+괜찮아요. 준비되시면
+말씀해 주세요.<2.0:001515CD>
+### rom/talk/Start_DisableServer
+@Start_DisableServer_000
+어서 오세요! ...그게, 말하기가
+좀 곤란한데요.<2.0:181F1FCD>
+@Start_DisableServer_001
+지금 <0.3:FF0000FF>서버에 접속하는 데
+문제가 있어요<0.3:000000FF>.<2.0:000808CD>
+@Start_DisableServer_002
+번거롭게 해서 정말 죄송해요.
+실망스러우시죠.<2.0:000303CD>
+@Start_DisableServer_003
+조금 있다가 다시
+와 주시겠어요?<2.0:002525CD>
+### rom/talk/Start_DisableWireless
+@Start_DisableWireless_015
+그건 쓰시는 닌텐도 3DS 본체에
+따라 달라요.<2.0:003432CD>
+@Start_DisableWireless_016
+본체에 <0.3:FF0000FF>무선 스위치<0.3:000000FF>가 있다면
+그걸 눌러 주세요!<2.0:002A2ACD>
+@Start_DisableWireless_017
+옆의 램프가 켜지면
+무선 통신이 켜진 거예요.<2.0:171D1DCD>
+@Start_DisableWireless_018
+스위치가 없는 본체라면 먼저
+<0.3:0000FFFF>HOME 메뉴<0.3:000000FF>로 가세요.<2.0:001515CD>
+@Start_DisableWireless_019
+왼쪽 위 아이콘을 터치해서
+<0.3:FF0000FF>HOME 메뉴 설정<0.3:000000FF>을 여세요.<2.0:002A2ACD>
+@Start_DisableWireless_001
+어서 오세요! 끼어들어서 죄송한데...<2.0:111313CD>
+@Start_DisableWireless_002
+<0.3:FF0000FF>무선 통신이 꺼져<0.3:000000FF>
+있는 것 같아요.<2.0:000808CD>
+@Start_DisableWireless_003
+그러면 인터넷에 접속할 수 없는데,
+문제는요...<2.0:000808CD>
+@Start_DisableWireless_004
+여기서 플레이하려면 인터넷에
+접속해 있어야 해요!<2.0:21302ECD>
+@Start_DisableWireless_005
+이 오락실을 이용하려면 먼저
+<0.3:FF0000FF>무선 통신을 켜 주세요<0.3:000000FF>.<2.0:030505CD>
+@Start_DisableWireless_006
+좋아요! 역시 척척이시네요.<2.0:001B1BCD>
+@Start_DisableWireless_007
+알겠어요!
+@Start_DisableWireless_008
+어떻게 켜요?
+@Start_DisableWireless_020
+거기서 무선 통신을
+켤 수 있어요.<2.0:002A2ACD>
+@Start_DisableWireless_022
+그럼 즐겁게 놀다 가세요!<2.0:030505CD>
+### rom/talk/Start_Disconnected
+@Start_Discnt_004
+음... 인터넷 접속이
+잘 안 되네요.<2.0:003432CD>
+@Start_Discnt_005
+그런데 들어오시려면
+접속해 있어야 하거든요.<2.0:0D1010CD>
+@Start_Discnt_006
+인터넷 공유기 가까이
+가 보세요. 나아질지도 몰라요.<2.0:001515CD>
+### rom/talk/Start_DownloadCanceled
+@Start_DownloadCanceled_001
+기다리게 해서 죄송해요!<2.0:001717CD>
+@Start_DownloadCanceled_002
+아이고, <0.3:FF0000FF>데이터 다운로드<0.3:000000FF>가
+한참 걸리네요?<2.0:000808CD>
+@Start_DownloadCanceled_003
+혹시 인터넷 공유기에서
+멀리 계신가요?<2.0:001515CD>
+@Start_DownloadCanceled_004
+<0.3:FF0000FF>무선 연결이 더 잘 되는 곳<0.3:000000FF>으로
+가 보세요.<2.0:072525CD>
+### rom/talk/Start_IncompatibleBossData
+@Start_IncompatibleBoss_000
+어서 오세요!<2.0:181F1FCD>
+@Start_IncompatibleBoss_001
+정말 죄송한데, 아직
+준비 중이에요.<2.0:001515CD>
+@Start_IncompatibleBoss_002
+실망시켜 드려서 죄송해요!<2.0:000303CD>
+@Start_IncompatibleBoss_003
+조금 있다가 다시
+와 주시겠어요?<2.0:002525CD>
+### rom/talk/Start_NeedNNID
+@Start_NeedNNID_000
+<0.3:FF0000FF>닌텐도 네트워크 ID<0.3:000000FF>를 연결하지 않으면
+여기서 플레이할 수 없어요.<2.0:111313CD>
+@Start_NeedNNID_002
+어서 오세요!<2.0:181F1FCD>
+@Start_NeedNNID_003
+멀리까지 와 주셨는데 이런 말씀을
+드리게 돼서 정말 죄송하지만,<2.0:020404CD>
+@Start_NeedNNID_004
+HOME 메뉴에서 <0.3:FF0000FF>본체 설정<0.3:000000FF>을
+열고<2.0:000A0ACD><2.2>
+@Start_NeedNNID_005
+<0.3:FF0000FF>닌텐도 네트워크 ID 설정<0.3:000000FF>을
+고르세요.<2.0:002A2ACD>
+@Start_NeedNNID_006
+그다음엔 안내대로만 하시면
+돼요! 쉬워요!<2.0:030505CD>
+@Start_NeedNNID_007
+...앗! 잠깐만요.<2.0:1D2727CD>
+@Start_NeedNNID_008
+그런데 지금 쓰시는 본체...
+혹시 새로 사신 거예요?<2.0:030505CD>
+@Start_NeedNNID_009
+우와, 좋겠다! 부러워요!<2.0:003937CD>
+@Start_NeedNNID_020
+자, 연결하는 방법을
+알려 드릴게요...<2.0:111313CD>
+@Start_NeedNNID_021
+아래 화면을 봐 주세요.<2.0:002929CD>
+@Start_NeedNNID_010
+저희 작은 오락실에
+자주 들러 주시면 좋겠어요.<2.0:171D1DCD>
+@Start_NeedNNID_011
+아무튼...<2.0:001717CD>
+@Start_NeedNNID_012
+연결만 하시면
+바로 플레이할 수 있어요!<2.0:001717CD>
+@Start_NeedNNID_013
+제 얘기는 여기까지예요.
+그래도 자주 와 주세요.<2.0:020404CD>
+@Start_NeedNNID_014
+닌텐도 네트워크 ID를 연결하면
+다시 와 주세요!<2.0:003735CD>
+@Start_NeedNNID_015
+네, 맞아요!
+@Start_NeedNNID_016
+아니요.
+@Start_NeedNNID_017
+우와! 정말요?!<2.0:21302ECD>
+@Start_NeedNNID_018
+솔직히 좀
+의외네요...<2.0:000808CD>
+@Start_NeedNNID_019
+너무 반짝반짝해서
+제 얼굴이 비칠 것 같아요!<2.0:030505CD>
+### rom/talk/Start_NEXMntStarted
+@Start_NEXMntStarted_000
+어서 오세요! 잠깐만요!<2.0:111313CD>
+@Start_NEXMntStarted_001
+번거롭게 해서 정말 죄송하지만,<2.0:000303CD>
+@Start_NEXMntStarted_002
+지금 <0.3:FF0000FF>특별 점검 작업<0.3:000000FF>을
+진행하고 있사옵니다.<2.0:111313CD>
+@Start_NEXMntStarted_003
+헤헤, 죄송해요. 사장님이
+말투 좀 고치라고 해서요.<2.0:020404CD>
+@Start_NEXMntStarted_004
+너무 과했죠? ...아무튼
+다음에 또 봐요!<2.0:003735CD>
+@Start_NEXMntStarted_006
+<0.3:0000FFFF>다시 문을 열 때까지는
+아무도 플레이할 수 없어요<0.3:000000FF>.<2.0:000808CD>
+@Start_NEXMntStarted_007
+번거롭게 해서 다시 한번 죄송해요.<2.0:001717CD>
+@Start_NEXMntStarted_008
+존경하옵는 고객님의 재방문을
+진심으로 기다리겠사옵니다!<2.0:171D1DCD>
+### rom/talk/Start_PowerOffLastPlay
+@Start_PowerOffLP_040
+앞으로는 더 조심해
+주세요.<2.0:020404CD>
+@Start_PowerOffLP_041
+이번만 봐 드리고<0.3:FF0000FF> 한 번 더 다시
+하게 해 드릴게요<0.3:000000FF>.<2.0:030505CD>
+@Start_PowerOffLP_042
+그래도 계속 이럴 수는 없어요?!
+저 혼난다고요!<2.0:002C2CCD>
+@Start_PowerOffLP_046
+이런...<2.0:001717CD>
+@Start_PowerOffLP_047
+또 <0.3:0000FFFF>지난 게임을 제대로
+끝내지 않으셨네요<0.3:000000FF>.<2.0:000808CD>
+@Start_PowerOffLP_048
+이번엔 무슨 일이었어요?<2.0:001515CD>
+@Start_PowerOffLP_049
+POWER 버튼이요.
+@Start_PowerOffLP_063
+아이고...<2.0:0D1010CD>
+@Start_PowerOffLP_064
+<0.3:0000FFFF>지난 게임을 제대로
+끝내지 않으셨네요<0.3:000000FF>... 또요!<2.0:000808CD>
+@Start_PowerOffLP_065
+이번엔 무슨 일이었어요?<2.0:001515CD>
+@Start_PowerOffLP_066
+POWER 버튼이요.
+@Start_PowerOffLP_067
+배터리가 다 됐어요.
+@Start_PowerOffLP_068
+다른 일이요...
+@Start_PowerOffLP_010
+그, 그렇지만... <0.3:FF0000FF>전원을 끄지
+말라고<0.3:000000FF> 말씀드렸잖아요...?!<2.0:000808CD>
+@Start_PowerOffLP_069
+<0.3:0000FFFF>POWER 버튼<0.3:000000FF>이 뭔가에
+눌렸군요? 그렇구나...<2.0:000808CD>
+@Start_PowerOffLP_013
+걱정했어요. <0.3:0000FFFF>지난 게임을
+끝내지 못하신<0.3:000000FF> 것 같아서요.<2.0:000808CD>
+@Start_PowerOffLP_015
+갑자기 사라지셨잖아요!
+무슨 일이었어요?!<2.0:001515CD>
+@Start_PowerOffLP_016
+POWER 버튼이요.
+@Start_PowerOffLP_017
+배터리가 다 됐어요.
+@Start_PowerOffLP_018
+다른 일이요...
+@Start_PowerOffLP_019
+다른 일이 있었군요?<2.0:003432CD>
+@Start_PowerOffLP_080
+분명히 말씀드렸어요! 그렇게 중요한 걸
+제가 잊어버릴 리가 없잖아요!<2.0:1D2727CD>
+@Start_PowerOffLP_081
+가끔 깜빡할 수 있다는 건
+저도 알지만,<2.0:001717CD>
+@Start_PowerOffLP_082
+다음엔 꼭 신경 써 주세요!
+전원은 끄지 마시고요!<2.0:1D2727CD>
+@Start_PowerOffLP_083
+그래도 이번이 진짜 마지막이에요.
+사장님한테 들켰거든요.<2.0:002525CD>
+@Start_PowerOffLP_084
+...아, 알겠다!<2.0:000808CD>
+@Start_PowerOffLP_085
+<0.3:0000FFFF>새가 본체를 물어 가서<0.3:000000FF>
+엉망이 됐군요? 저런.<2.0:001717CD>
+@Start_PowerOffLP_087
+<0.3:0000FFFF>"마지막으로 한 번만 해 줘. 그다음엔
+딱 잘라 거절하라고!"<0.3:000000FF><2.0:000B0BCD><2.2>
+@Start_PowerOffLP_030
+<0.3:0000FFFF>강아지가 본체를 물어 가서<0.3:000000FF>
+엉망이 됐군요? 저런.<2.0:001717CD>
+@Start_PowerOffLP_031
+<0.3:0000FFFF>POWER 버튼<0.3:000000FF>이 뭔가에
+눌렸군요? 그렇구나...<2.0:000808CD>
+@Start_PowerOffLP_032
+사고는 가끔 그냥
+일어나기도 하죠.<2.0:002525CD>
+@Start_PowerOffLP_033
+그래도 앞으로는 그 버튼을
+조심해 주세요, 아셨죠?<2.0:1D2727CD>
+@Start_PowerOffLP_034
+<0.3:0000FFFF>배터리가 다 됐군요<0.3:000000FF>?
+그렇구나...<2.0:000808CD>
+@Start_PowerOffLP_035
+다음엔 빨간 램프가 깜빡이면
+바로 충전해 주세요!<2.0:1D2727CD>
+@Start_PowerOffLP_036
+다른 일이 있었군요?<2.0:003432CD>
+@Start_PowerOffLP_037
+...아, 알겠다!<2.0:000808CD>
+@Start_PowerOffLP_038
+<0.3:0000FFFF>고양이가 본체를 물어 가서<0.3:000000FF>
+엉망이 됐군요? 저런.<2.0:001717CD>
+@Start_PowerOffLP_039
+죄송하지만 사장님 방침상 날아간
+플레이는 절대 환불이 안 돼요.<2.0:001515CD>
+@Start_PowerOffLP_050
+배터리가 다 됐어요.
+@Start_PowerOffLP_051
+다른 일이요...
+@Start_PowerOffLP_000
+아, 여기 계셨네요!<2.0:181F1FCD>
+@Start_PowerOffLP_007
+죄송하지만 규칙은 제가 정한 게
+아니라서요. 저는 따를 뿐이에요.<2.0:111313CD>
+@Start_PowerOffLP_070
+<0.3:0000FFFF>"다시 하게 해 주는 거 그만해! 우리가
+자선 단체냐?"<0.3:000000FF><2.0:050B0BCD>
+@Start_PowerOffLP_072
+<0.3:0000FFFF>배터리가 다 됐군요<0.3:000000FF>?
+그렇구나...<2.0:000808CD>
+@Start_PowerOffLP_073
+다음엔 빨간 램프가 깜빡이면
+바로 충전해 주세요!<2.0:1D2727CD>
+@Start_PowerOffLP_074
+다른 일이 있었군요?<2.0:003432CD>
+@Start_PowerOffLP_076
+죄송하지만 사장님 방침상 날아간
+플레이는 절대 환불이 안 돼요.<2.0:001515CD>
+@Start_PowerOffLP_077
+그러니 더 조심해 주세요.
+벌써 세 번째예요!<2.0:020404CD>
+@Start_PowerOffLP_020
+<0.3:0000FFFF>POWER 버튼<0.3:000000FF>이 뭔가에
+눌렸다고요?! 정말 최악이네요!<2.0:000808CD>
+@Start_PowerOffLP_078
+이번만 봐 드리고 <0.3:FF0000FF>마지막으로
+한 번 더 다시 하게 해 드릴게요<0.3:000000FF>.<2.0:030505CD>
+@Start_PowerOffLP_021
+사고는 가끔 그냥
+일어나기도 하죠.<2.0:002525CD>
+@Start_PowerOffLP_079
+오늘도 행운을 빌어요. 그리고
+<0.3:FF0000FF>이번이 마지막 기회예요<0.3:000000FF>.<2.0:002C2CCD>
+@Start_PowerOffLP_022
+<0.3:0000FFFF>본체 충전을 깜빡하셨군요<0.3:000000FF>?
+그 마음 알아요...<2.0:000808CD>
+@Start_PowerOffLP_023
+...아, 알겠다!<2.0:000808CD>
+@Start_PowerOffLP_024
+그래도 앞으로는 그 버튼을
+조심해 주세요, 아셨죠?<2.0:1D2727CD>
+@Start_PowerOffLP_025
+다음엔 빨간 램프가 깜빡이면
+바로 충전해 주세요!<2.0:1D2727CD>
+@Start_PowerOffLP_026
+죄송하지만 사장님 방침상 날아간
+플레이는 절대 환불이 안 돼요.<2.0:001515CD>
+@Start_PowerOffLP_027
+앞으로는 더 조심해
+주세요.<2.0:020404CD>
+@Start_PowerOffLP_028
+...음. 그래도 처음 하신 실수니까
+<0.3:FF0000FF>다시 하게 해 드릴게요<0.3:000000FF>.<2.0:030505CD>
+@Start_PowerOffLP_029
+이번 한 번만이에요?! 그리고
+사장님한텐 비밀이에요! 쉿.<2.0:002C2CCD>
+### rom/talk/Start_SaveExtDataFailed
+@Start_SaveExtDataFailed_000
+어서 오세요! ...그게, 말하기가
+좀 곤란한데요.<2.0:002525CD>
+@Start_SaveExtDataFailed_001
+방금 <0.3:FF0000FF>SD 카드에 데이터를
+저장하려고<0.3:000000FF> 했는데... 실패했어요.<2.0:000808CD>
+@Start_SaveExtDataFailed_002
+문제는 아마 <0.3:FF0000FF>SD 카드가
+가득 찼거나<0.3:000000FF><2.0:003432CD>
+@Start_SaveExtDataFailed_003
+<0.3:FF0000FF>SD 카드가 쓰기 금지
+상태<0.3:000000FF>일 거예요.<2.0:001515CD>
+@Start_SaveExtDataFailed_004
+전원을 끄고 SD 카드를
+확인해 주시겠어요?<2.0:111313CD>
+@Start_SaveExtDataFailed_005
+제 짐작으로는<2.0:001515CD>
+@Start_SaveExtDataFailed_007
+문제를 해결하셨다 싶으면
+바로 다시 와 주세요!<2.0:003735CD>
+### rom/talk/Start_ServiceEnd
+@Start_ServiceEnd_000
+폐업 안내
+@Start_ServiceEnd_001
+안타깝게도 저희 가게는
+영업을 종료하게 되었습니다.
+@Start_ServiceEnd_002
+그동안 보내 주신 성원과 이용에
+깊이 감사드립니다.
+@Start_ServiceEnd_004
+손님 한 분 한 분을 모실 수 있어
+정말 기뻤습니다!
+@Start_ServiceEnd_005
+점장과 직원 모두 언젠가 다시
+뵙기를 바랍니다.
+@Start_ServiceEnd_006
+배지 뽑기 센터
+직원 일동 올림
+### rom/talk/Start_VersionUp
+@Start_VerUp_010
+왜 그러는지 모르겠어요. 저는
+절대 땡땡이 안 치거든요. ...별로.<2.0:21302ECD>
+@Start_VerUp_012
+네, 업데이트할게요!
+@Start_VerUp_013
+아니요.
+@Start_VerUp_014
+뭐가 바뀌어요?
+@Start_VerUp_019
+알겠어요! 준비하는 데 잠깐만
+시간이 필요해요. 기다려 주세요.<2.0:1F2B2BCD>
+@Start_DataSalvStart_020
+그동안 <0.3:0000FFFF>나가고<0.3:000000FF> 싶으시면
+<0.3:FF0000FF>{U+E073}HOME 버튼<0.3:000000FF>을 누르세요.<2.0:002A2ACD>
+@Start_VerUp_030
+이번 업데이트는 오락실 여기저기
+자잘한 걸 고치는 거예요.<2.0:171D1DCD>
+@Start_VerUp_005
+바로 업데이트해서
+확인해 보세요.<2.0:001B1BCD>
+@Start_VerUp_006
+<0.3:FF0000FF>배지 뽑기 센터<0.3:000000FF>의
+<0.3:FF0000FF>업데이트<0.3:000000FF>가 있어요!<2.0:001818CD>
+@Start_VerUp_009
+믿어져요?! 와, 너무
+신나요!<2.0:161A1ACD>
+@Start_VerUp_021
+괜찮아요. 준비되시면
+말씀해 주세요.<2.0:001515CD>
+@Start_VerUp_023
+어서 오세요! 있잖아요!
+@Start_VerUp_024
+어, 사장님이 뭐라고 하셨더라...?
+아, 맞다!<2.0:003432CD>
+@Start_VerUp_025
+<0.3:0000FFFF>"멀쩡하면 손대지 마. 고장 났으면
+그 솜꼬리 엉덩이 들고 당장 고쳐!"<0.3:000000FF><2.0:050B0BCD>
+@Start_VerUp_026
+이 말은 정말 귀에 못이 박히도록
+들었다니까요.<2.0:001515CD>
+@Start_VerUp_027
+무려 최첨단 <0.3:FF0000FF>로봇화<0.3:000000FF>된
+경험을 할 수 있게 해 준대요!<2.0:121414CD>
+@Start_VerUp_028
+지금 해도 괜찮으세요? 인터넷 연결과
+배터리는 충분한가요?<2.0:030505CD>
+@Start_VerUp_029
+하하! 제대로 속으셨네요!
+걱정 마세요. 농담이에요.<2.0:020404CD>

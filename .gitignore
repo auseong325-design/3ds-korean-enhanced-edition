@@ -22,6 +22,13 @@ aes_keys.txt
 *.app
 ticket.db
 
+# 홈브류 빌드 산출물 (scripts/build_manager.py가 workspace/build/manager/로 복사한다)
+/apps/*/build/
+/apps/*/*.3dsx
+/apps/*/*.elf
+/apps/*/*.smdh
+/apps/*/source/modules_gen.h
+
 __pycache__/
 *.pyc
 .pytest_cache/

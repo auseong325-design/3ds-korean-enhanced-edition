@@ -1,0 +1,466 @@
+### rom/talk/Hall_BookBeforePresentation
+@Hall_BookBeforePresentation_062
+아, 맞다! <0.3:FF0000FF>사장님<0.3:000000FF>이 손님께
+특별히 전하라는 말씀이 있어요...<2.0:1F2B2BCD>
+@Hall_BookBeforePresentation_106
+자율이라고요?
+@Hall_BookBeforePresentation_063
+"<0.3:FF0000FF>레벨 99<0.3:000000FF>에
+도달했다고?"<2.0:000B0BCD>
+@Hall_BookBeforePresentation_107
+...혹시 로봇이에요?!
+@Hall_BookBeforePresentation_064
+"<0.3:FF0000FF>배지 5,000종류
+<0.3:000000FF>를 뽑다니 대단한 일이야. <0.3:FF0000FF>훌륭해<0.3:000000FF>!"<2.0:000B0BCD>
+@Hall_BookBeforePresentation_108
+"<0.3:FF0000FF>자율<0.3:000000FF>"이요? 혼자서 알아서
+움직이는 거 말하는 거죠?<2.0:000909CD>
+@Hall_BookBeforePresentation_065
+"이 가게를 차릴 때는 배지가
+<0.3:FF0000FF>이렇게 많아질 줄<0.3:000000FF> 몰랐지."<2.0:000B0BCD>
+@Hall_BookBeforePresentation_109
+<0.3:0000FFFF>처리 능력 부족.
+긴급 카레 휴식을 권장합니다.<0.3:000000FF>
+@Hall_BookBeforePresentation_066
+"자네 같은 손님들 덕분에
+이만큼 만들 수 있었어."<2.0:000B0BCD>
+@Hall_BookBeforePresentation_067
+"그동안 아껴 주고 찾아 줘서
+정말 고맙네."<2.0:000B0BCD>
+@Hall_BookBeforePresentation_010
+이럴 수가! 이제 <0.3:FF0000FF>레벨 3<0.3:000000FF>
+<0.3:FF0000FF>컬렉터<0.3:000000FF>예요! 좋아요.<2.0:001818CD>
+@Hall_BookBeforePresentation_068
+"사실 <0.3:FF0000FF>레벨 99<0.3:000000FF> 손님께
+꼭 물어보고 싶은 게 있었네..."<2.0:000B0BCD>
+@Hall_BookBeforePresentation_011
+와, 이제 <0.3:FF0000FF>레벨 4 컬렉터
+<0.3:000000FF>예요! 잘했어요.<2.0:001818CD>
+@Hall_BookBeforePresentation_069
+"자네가 보기에 <0.3:FF0000FF>이 오락실의
+가장 좋은 점<0.3:000000FF>은 뭔가?"<2.0:000B0BCD>
+@Hall_BookBeforePresentation_012
+우와. 벌써 <0.3:FF0000FF>레벨 5 컬렉터<0.3:000000FF>예요?
+완전 멋져요!<2.0:001818CD>
+@Hall_BookBeforePresentation_013
+잠시만요! 잠깐만요.
+깜빡하고 말 안 한 게 있어요...
+@Hall_BookBeforePresentation_014
+우리끼리 얘긴데, 첫 목표는
+<0.3:FF0000FF>배지 20개<0.3:000000FF>예요. ...그럼 이만!<2.0:003735CD>
+@Hall_BookBeforePresentation_015
+다음 작품을 빨리 끝내야겠어요.
+제가 할 수 있는 건 그 정도니까요!<2.0:003A38CD>
+@Hall_BookBeforePresentation_120
+절대 안 잊을게요!
+@Hall_BookBeforePresentation_016
+세상에. <0.3:FF0000FF>레벨 7<0.3:000000FF>이
+되셨다고요?! 굉장해요!<2.0:001818CD>
+@Hall_BookBeforePresentation_121
+네?! 자, 잠깐만요!
+완전히 오해하셨어요!<2.0:21302ECD>
+@Hall_BookBeforePresentation_017
+우와! <0.3:FF0000FF>레벨 8<0.3:000000FF>이 되셨네요!
+대단한 컬렉션이에요.<2.0:001818CD>
+@Hall_BookBeforePresentation_122
+방금 건 <0.3:0000FFFF>로봇 흉내<0.3:000000FF>였어요.
+<0.3:FF0000FF>동상<0.3:000000FF>은 더 업그레이드할 수 없어서<2.0:1F2B2BCD>
+@Hall_BookBeforePresentation_018
+아, <0.3:FF0000FF>레벨 9<0.3:000000FF>. 정말 대단한
+성과예요. 축하해요!<2.0:001818CD>
+@Hall_BookBeforePresentation_123
+제가 <0.3:FF0000FF>업그레이드<0.3:000000FF>된 척했어요!
+...헤헤헤. 네.<2.0:020404CD>
+@Hall_BookBeforePresentation_019
+우와! 드디어 두 자릿수예요!
+<0.3:FF0000FF>레벨 10<0.3:000000FF>이 된 기분이 어때요?<2.0:001818CD>
+@Hall_BookBeforePresentation_080
+이렇게 오래 하셨는데
+여기서 그만두면 아깝잖아요?<2.0:121414CD>
+@Hall_BookBeforePresentation_124
+...이렇게 <0.3:0000FFFF>농담<0.3:000000FF>하고 놀 날이
+얼마나 더 남았을까요.<2.0:001717CD>
+@Hall_BookBeforePresentation_081
+좋아요! 그럼 또 금방
+만나요. 즐거운 시간 보내세요!<2.0:003735CD>
+@Hall_BookBeforePresentation_125
+앗! 죄송해요. 잠깐
+<0.3:0000FFFF>감상에<0.3:000000FF> 젖었네요.<2.0:21302ECD>
+@Hall_BookBeforePresentation_082
+세상에. <0.3:FF0000FF>배지를 6<0.3:FF0000FF>,000
+종류<0.3:FF0000FF><0.3:000000FF>나 모으셨어요!<2.0:001818CD>
+@Hall_BookBeforePresentation_126
+좋아요! 그럼 가만히 계세요.
+<0.3:0000FFFF>머리를 아주 살짝 콩<0.3:000000FF> 할게요.<2.0:002323CD>
+@Hall_BookBeforePresentation_083
+이제 <0.3:FF0000FF>레벨 999
+<0.3:000000FF>컬렉터예요.<2.0:003A38CD>
+@Hall_BookBeforePresentation_127
+<0.2:7D00>농담이에요! <0.2:6400>...헤헤. 네.<2.0:1C2424CD>
+@Hall_BookBeforePresentation_084
+그런데... 최고 레벨이었잖아요!
+@Hall_BookBeforePresentation_128
+...이렇게 <0.3:0000FFFF>농담<0.3:000000FF>하고 놀 날이
+얼마나 더 남았을까요.<2.0:002222CD>
+@Hall_BookBeforePresentation_085
+진짜요?!
+@Hall_BookBeforePresentation_086
+맞아요! 그런데 너무 잘하셔서
+<0.3:FF0000FF>최고 레벨<0.3:000000FF>을 올리기로 했어요.<2.0:020404CD>
+@Hall_BookBeforePresentation_087
+완전 진짜예요. 계속 이러시면
+<0.2:6200><0.3:0000FFFF>본체가 폭발할걸요<0.3:000000FF>!<0.2:6400><2.0:000B0BCD>
+@Hall_BookBeforePresentation_030
+계속 힘내세요! 아, 저도
+다음 작품을 마무리해야겠어요.<2.0:1F2B2BCD>
+@Hall_BookBeforePresentation_088
+...물론 <0.3:0000FFFF>농담<0.3:000000FF>이에요.
+그래도 진심으로 축하해요!<2.0:001919CD>
+@Hall_BookBeforePresentation_031
+그리고 제가 준비한 걸 보시면
+깜짝 놀라실 거예요.<2.0:1F2B2BCD>
+@Hall_BookBeforePresentation_089
+이렇게 대단한 손님을 기념하는
+<0.3:FF0000FF>특별 이벤트<0.3:000000FF>는...<2.0:111313CD>
+@Hall_BookBeforePresentation_032
+이번엔 정말 끝내주는 걸
+생각해 내야겠어요.<2.0:1F2B2BCD>
+@Hall_BookBeforePresentation_033
+<0.3:0000FFFF>잠깐 눈 좀 감아<0.3:000000FF> 주실래요?
+깜짝 선물은 비밀이니까요!<2.0:040606CD>
+@Hall_BookBeforePresentation_034
+손님 덕분에 영감이 마구 떠올라요!
+저도 <0.3:FF0000FF>대작<0.3:000000FF>을 만들게요.<2.0:121414CD>
+@Hall_BookBeforePresentation_035
+<0.3:FF0000FF><4.0><0.3:000000FF> 님께 어울리는
+<0.3:FF0000FF>엄청난 동상<0.3:000000FF>을 만들어야겠어요.<2.0:1F2B2BCD>
+@Hall_BookBeforePresentation_140
+<0.3:0000FFFF>연습용 뽑기 기계<0.3:000000FF>는 한 번 쓰면
+그날은 문을 닫고요.
+@Hall_BookBeforePresentation_036
+조각할 시간인가요?
+@Hall_BookBeforePresentation_141
+<0.3:FF0000FF>Mii<0.3:000000FF>들이 돌아다니는데
+<0.3:0000FFFF>손님을 전혀 알아보지 않죠<0.3:000000FF>.
+@Hall_BookBeforePresentation_037
+<0.3:FF0000FF>배지 4,000종류<0.3:000000FF>를 뽑으셨다니
+믿을 수가 없어요. 정말 대단해요!<2.0:001818CD>
+@Hall_BookBeforePresentation_142
+<0.3:0000FFFF>그리고 친절하기 짝이 없는 아르바이트
+직원은 절대 자리를 비우지 않아요.<0.3:000000FF>
+@Hall_BookBeforePresentation_038
+이게 바로 창작의 벽이라는 거죠,
+<0.3:FF0000FF><4.0><0.3:000000FF> 님?<2.0:001919CD>
+@Hall_BookBeforePresentation_143
+...
+@Hall_BookBeforePresentation_039
+쉽게 말하면 더는 세지 않거든요.
+<0.3:FF0000FF>최고 레벨<0.3:000000FF>에 도달하셨어요!<2.0:171D1DCD>
+@Hall_BookBeforePresentation_144
+"<0.3:0000FFFF>이건 너무 좋아서 믿기지 않아<0.3:000000FF>"라고
+생각해 본 적 있으세요?
+@Hall_BookBeforePresentation_145
+마치... 이 가게의 <0.3:0000FFFF>직원은
+저 하나뿐<0.3:000000FF>이고...
+@Hall_BookBeforePresentation_146
+<0.3:FF0000FF><4.0><0.3:000000FF> 님이
+<0.2:6200><0.3:0000FFFF>유일한 손님<0.3:000000FF><0.2:6400>인 것처럼요.
+@Hall_BookBeforePresentation_147
+정말요?! ...흠. 좋아요. 도와드릴게요.
+<0.3:0000FFFF>잠깐만요<0.3:000000FF>...<2.0:1B2222CD>
+@Hall_BookBeforePresentation_148
+잠깐만요.
+@Hall_BookBeforePresentation_149
+...네?!
+@Hall_BookBeforePresentation_050
+<0.3:0000FFFF>셀러리<0.3:000000FF>나 <0.3:0000FFFF>호박<0.3:000000FF> 같은 걸 먹으면
+배가 꼭 탈이 나요...<2.0:000808CD>
+@Hall_BookBeforePresentation_051
+저기... 그 정보로 저한테
+장난치려는 건 아니죠...?<2.0:000909CD>
+@Hall_BookBeforePresentation_052
+음... 그게, 어...
+<0.3:0000FFFF>011-81<0.3:000000FF>...<2.0:001717CD>
+@Hall_BookBeforePresentation_053
+...안 돼요! 못 해요! 죄송하지만
+그건 완전 <0.3:0000FFFF>규칙 위반<0.3:000000FF>이에요.
+@Hall_BookBeforePresentation_054
+뭐라고요?! <0.3:0000FFFF>이, 인형 탈<0.3:000000FF>이요?!<2.0:21302ECD>
+@Hall_BookBeforePresentation_055
+당연히 아니죠.
+저는 진짜라고요, 손님.<2.0:000101CD>
+@Hall_BookBeforePresentation_160
+...아! 그리고 <0.3:0000FFFF>제 말의 절반은
+진짜<0.3:000000FF>예요, 아시죠?<2.0:002020CD>
+@Hall_BookBeforePresentation_056
+100% 분홍 토끼예요.
+믿으셔도 돼요.<2.0:001515CD>
+@Hall_BookBeforePresentation_161
+<0.2:6100><0.3:FF0000FF>배지 9,999종류<0.3:000000FF>를 모은 건
+정말 <0.3:FF0000FF>엄청난 업적<0.3:000000FF>이에요.<0.2:6400><2.0:001919CD>
+@Hall_BookBeforePresentation_057
+아무튼 <0.3:0000FFFF>사장님<0.3:000000FF>이 부르시는
+것 같아서... 저, 가 봐야겠어요.<2.0:001717CD>
+@Hall_BookBeforePresentation_162
+이렇게 오랫동안 여기서
+플레이해 주셔서 정말 고마워요.<2.0:072525CD>
+@Hall_BookBeforePresentation_000
+여기서는 <0.3:FF0000FF>컬렉션<0.3:000000FF>에 있는
+<0.3:FF0000FF>배지<0.3:000000FF>를 전부 볼 수 있어요.<2.0:171D1DCD>
+@Hall_BookBeforePresentation_058
+아, 그래도 플레이해 주셔서 고마워요!
+앞으로도 오락실을 즐겨 주세요.<2.0:003735CD>
+@Hall_BookBeforePresentation_163
+여기를 <0.3:FF0000FF>제2의 집<0.3:000000FF>이라고
+생각해 주세요. 언제든 오세요!<2.0:171D1DCD>
+@Hall_BookBeforePresentation_001
+<0.3:FF0000FF>받침대의 숫자<0.3:000000FF>는
+<0.3:FF0000FF>뽑은 개수<0.3:000000FF>를 나타내요.<2.0:002C2CCD>
+@Hall_BookBeforePresentation_059
+레벨 99?!
+@Hall_BookBeforePresentation_164
+손님이 오시면 언제나 반가워요.
+또 금방 만나요!<2.0:003735CD>
+@Hall_BookBeforePresentation_002
+<0.3:FF0000FF>배지를 더 모으면<0.3:000000FF>... 오,
+준비되셨어요? 두구두구...<2.0:111313CD>
+@Hall_BookBeforePresentation_165
+좋아요. 그럼 마지막으로 한 번 더:
+암호는 "<0.3:FF0000FF>토마토 카레<0.3:000000FF>"예요.<2.0:171D1DCD>
+@Hall_BookBeforePresentation_003
+...앗! <0.3:FF0000FF>레벨 업<0.3:000000FF> 얘기는 아직
+하면 안 되는데!<2.0:002828CD>
+@Hall_BookBeforePresentation_004
+...이런. 그만
+<0.3:0000FFFF>말해 버렸네요<0.3:000000FF>.<2.0:00302ECD>
+@Hall_BookBeforePresentation_005
+아무튼 컬렉션이 늘어나면
+<0.3:FF0000FF>멋진 일<0.3:000000FF>이 생긴다는 것만 알아 두세요.<2.0:020404CD>
+@Hall_BookBeforePresentation_110
+우와. 또, 또 그랬어요.
+잠깐 <0.3:0000FFFF>정신이 나갔었네요<0.3:000000FF>.<2.0:21302ECD>
+@Hall_BookBeforePresentation_006
+때가 되면 지나가실 때
+<0.3:FF0000FF>더 알려 드릴게요<0.3:000000FF>.<2.0:1F2B2BCD><2.2>
+@Hall_BookBeforePresentation_111
+방금 보신 거나... 어... 보셨다고
+생각하는 건 <0.3:0000FFFF>잊어<0.3:000000FF> 주세요, 네?<2.0:111313CD>
+@Hall_BookBeforePresentation_007
+...그런데 벌써 <0.3:FF0000FF>레벨 업<0.3:000000FF>할
+준비가 다 되신 것 같은데요.<2.0:1D2727CD>
+@Hall_BookBeforePresentation_112
+<0.3:0000FFFF>로봇 아님. 로봇 아님.<0.3:000000FF>
+@Hall_BookBeforePresentation_008
+안녕하세요! <0.3:FF0000FF>컬렉션<0.3:000000FF>이
+착착 모이고 있네요.<2.0:181F1FCD>
+@Hall_BookBeforePresentation_113
+...으. 아직도 좀 이상해요.
+가서 좀 누워야겠어요...<2.0:001717CD>
+@Hall_BookBeforePresentation_009
+잠깐만 기다려 주세요. 여기서
+간단한 <0.3:FF0000FF>작업<0.3:000000FF>을 좀 해야 해서요!<2.0:1F2B2BCD>
+@Hall_BookBeforePresentation_070
+"그렇군... 그게 자네를 이 작은
+오락실로 <0.3:FF0000FF>이끈<0.3:000000FF> 거로군."<2.0:000B0BCD>
+@Hall_BookBeforePresentation_114
+<0.2:6200>계속 힘내세요, 아셨죠?<0.2:6400>
+<0.2:6200><0.3:0000FFFF>다음 레벨<0.3:000000FF>이 있는지 확인해 봐요!<0.2:6400><2.0:003735CD>
+@Hall_BookBeforePresentation_071
+배지요!
+@Hall_BookBeforePresentation_115
+<0.3:FF0000FF>배지 8,500종류<0.3:000000FF>를 모으셔서
+<0.2:6200><0.3:FF0000FF>레벨 1,001<0.3:000000FF>이 됐어요!<0.2:6400><2.0:001818CD>
+@Hall_BookBeforePresentation_072
+다른 거요.
+@Hall_BookBeforePresentation_116
+축하해요! 그리고... 저번 일은
+정말 죄송했어요...<2.0:001717CD>
+@Hall_BookBeforePresentation_073
+뽑기 기계요!
+@Hall_BookBeforePresentation_117
+<0.3:FF0000FF>배지 7,000종류<0.3:000000FF>를 모으실 줄은
+몰라서 완전 <0.3:0000FFFF>정신이 나갔어요<0.3:000000FF>!<2.0:0D1010CD>
+@Hall_BookBeforePresentation_074
+직원이요!
+@Hall_BookBeforePresentation_118
+...그 <0.3:0000FFFF>이상했던 일<0.3:000000FF>은 그냥
+잊어 주시는 거죠?<2.0:040606CD>
+@Hall_BookBeforePresentation_075
+"그렇군... 그 모든 것보다
+<0.3:FF0000FF>더 소중한<0.3:000000FF> 것이었군."<2.0:000B0BCD>
+@Hall_BookBeforePresentation_119
+불쌍한 로봇 토끼...
+@Hall_BookBeforePresentation_076
+"다 이해하지는 못하겠지만
+자네의 열정에 감사하네."<2.0:000B0BCD>
+@Hall_BookBeforePresentation_077
+"언젠가 어딘가에서
+만날 날이 있겠지..."<2.0:000B0BCD>
+@Hall_BookBeforePresentation_020
+<0.3:FF0000FF>레벨 11<0.3:000000FF>이 되셨다고요?! 우와!
+정말 엄청난 업적이에요.<2.0:001818CD>
+@Hall_BookBeforePresentation_078
+"그날에는 우리가 친구가
+될 수 있기를 바라네."<2.0:000B0BCD>
+@Hall_BookBeforePresentation_021
+<0.3:FF0000FF>레, 레벨 12<0.3:000000FF>요?!
+세상에! 믿을 수 없어요!<2.0:001818CD>
+@Hall_BookBeforePresentation_079
+이렇게 된 거예요! <0.3:FF0000FF>최고 레벨<0.3:000000FF> 도달,
+다시 한번 축하해요.<2.0:001818CD>
+@Hall_BookBeforePresentation_022
+와, <0.3:FF0000FF>레벨 13<0.3:000000FF>이에요!
+축하해요!<2.0:001818CD>
+@Hall_BookBeforePresentation_023
+와, 고마워요!
+@Hall_BookBeforePresentation_024
+업적을 기념해서
+조각을 좀 해야겠어요.<2.0:171D1DCD>
+@Hall_BookBeforePresentation_025
+딱 맞는 조각상이
+떠올랐어요. 마음에 드실 거예요!<2.0:003A38CD>
+@Hall_BookBeforePresentation_130
+앗! 죄송해요. 잠깐
+<0.3:0000FFFF>감상에<0.3:000000FF> 젖었네요.<2.0:001717CD>
+@Hall_BookBeforePresentation_026
+우와. <0.3:FF0000FF>레벨 99<0.3:000000FF>가 됐어요!<2.0:001919CD>
+@Hall_BookBeforePresentation_131
+손님 같은 스타 컬렉터한테는
+이것도 그냥 중간 지점이겠죠?<2.0:000000CD>
+@Hall_BookBeforePresentation_027
+맞아요! 저희 레벨은
+<0.3:FF0000FF>13에서 바로 99<0.3:000000FF>로 가요. 이상하죠.<2.0:020404CD>
+@Hall_BookBeforePresentation_132
+<0.3:FF0000FF>배지 9,999종류<0.3:000000FF>를 모아서
+숫자를 <0.3:FF0000FF>꽉 채우고<0.3:000000FF> 싶으시죠?<2.0:121414CD>
+@Hall_BookBeforePresentation_028
+와, <0.3:FF0000FF>레벨 6<0.3:000000FF>이 됐어요!
+축하해요!<2.0:001818CD>
+@Hall_BookBeforePresentation_133
+배지가 <0.3:FF0000FF>그렇게 많은지<0.3:000000FF>는 저도
+모르지만, 행운을 빌어요!<2.0:003735CD>
+@Hall_BookBeforePresentation_029
+무슨 뜻인지 아시죠?
+제가 솜씨를 발휘할 때예요!<2.0:1F2B2BCD>
+@Hall_BookBeforePresentation_090
+...그게... 음... 아직
+정하지 못했어요.<2.0:020404CD>
+@Hall_BookBeforePresentation_134
+이건... <0.3:FF0000FF>배지 9,999종류<0.3:000000FF>?!
+세상에! <0.2:6200><0.3:FF0000FF>레벨 9,999<0.3:000000FF><0.2:6200>예요!<0.2:6200><2.0:001919CD><0.2:6400>
+@Hall_BookBeforePresentation_091
+그것 때문에... 화나신 건
+아니죠? ...힉! 화나셨어요?!<2.0:21302ECD>
+@Hall_BookBeforePresentation_135
+<0.3:FF0000FF>최댓값<0.3:000000FF>이에요.
+컬렉션이 정말 대단해요!<2.0:003A38CD>
+@Hall_BookBeforePresentation_092
+음... 그럼
+이건 어때요?<2.0:003432CD>
+@Hall_BookBeforePresentation_136
+...<2.0:002525CD>
+@Hall_BookBeforePresentation_093
+우리끼리 쓸 수 있는 특별한
+<0.3:FF0000FF>암호<0.3:000000FF>를 드리면요?!<2.0:1D2727CD>
+@Hall_BookBeforePresentation_137
+다시 한번 <0.3:0000FFFF>진지한 얘기<0.3:000000FF>를
+할 때가 온 것 같네요.
+@Hall_BookBeforePresentation_094
+"<0.3:FF0000FF>토마토 카레<0.3:000000FF>!"로 해요.
+제가 제일 좋아하는 음식이에요.<2.0:171D1DCD>
+@Hall_BookBeforePresentation_138
+이 오락실이... <0.3:0000FFFF>좀 이상하다<0.3:000000FF>고
+생각해 본 적 없으세요?
+@Hall_BookBeforePresentation_095
+<0.2:6200>이 <0.2:6400><0.3:FF0000FF>암호<0.3:000000FF>가 언젠가
+쓸모 있을지 모르니 잊지 마세요.<2.0:002C2CCD>
+@Hall_BookBeforePresentation_139
+가게 한가운데에 손님을 위한
+<0.3:0000FFFF>거대한 동상<0.3:000000FF>이 서 있잖아요.
+@Hall_BookBeforePresentation_096
+여기서 물어보지는 않겠지만...
+언젠가 <0.3:0000FFFF>새 직장<0.3:000000FF>을 구할지도 몰라요!<2.0:020404CD>
+@Hall_BookBeforePresentation_097
+거기서 만나면 암호를 기억하신
+보답으로 <0.3:FF0000FF>특별한 깜짝 선물<0.3:000000FF>을 드릴게요.<2.0:1D2727CD>
+@Hall_BookBeforePresentation_040
+그래도 이렇게 열심히 하셨으니
+뭔가 드려야 할 텐데...<2.0:003432CD>
+@Hall_BookBeforePresentation_098
+아무튼 그건 여기까지. 지금은
+이 일에 집중해야죠. 또 봐요!<2.0:003735CD>
+@Hall_BookBeforePresentation_041
+그렇게 큰 업적에 어울리는 걸
+<0.3:0000FFFF>조각<0.3:000000FF>할 자신이 도저히 없어요.<2.0:020404CD>
+@Hall_BookBeforePresentation_099
+<0.3:FF0000FF>배지 7,000종류<0.3:000000FF>를 모으셨어요.
+이제 <0.2:6200><0.3:FF0000FF>레벨 1,000<0.3:000000FF>이에요!<0.2:6400><2.0:001818CD>
+@Hall_BookBeforePresentation_042
+제 약점은 아마...
+<0.3:0000FFFF>약한 위장<0.3:000000FF>일까요...?<2.0:000808CD>
+@Hall_BookBeforePresentation_043
+네? 제 <0.3:0000FFFF>전화번호<0.3:000000FF>를
+알고 싶으시다고요?!<2.0:21302ECD>
+@Hall_BookBeforePresentation_044
+아! 그럼 <0.3:FF0000FF>내부 정보<0.3:000000FF>를
+좀 알려 드릴까요? 물어보세요!<2.0:020404CD>
+@Hall_BookBeforePresentation_045
+오, 좋은 질문이에요!<2.0:21302ECD>
+@Hall_BookBeforePresentation_150
+무섭지만... 묘하게 편안하죠?
+마치... 어딘가 알고 있었던 것처럼요.
+@Hall_BookBeforePresentation_046
+약점이 있어요?
+@Hall_BookBeforePresentation_151
+자, 솔직히 말해 보세요. 여기서
+<0.3:0000FFFF>진짜 사람<0.3:000000FF>을 만난 적 있으세요?
+@Hall_BookBeforePresentation_047
+전화번호가 뭐예요?
+@Hall_BookBeforePresentation_152
+...아무튼, 그게 <0.3:0000FFFF>진실<0.3:000000FF>이에요.
+@Hall_BookBeforePresentation_048
+그렇게 큰 업적에 어울리는 걸
+<0.3:0000FFFF>조각<0.3:000000FF>할 자신이 도저히 없어요.<2.0:020404CD>
+@Hall_BookBeforePresentation_153
+이 작은 오락실은 오직
+<0.3:FF0000FF><4.0><0.3:000000FF> 님을 위해 만들어졌고,
+@Hall_BookBeforePresentation_049
+그거 인형 탈이에요?
+@Hall_BookBeforePresentation_154
+<0.3:FF0000FF><4.0><0.3:000000FF> 님은 여기서
+<0.3:FF0000FF>배지를 9,999종류<0.3:000000FF>나 뽑으셨어요.
+@Hall_BookBeforePresentation_155
+배지 뽑기 인생은
+<0.3:FF0000FF>대성공<0.3:000000FF>이었어요. 그러니 이제...
+@Hall_BookBeforePresentation_156
+<0.3:FF0000FF>일본<0.3:000000FF> <0.3:FF0000FF>교토<0.3:000000FF>에 있는 <0.3:FF0000FF>진짜
+배지 뽑기 센터<0.3:000000FF>에 갈 준비가 되셨어요.
+@Hall_BookBeforePresentation_157
+농담이에요<0.2:7D00>!<2.0:060707CD><0.2:6400>
+@Hall_BookBeforePresentation_100
+<0.2:6200><0.3:FF0000FF>레벨 1,000<0.3:000000FF><0.2:6400>
+달성을 축하해요!<2.0:001818CD>
+@Hall_BookBeforePresentation_158
+놀라셨어요?!
+무서우셨어요?!<2.0:192121CD>
+@Hall_BookBeforePresentation_101
+<0.2:6200>축하...해요...<0.2:6400><2.0:001818CD>
+@Hall_BookBeforePresentation_159
+<0.3:0000FFFF>동상을 업그레이드<0.3:000000FF>할 수는 없지만
+그래도 <0.3:FF0000FF>깜짝 놀라게<0.3:000000FF> 해 드리고 싶었어요.<2.0:020404CD>
+@Hall_BookBeforePresentation_102
+<0.3:0000FFFF>*삐빅 삐빅*<0.3:0000FFFF>
+에러가 발생했습니다.<0.3:0000FFFF><0.3:000000FF>
+@Hall_BookBeforePresentation_103
+<0.3:0000FFFF>"<0.3:FF3F00FF>배지 7,000종류<0.3:0000FFFF>"에 대한
+추가 문자열을 찾을 수 없습니다.<0.3:000000FF>
+@Hall_BookBeforePresentation_060
+다음은요?
+@Hall_BookBeforePresentation_104
+<0.3:0000FFFF>자율 모드로 전환합니다...<0.3:000000FF>
+@Hall_BookBeforePresentation_061
+더 올라갈 레벨은 없어요.
+<0.3:FF0000FF>최고 레벨<0.3:000000FF>에 도달하셨거든요!<2.0:020404CD>
+@Hall_BookBeforePresentation_105
+우와. 이상했어요. 바, 방금
+<0.3:FF0000FF>잠깐 정신을 잃었어요<0.3:000000FF>.<2.0:21302ECD>

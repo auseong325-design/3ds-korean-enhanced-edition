@@ -1,0 +1,13 @@
+{
+ "Start_BadgeVerUp_001": "어서 오세요!<2.0:181F1FCD>",
+ "Start_BadgeVerUp_002": "손님의 컬렉션이 <0.3:FF0000FF>최신 배지 데이터<0.3:000000FF>로\n아직 바뀌지 않은 것 같아요.<2.0:111313CD>",
+ "Start_BadgeVerUp_003": "들어가시기 전에 데이터를\n업데이트해야 해요.<2.0:002525CD>",
+ "Start_BadgeVerUp_004": "지금 해도 괜찮으세요? 인터넷 연결과\n배터리는 충분한가요?<2.0:001515CD>",
+ "Start_BadgeVerUp_005": "네, 업데이트할게요!",
+ "Start_BadgeVerUp_006": "아니요.",
+ "Start_DataSalvStart_015": "알겠어요! 준비하는 데 잠깐만\n시간이 필요해요. 기다려 주세요.<2.0:1F2B2BCD>",
+ "Start_DataSalvStart_016": "괜찮아요. 준비되시면\n말씀해 주세요.<2.0:001515CD>",
+ "Start_DataSalvStart_017": "끝났어요! ...그런데 해당 배지 중에\nHOME 메뉴에 장식한 게 있었다면<2.0:001515CD>",
+ "Start_DataSalvStart_018": "거의 다 됐어요! 조금만 더\n기다려 주세요...<2.0:001515CD>",
+ "Start_DataSalvStart_019": "<0.3:FF0000FF>배지 상자<0.3:000000FF>로 옮겨 뒀어요.\n거기서 찾으시면 돼요!<2.0:030505CD>"
+}
