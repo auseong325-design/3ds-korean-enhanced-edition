@@ -13,6 +13,8 @@ OPT_BADGE_ARCADE equ 1        ; 배지 뽑기 센터 타이틀: 0 순정(한국 
                               ; 기본은 미국판: modules/badge-arcade가 미국판에 한국어를 넣는다(2026-11-28)
 OPT_THEME_SHOP   equ 1        ; 테마숍 지역: 0 순정(한국은 앱 ID가 빈 문자열 → 목록 없음) 1 미국 2 유럽(영국) 3 일본
                               ; 기본은 미국: 미국판 목록·상세 자료가 닌텐도 CDN에 남아 있다(2026-11-28 확인, docs/SHOP.md 3절)
+OPT_THEME_SHOP_LIST equ 0     ; 1이면 S4(판매 목록 요청의 c·l도 고른 지역으로). 실기 T15 3차에서 004-1104가 004-6001로 바뀌었을 뿐
+                              ; 목록은 안 나와 기본은 끈다(다음 단계인 e숍 계정 확인에서 막히는 것으로 봄)
 
 ; H1. 위쪽 막대의 MvsToggle 애니메이션: 지역이 한국이어도 아이콘을 보이게 한다.
 .org 0x002B12F4
@@ -357,6 +359,36 @@ TS_LANG    equ 0
     mov r0, #TS_LANG
 .org 0x001FB570                 ; thmlist 국가
     mov r0, #TS_COUNTRY
+; S4. 판매 목록(가격 포함) 요청 https://npfl.c.app.nintendowifi.net/p01/filelist/<앱 ID>/thmdtls?c=..&l=..&a3=..의 국가·언어.
+; 이 주소는 FUN_00171F34가 "%s%s/%s"(기준 주소, 앱 ID, "thmdtls")로 만들고, 질의값 c·l은 BOSS 모듈이 본체 설정(KR·ko)으로 붙인다.
+; 작업 설정 바이트(FUN_0016E4A0, 값 7)의 비트 0·1이 c·l이다(BOSS 0x1214F2 → 0x110156·0x11018C). 그래서
+;  (1) FUN_00171F34를 부르는 두 곳(테마숍 전용)이 넘기는 작업 이름을 "thmdtls?c=US&l=en"으로 바꾸고
+;  (2) 비트 0·1을 끈다(7 → 4). 주소에 '?'가 있으면 BOSS는 남은 a1~a3을 '&'로 잇는다(BOSS 0x1100AA strchr).
+; 새 문자열은 한국 본체에서 쓰이지 않는 다른 지역 앱 ID 칸(20바이트)에 쓴다: 미국·일본 선택이면 유럽 칸, 유럽 선택이면 일본 칸.
+; 그 칸을 가리키는 리터럴은 두 함수에 이미 있다(지역 분기의 그 지역 칸 — 한국은 지역 5라 그 분기를 타지 않는다).
+.if OPT_THEME_SHOP_LIST
+TS_QUERY_SLOT equ 0x00314AD8 - (OPT_THEME_SHOP == 2) * 0x28
+TS_QUERY_POOL1 equ 0x00244744 - (OPT_THEME_SHOP == 2) * 0x0C
+TS_QUERY_POOL2 equ 0x00244A84 - (OPT_THEME_SHOP == 2) * 0x0C
+.org TS_QUERY_SLOT
+  .if OPT_THEME_SHOP == 1
+    .ascii "thmdtls?c=US&l=en"
+  .elseif OPT_THEME_SHOP == 2
+    .ascii "thmdtls?c=GB&l=en"
+  .else
+    .ascii "thmdtls?c=JP&l=ja"
+  .endif
+    .byte 0
+.if . > TS_QUERY_SLOT + 0x14
+    .error "S4 문자열이 앱 ID 칸(20바이트)을 넘는다"
+.endif
+.org 0x002445AC                 ; 원본: ldr r2, =0x314907 ("thmdtls")
+    ldr r2, [TS_QUERY_POOL1]
+.org 0x002448C4                 ; 원본: ldr r2, =0x314907 (같은 리터럴을 0x2449D4가 작업 이름으로도 쓰므로 리터럴은 두고 명령만 바꾼다)
+    ldr r2, [TS_QUERY_POOL2]
+.org 0x001722C8                 ; FUN_00171F34 안, 원본: mov r1, #7 → FUN_0016E4A0(작업 설정, 질의 플래그)
+    mov r1, #4
+.endif
 .endif
 
 .close

@@ -267,44 +267,16 @@ def new_rows(korean, english):
 
 
 def source_cia(root):
-    """추출에 쓴 원본 CIA. 받은 파일 폴더(또는 PLAZA_CIA_DIR)에서 이름과 해시로 찾는다."""
-    import os
+    """추출에 쓴 원본 CIA(받은 파일 폴더 또는 PLAZA_CIA_DIR)."""
+    from k3ee.plaza_cia import source_cia as find
 
-    info = json.loads((root / "info.json").read_text("utf8"))
-    folder = Path(os.environ.get("PLAZA_CIA_DIR", Path.home() / "Downloads"))
-    path = folder / info["source"]
-    if not path.exists():
-        raise FileNotFoundError(f"원본 CIA가 없음: {path}")
-    digest = hashlib.sha256()
-    with path.open("rb") as stream:
-        for block in iter(lambda: stream.read(1 << 22), b""):
-            digest.update(block)
-    if digest.hexdigest() != info["source_sha256"]:
-        raise ValueError(f"원본 CIA 해시 불일치: {path}")
-    return path
+    return find(root, "PLAZA_CIA_DIR")
 
 
 def _read_cia(path, work, indices=None):
-    """공식 CIA에서 인증서 사슬·티켓·TMD와 복호화한 콘텐츠(번호 → 파일)를 꺼낸다."""
-    from k3ee.paths import ensure_boot9
-    from pyctr.type.cia import CIAReader, CIASection
-    from pyctr.type.ncch import NCCHSection
+    from k3ee.plaza_cia import read_cia
 
-    ensure_boot9()
-    work.mkdir(parents=True, exist_ok=True)
-    apps = {}
-    with CIAReader(path) as cia:
-        parts = []
-        for section in (CIASection.CertificateChain, CIASection.Ticket, CIASection.TitleMetadata):
-            with cia.open_raw_section(section) as stream:
-                parts.append(stream.read())
-        for index, ncch in cia.contents.items():
-            if indices is not None and index not in indices:
-                continue
-            apps[index] = work / f"{index:04x}.app"
-            with ncch.open_raw_section(NCCHSection.FullDecrypted) as data, apps[index].open("xb") as dest:
-                shutil.copyfileobj(data, dest, 1 << 22)
-    return parts[0], bytearray(parts[1]), bytearray(parts[2]), apps
+    return read_cia(path, work, indices)
 
 
 def prepare_dlc(roots, work):

@@ -23,7 +23,7 @@
 static const char *const NAMES[2] = {"BadgeData.dat", "BadgeMngFile.dat"};
 static const u32 SIZES[2] = {BADGE_DATA_SIZE, BADGE_MNG_SIZE};
 
-static char g_status[6][128];
+static char g_status[6][160];
 static int g_lines;
 
 static void status(const char *fmt, ...)
@@ -62,6 +62,24 @@ static FS_Path ext_path(int which, char *buf, size_t size)
     return fsMakePath(PATH_ASCII, buf);
 }
 
+#define RC_SHORT ((Result)0xFFFF0001)   // 이 앱의 표시용: 파일이 정해진 크기보다 작다
+// 배지가 있는 동안 HOME 메뉴는 BadgeData.dat를 열어 둔다. 그때 다른 프로세스가 열면 이 값이 온다(2026-11-28 T14 실기).
+// BadgeMngFile.dat는 열어 두지 않는다.
+#define RC_BUSY ((Result)0xC92044E6)
+
+static u64 g_last_size;                  // 마지막으로 연 extdata 파일의 크기(오류 표시용)
+
+static bool ext_exists(FS_Archive arch, int which)
+{
+    char name[40];
+    Handle f;
+    if (R_FAILED(FSUSER_OpenFile(&f, arch, ext_path(which, name, sizeof(name)), FS_OPEN_READ, 0)))
+        return false;
+    FSFILE_Close(f);
+    return true;
+}
+
+// 16MB를 한 번에 읽으면 실기에서 실패했다(2026-11-28 T14). 쓰기처럼 나눠 읽는다.
 static Result ext_read(FS_Archive arch, int which, u8 *buf)
 {
     char name[40];
@@ -69,10 +87,20 @@ static Result ext_read(FS_Archive arch, int which, u8 *buf)
     Result rc = FSUSER_OpenFile(&f, arch, ext_path(which, name, sizeof(name)), FS_OPEN_READ, 0);
     if (R_FAILED(rc))
         return rc;
-    u32 done = 0;
-    rc = FSFILE_Read(f, &done, 0, buf, SIZES[which]);
+    g_last_size = 0;
+    FSFILE_GetSize(f, &g_last_size);
+    if (g_last_size < SIZES[which]) {
+        FSFILE_Close(f);
+        return RC_SHORT;
+    }
+    for (u32 at = 0; at < SIZES[which] && R_SUCCEEDED(rc); at += CHUNK) {
+        u32 n = SIZES[which] - at < CHUNK ? SIZES[which] - at : CHUNK, done = 0;
+        rc = FSFILE_Read(f, &done, at, buf + at, n);
+        if (R_SUCCEEDED(rc) && done != n)
+            rc = RC_SHORT;
+    }
     FSFILE_Close(f);
-    return R_SUCCEEDED(rc) && done != SIZES[which] ? -1 : rc;
+    return rc;
 }
 
 static Result ext_write(FS_Archive arch, int which, const u8 *buf)
@@ -81,6 +109,8 @@ static Result ext_write(FS_Archive arch, int which, const u8 *buf)
     FS_Path p = ext_path(which, name, sizeof(name));
     Handle f;
     Result rc = FSUSER_OpenFile(&f, arch, p, FS_OPEN_WRITE, 0);
+    if (rc == RC_BUSY)
+        return rc;
     if (R_FAILED(rc)) {   // 없으면 정해진 크기로 만든다(extdata 파일은 나중에 크기를 바꿀 수 없다)
         rc = FSUSER_CreateFile(arch, p, 0, SIZES[which]);
         if (R_SUCCEEDED(rc))
@@ -143,15 +173,30 @@ static bool sd_read(const char *dir, int which, u8 *buf)
 
 static u8 *g_buf[2];        // [0] BadgeData, [1] BadgeMngFile
 
+static void busy_status(void)
+{
+    status("HOME 메뉴가 배지 그림 파일을 쓰는 중입니다.");
+    status("B로 되돌리고 본체를 다시 켠 뒤에 하세요.");
+}
+
 // 첫 쓰기 전에 원본을 SD에 받아 둔다. 이미 받아 둔 것이 있으면 그대로 둔다(그때가 "처음 상태").
-// 원본이 없던 파일은 백업이 없고, 되돌리기 때 지운다.
+// 원본이 없던 파일은 백업이 없고, 되돌리기 때 0으로 채운 파일로 둔다.
 static bool backup_once(FS_Archive arch)
 {
     if (sd_exists(BACKUP_DONE))
         return true;
     int saved = 0;
     for (int i = 0; i < 2; i++) {
-        if (R_FAILED(ext_read(arch, i, g_buf[i])))
+        Result rc = ext_read(arch, i, g_buf[i]);
+        if (rc == RC_BUSY) {
+            busy_status();
+            return false;
+        }
+        if (R_FAILED(rc) && ext_exists(arch, i)) {      // 있는데 못 읽은 원본은 건너뛰지 않고 멈춘다
+            status("원본 %s를 읽지 못해 멈췄습니다(%08lX, 크기 %llu).", NAMES[i], (u32)rc, g_last_size);
+            return false;
+        }
+        if (R_FAILED(rc))
             continue;
         if (!sd_write(DIR_BACKUP, i, g_buf[i])) {
             status("SD에 백업하지 못해 멈췄습니다.");
@@ -196,20 +241,33 @@ static void do_test(FS_Archive arch)
     if (have)
         memcpy(g_buf[1] + BM_LAYOUT, layout, LAYOUT_SIZE);
     badge_make_test_set(g_buf[0], g_buf[1], pid);
-    Result rc = ext_write_both(arch, g_buf);
+    Result rc = ext_write_both(arch, g_buf);   // 그림 파일이 먼저: 그것이 막히면 관리 파일도 그대로 둔다
     if (R_SUCCEEDED(rc))
         status("시험 배지 6개를 넣었습니다. HOME 메뉴에서 확인하세요.");
+    else if (rc == RC_BUSY)
+        busy_status();
     else
         status("쓰기 실패: %08lX", (u32)rc);
 }
 
 static void do_export(FS_Archive arch)
 {
-    for (int i = 0; i < 2; i++)
-        if (R_FAILED(ext_read(arch, i, g_buf[i])) || !sd_write(DIR_EXPORT, i, g_buf[i])) {
-            status("내보내기 실패: %s", NAMES[i]);
+    for (int i = 0; i < 2; i++) {
+        Result rc = ext_read(arch, i, g_buf[i]);
+        if (rc == RC_BUSY) {
+            status("HOME 메뉴가 배지 그림 파일을 쓰는 중이라");
+            status("내보낼 수 없습니다(GodMode9로 꺼내기).");
             return;
         }
+        if (R_FAILED(rc)) {
+            status("내보내기 실패: %s (%08lX, 크기 %llu)", NAMES[i], (u32)rc, g_last_size);
+            return;
+        }
+        if (!sd_write(DIR_EXPORT, i, g_buf[i])) {
+            status("내보내기 실패: SD에 %s를 쓰지 못함", NAMES[i]);
+            return;
+        }
+    }
     status("배지 %lu종을 %s에 내보냈습니다.", badge_count(g_buf[1]), DIR_EXPORT);
 }
 
@@ -235,6 +293,8 @@ static void do_import(FS_Archive arch)
     Result rc = ext_write_both(arch, g_buf);
     if (R_SUCCEEDED(rc))
         status("배지 %lu종을 가져왔습니다.", badge_count(g_buf[1]));
+    else if (rc == RC_BUSY)
+        busy_status();
     else
         status("쓰기 실패: %08lX", (u32)rc);
 }
@@ -245,20 +305,37 @@ static void do_restore(FS_Archive arch)
         status("백업이 없습니다. 이 도구로 바꾼 적이 없습니다.");
         return;
     }
-    char path[96], name[40];
-    for (int i = 0; i < 2; i++) {
+    // 관리 파일(배지 수·배치)을 먼저 되돌린다. 그것만으로 HOME 메뉴에는 원래 상태가 된다.
+    // 그림 파일은 배지가 있는 동안 HOME 메뉴가 열어 두므로 못 쓸 수 있다. 그때는 그대로 둔다(배지 0개면 읽히지 않는다).
+    char path[96];
+    bool data_kept = false;
+    for (int i = 1; i >= 0; i--) {
         sd_name(path, sizeof(path), DIR_BACKUP, i);
         Result rc;
         if (sd_exists(path))
             rc = sd_read(DIR_BACKUP, i, g_buf[i]) ? ext_write(arch, i, g_buf[i]) : -1;
-        else
-            rc = FSUSER_DeleteFile(arch, ext_path(i, name, sizeof(name)));   // 원래 없던 파일
+        else {
+            // 백업이 없는 파일은 지우지 않고 빈(0) 파일로 둔다. 한국판 HOME이 만든 빈 배지 파일도 전부 0이었다(T14).
+            memset(g_buf[i], 0, SIZES[i]);
+            rc = ext_write(arch, i, g_buf[i]);
+        }
+        if (i == 0 && rc == RC_BUSY) {
+            data_kept = true;
+            continue;
+        }
         if (R_FAILED(rc)) {
             status("되돌리기 실패(%s): %08lX", NAMES[i], (u32)rc);
             return;
         }
     }
-    status("처음 상태로 되돌렸습니다.");
+    if (data_kept) {
+        status("배지 수·배치를 처음 상태로 되돌렸습니다.");
+        status("그림 파일은 HOME 메뉴가 쓰는 중이라 그대로 둡니다.");
+        status("다른 조작 없이 바로 본체를 다시 켜세요.");
+    } else
+        status("처음 상태로 되돌렸습니다. 본체를 다시 켜면 반영됩니다.");
+    // HOME 메뉴는 배지를 한 번 본 뒤로 설정 데이터에 표시를 남겨 ｢배지 장식하기｣ 버튼을 계속 보인다(FUN_001CB2E4, 순정 동작. T14).
+    status("｢배지 장식하기｣ 버튼은 HOME 메뉴가 기억해 남습니다(순정 동작).");
 }
 
 // ── 화면 ──

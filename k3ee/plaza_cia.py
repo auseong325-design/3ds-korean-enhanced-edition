@@ -26,6 +26,49 @@ def _align(n: int, a: int = 64) -> int:
     return (n + a - 1) & ~(a - 1)
 
 
+def source_cia(root: Path, env_var: str = "K3EE_CIA_DIR") -> Path:
+    """추출에 쓴 원본 CIA. root/info.json의 이름과 해시로 받은 파일 폴더(또는 env_var 폴더)에서 찾는다."""
+    import json
+    import os
+
+    info = json.loads((root / "info.json").read_text("utf8"))
+    folder = Path(os.environ.get(env_var, Path.home() / "Downloads"))
+    path = folder / info["source"]
+    if not path.exists():
+        raise FileNotFoundError(f"원본 CIA가 없음: {path}")
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for block in iter(lambda: stream.read(1 << 22), b""):
+            digest.update(block)
+    if digest.hexdigest() != info["source_sha256"]:
+        raise ValueError(f"원본 CIA 해시 불일치: {path}")
+    return path
+
+
+def read_cia(path: Path, work: Path, indices: set[int] | None = None):
+    """공식 CIA에서 인증서 사슬·티켓·TMD와 복호화한 콘텐츠(번호 → 파일)를 꺼낸다."""
+    from pyctr.type.cia import CIAReader, CIASection
+    from pyctr.type.ncch import NCCHSection
+
+    from k3ee.paths import ensure_boot9
+
+    ensure_boot9()
+    work.mkdir(parents=True, exist_ok=True)
+    apps = {}
+    with CIAReader(path) as cia:
+        parts = []
+        for section in (CIASection.CertificateChain, CIASection.Ticket, CIASection.TitleMetadata):
+            with cia.open_raw_section(section) as stream:
+                parts.append(stream.read())
+        for index, ncch in cia.contents.items():
+            if indices is not None and index not in indices:
+                continue
+            apps[index] = work / f"{index:04x}.app"
+            with ncch.open_raw_section(NCCHSection.FullDecrypted) as data, apps[index].open("xb") as dest:
+                shutil.copyfileobj(data, dest, 1 << 22)
+    return parts[0], bytearray(parts[1]), bytearray(parts[2]), apps
+
+
 def tmd_chunks(tmd: bytes) -> list[dict]:
     count = struct.unpack_from(">H", tmd, TMD_COUNT)[0]
     result = []
