@@ -56,6 +56,21 @@ static Result open_extdata(FS_Archive *arch)
     return FSUSER_OpenArchive(arch, ARCHIVE_EXTDATA, (FS_Path){PATH_BINARY, sizeof(path), path});
 }
 
+// 저장 공간 자체를 만든다. HOME 메뉴는 없어진 0x14D1을 스스로 다시 만들지 않았다(2026-11-28 실기).
+// extdata에는 아이콘(SMDH)이 꼭 있어야 해서 내용이 빈 SMDH를 넣는다. 폴더·파일 수 한도는 넉넉히 준다.
+static Result create_extdata(void)
+{
+    static u8 smdh[0x36C0] = {'S', 'M', 'D', 'H'};
+    FS_ExtSaveDataInfo info = {.mediaType = MEDIATYPE_SD, .saveId = BADGE_EXTDATA_ID};
+    return FSUSER_CreateExtSaveData(info, 10, 10, (u64)-1, sizeof(smdh), smdh);
+}
+
+static Result delete_extdata(void)
+{
+    FS_ExtSaveDataInfo info = {.mediaType = MEDIATYPE_SD, .saveId = BADGE_EXTDATA_ID};
+    return FSUSER_DeleteExtSaveData(info);
+}
+
 static FS_Path ext_path(int which, char *buf, size_t size)
 {
     snprintf(buf, size, "/%s", NAMES[which]);
@@ -372,8 +387,8 @@ int main(void)
         status("메모리가 모자랍니다.");
     else if (R_FAILED(open_extdata(&arch))) {
         status("HOME 메뉴 배지 저장 공간(extdata 0x14D1)이 없습니다.");
-        status("HOME 메뉴를 한 번 다시 켠 뒤 시도하세요.");
-        ready = false;
+        status("A나 Y를 두 번 누르면 새로 만든 뒤 진행합니다.");
+        arch = 0;
     } else {
         u32 pid = act_principal();
         status("지금 계정의 NNID(PNID) 번호: %s", pid ? "있음" : "없음");
@@ -392,9 +407,42 @@ int main(void)
         u32 down = hidKeysDown();
         if (down & KEY_START)
             break;
-        u32 key = down & (KEY_A | KEY_X | KEY_Y | KEY_B);
+        u32 key = down & (KEY_A | KEY_X | KEY_Y | KEY_B | KEY_SELECT);
         if (ready && key && !(key & (key - 1))) {
-            if (key == KEY_X || key == confirm) {
+            if (key == KEY_SELECT && key == confirm) {
+                // 저장 공간을 통째로 지우고 새로 만든다(HOME 메뉴가 그림 파일을 잡고 있어 못 바꿀 때)
+                if (arch)
+                    FSUSER_CloseArchive(arch);
+                arch = 0;
+                Result rc = delete_extdata();
+                if (R_SUCCEEDED(rc))
+                    rc = create_extdata();
+                if (R_SUCCEEDED(rc))
+                    rc = open_extdata(&arch);
+                if (R_SUCCEEDED(rc))
+                    status("배지 저장 공간을 비워 새로 만들었습니다.");
+                else {
+                    status("저장 공간 새로 만들기 실패: %08lX", (u32)rc);
+                    if (!arch)
+                        open_extdata(&arch);
+                }
+                confirm = 0;
+            } else if (!arch && (key == KEY_X || key == confirm) && key != KEY_A && key != KEY_Y) {
+                status("배지 저장 공간이 없습니다.");
+                confirm = 0;
+            } else if (key == KEY_X || key == confirm) {
+                if (!arch) {
+                    Result rc = create_extdata();
+                    if (R_SUCCEEDED(rc))
+                        rc = open_extdata(&arch);
+                    if (R_FAILED(rc)) {
+                        status("저장 공간 만들기 실패: %08lX", (u32)rc);
+                        arch = 0;
+                        confirm = 0;
+                        continue;
+                    }
+                    status("배지 저장 공간을 새로 만들었습니다.");
+                }
                 if (key == KEY_A) do_test(arch);
                 else if (key == KEY_X) do_export(arch);
                 else if (key == KEY_Y) do_import(arch);
@@ -416,7 +464,7 @@ int main(void)
         text(10, 52, 0.48f, ink, "X  이 본체의 배지 파일을 SD로 내보내기");
         text(10, 70, 0.48f, ink, "Y  SD로 내보낸 배지 파일을 가져오기");
         text(10, 88, 0.48f, ink, "B  처음 상태로 되돌리기");
-        text(10, 106, 0.48f, dim, "START  끝내기");
+        text(10, 106, 0.48f, dim, "SELECT  저장 공간 새로 만들기   START  끝내기");
         for (int i = 0; i < g_lines; i++)
             text(10, 132 + i * 17, 0.45f, i == g_lines - 1 ? ink : dim, "%s", g_status[i]);
         C3D_FrameEnd(0);

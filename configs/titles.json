@@ -69,6 +69,7 @@
     {"id": "0004000000051600", "region": "jpn", "kind": "eshop-app", "name": "Swapnote", "source": "3dbrew Title list/eShop Titles", "cdn": false},
     {"id": "0004000000051700", "region": "usa", "kind": "eshop-app", "name": "Swapnote", "source": "3dbrew Title list/eShop Titles", "cdn": false},
     {"id": "0004000000051800", "region": "eur", "kind": "eshop-app", "name": "Nintendo Letter Box (Swapnote)", "source": "3dbrew Title list/eShop Titles", "cdn": false},
+    {"id": "00040000000C6600", "region": "usa", "kind": "eshop-app", "name": "Flipnote Studio 3D", "source": "owner SD (CTR-N-JKZE v2128)", "cdn": false},
 
     {"id": "0004000000134600", "region": "jpn", "kind": "eshop-app", "name": "Nintendo Badge Arcade", "source": "kor HOME Menu FUN_00200AA0", "cdn": false},
     {"id": "0004000000153500", "region": "usa", "kind": "eshop-app", "name": "Nintendo Badge Arcade", "source": "kor HOME Menu FUN_00200AA0", "cdn": false},
@@ -81,6 +82,10 @@
     {"id": "0004009B00010202", "region": "common", "kind": "data", "name": "Mii data (CFL_Res)"},
     {"id": "0004009B00014002", "region": "common", "kind": "data", "name": "Shared font (JPN/USA/EUR)"},
     {"id": "0004009B00014102", "region": "common", "kind": "data", "name": "Shared font (CHN)"},
+    {"id": "000400102002D700", "region": "kor", "kind": "app", "name": "HOME Menu manual (New 3DS)", "latest": 32},
+    {"id": "000400102002C800", "region": "jpn", "kind": "app", "name": "HOME Menu manual (New 3DS)", "latest": 65},
+    {"id": "0004000E2002D700", "region": "kor", "kind": "update", "name": "HOME Menu manual (New 3DS)", "note": "닌텐도가 낸 적 없는 업데이트 ID. 이 프로젝트의 한국어 설명서 CIA가 쓴다"},
+
     {"id": "0004009B00014202", "region": "common", "kind": "data", "name": "Shared font (KOR)"},
     {"id": "0004009B00014302", "region": "common", "kind": "data", "name": "Shared font (TWN)"},
 
@@ -119,6 +124,10 @@
     "plaza": {
       "description": "엇갈림 Mii 광장 (한국 지도 조사용)",
       "titles": ["0004001000027800", "0004001000020800", "0004001000021800", "0004001000022800"]
+    },
+    "home-manual": {
+      "description": "New 3DS HOME 메뉴 설명서 앱(설명서 완전판의 바탕·원본·업데이트)",
+      "titles": ["000400102002D700", "000400102002C800", "0004000E2002D700"]
     },
     "fonts": {
       "description": "공유 시스템 글꼴 4종 (한글 출력 가능 범위 확인용)",

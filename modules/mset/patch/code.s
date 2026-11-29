@@ -3,6 +3,12 @@
 .3ds
 .open "code.bin", "patched_code.bin", 0x00100000
 
+; 기능별 묶음(관리 앱이 따로 켜고 끈다. module.json의 fragments). 모두 1이면 지금까지의 code.ips와 같다.
+OPT_NNID  equ 1               ; M1~M3: 닌텐도 네트워크 ID 설정 버튼·진입
+OPT_MCOPY equ 1               ; C1~C4: microSD 관리 진입(New 3DS 계열 전용. 지역 검사 뒤의 순정 검사 0x194C24는 그대로 둔다. 관리 앱은 구형에 이 조각을 올리지 않는다)
+
+.if OPT_NNID
+
 ; M1. 맨 위 메뉴의 버튼 구성을 정하는 지역 분기(0x231760)의 한국 쪽 끝부분.
 ; 원래는 "top4btn"의 버튼 수를 5→4로, 레이아웃을 Top_D_02→Top_D_01로 바꿔
 ; ｢닌텐도 네트워크 ID 설정｣ 버튼을 없앤다. 그 부분(0x231C48~0x231C78)을 건너뛴다.
@@ -22,9 +28,11 @@
 ; 버전이 낮을 때의 결과값을 0 → 1로 바꿔 항상 통과시킨다.
 .org 0x0019C078
     movlo r0, #1
+.endif                          ; OPT_NNID
 
 ; C1~C4. microSD 관리(New 3DS 전용) 진입을 막는 지역 검사 4곳(cmp r0,#5; beq)의 분기를 없앤다.
 ; 타이틀 ID는 한국에서 이미 일본판 0004001020023100으로 떨어진다(0x104170).
+.if OPT_MCOPY
 .org 0x0023118C
     nop
 .org 0x00231364
@@ -33,5 +41,6 @@
     nop
 .org 0x0023A2D8
     nop
+.endif                          ; OPT_MCOPY
 
 .close

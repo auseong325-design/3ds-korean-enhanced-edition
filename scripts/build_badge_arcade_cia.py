@@ -5,9 +5,11 @@ r"""배지 뽑기 센터 미국판 업데이트를 한국어판으로 다시 묶
 왜 CIA인가(2026-11-28 T13 2차 실기): 이 앱은 문구를 업데이트 RomFS(`patch:`)에서 먼저 찾는데, 새 폴더 message/rom/KRko/를
 Luma LayeredFS로 끼워 넣는 방식은 실기에서 읽히지 않아 문구 관리자가 만들어지지 않고 멈췄다(Azahar에서는 읽혔다).
 그래서 modules/badge-arcade의 코드 패치와 한국어 SARC를 업데이트 NCCH 안에 직접 넣는다.
+글자가 든 그림(region_USA의 레이아웃 텍스처·대화 그림·3D 모델 텍스처)도 여기서 한국어로 다시 그려 넣고(k3ee/badge_pics.py,
+k3ee/badge_models.py, Noto Sans KR 필요), 경품·분류 이름과 게시물 예시도 한국어로 바꾼다(k3ee/badge_data.py).
 
 입력: 풀어 둔 업데이트(workspace/extracted/usa/0004000E00153500_v5136)와 그 원본 CIA(받은 파일 폴더, 이름·해시는 info.json).
-출력: workspace/build/badge-arcade/cia/badge-arcade-update-kor.cia — 서명이 맞지 않으므로 Luma 서명 패치가 켜진 본체에서만 설치된다.
+출력: workspace/build/badge-arcade/cia/badge-arcade-update-kor-v5148.cia — 서명이 맞지 않으므로 Luma 서명 패치가 켜진 본체에서만 설치된다.
 닌텐도 파일이 들어 있으므로 배포물이 아니다(개발·실기 시험용).
 """
 from __future__ import annotations
@@ -21,18 +23,35 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
+from k3ee.badge_data import localize_posts, localize_prize_collection  # noqa: E402
+from k3ee.badge_models import localize_models  # noqa: E402
+from k3ee.badge_pics import localize_region  # noqa: E402
 from k3ee.build import build_module  # noqa: E402
 from k3ee.ips import apply_ips  # noqa: E402
 from k3ee.paths import BUILD, EXTRACTED  # noqa: E402
+from k3ee.titles import load_catalog  # noqa: E402
 from k3ee.plaza_cia import (assemble_ncch, build_exefs, build_romfs, keep_contents, ncch_parts, read_cia,  # noqa: E402
                             retitle, set_content, source_cia, write_cia)
 
 MODULE = ROOT / "modules" / "badge-arcade"
-UPDATE = EXTRACTED / "usa" / "0004000E00153500_v5136"
-UPDATE_ID = 0x0004000E00153500
-VERSION = 5137                    # 5.1.1 — 원본 v5136(5.1.0)보다 커서 업데이트로 설치된다
+BADGE_TITLES = {(t["region"], t["kind"]): t for t in load_catalog()["titles"] if t["name"] == "Nintendo Badge Arcade"}
+UPDATE_META = BADGE_TITLES["usa", "eshop-update"]
+UPDATE = EXTRACTED / "usa" / f'{UPDATE_META["id"]}_v{UPDATE_META["latest"]}'
+UPDATE_ID = int(UPDATE_META["id"], 16)
+VERSION = 5148
 TOOL = ROOT / "tools" / "3dstool" / "3dstool.exe"
 OUT = BUILD / "badge-arcade"
+
+
+def shutter_reference() -> Path | None:
+    """일본판 셔터. 북미판 본편의 공통 셔터도 같은 순정 리소스다."""
+    for region in ("jpn", "usa"):
+        title_id = BADGE_TITLES[region, "eshop-app"]["id"]
+        candidates = (EXTRACTED / region).glob(f"{title_id}_v*/romfs/region_common/model/CrSt.bch.szs")
+        matches = sorted(candidates, key=lambda path: int(path.parents[3].name.rsplit("_v", 1)[1]), reverse=True)
+        if matches:
+            return matches[0]
+    return None
 
 
 def module_files(work: Path) -> tuple[bytes, Path]:
@@ -41,6 +60,20 @@ def module_files(work: Path) -> tuple[bytes, Path]:
     build_module(MODULE, work)
     titles = work / "luma" / "titles" / meta["luma_title_id"]
     return (titles / "code.ips").read_bytes(), titles / "romfs"
+
+
+def korean_smdh(smdh: bytes, title: str = "배지 뽑기 센터") -> bytes:
+    """SMDH의 한국어 칸(언어 7)에 이름을 넣는다. 미국판은 이 칸이 비어 있어 한국어 본체의 HOME 메뉴에서
+    소프트 이름이 빈칸으로 나온다(배지 장식 화면의 스패너 메뉴 맨 아래 줄 등, 2026-11-28 실기)."""
+    if smdh[:4] != b"SMDH":
+        raise ValueError("SMDH가 아님")
+    out = bytearray(smdh)
+    at = 8 + 7 * 0x200
+    publisher = smdh[8 + 0x200 + 0x180:8 + 0x200 + 0x200]            # 영어 칸의 발매원 그대로
+    out[at:at + 0x80] = title.encode("utf-16-le").ljust(0x80, b"\0")
+    out[at + 0x80:at + 0x180] = title.encode("utf-16-le").ljust(0x100, b"\0")
+    out[at + 0x180:at + 0x200] = publisher
+    return bytes(out)
 
 
 def build(out: Path = OUT) -> dict:
@@ -55,7 +88,7 @@ def build(out: Path = OUT) -> dict:
         exheader = bytearray(parts["exh"].read_bytes())
         exheader[0x0D] &= ~0x01           # .code 압축 표시를 끈다(압축하지 않은 코드를 넣음)
         parts["exh"].write_bytes(exheader)
-        icon = (UPDATE / "exefs" / "icon.bin").read_bytes()
+        icon = korean_smdh((UPDATE / "exefs" / "icon.bin").read_bytes())
         parts["exefs"].write_bytes(build_exefs([(".code", code), ("icon", icon)]))
 
         tree = work / "romfs"
@@ -68,6 +101,12 @@ def build(out: Path = OUT) -> dict:
             (tree / rel).parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(path, tree / rel)
             added.append(rel.as_posix())
+        pictures = localize_region(tree / "region_USA")      # 글자가 든 그림을 한국어로(k3ee/badge_pics.py)
+        reference = shutter_reference()
+        pictures["model"] = localize_models(tree / "region_USA", reference)
+        pictures["shutter_reference"] = reference.relative_to(EXTRACTED).as_posix() if reference else None
+        pictures["names"] = localize_prize_collection(tree / "region_USA")  # 경품·분류 이름
+        pictures["post"] = localize_posts(tree / "region_USA")              # 게시물 예시의 HOME 메뉴 단추 글자
         build_romfs(TOOL, tree, parts["romfs"])
 
         program = work / "update.cxi"
@@ -75,8 +114,14 @@ def build(out: Path = OUT) -> dict:
         tmd = keep_contents(tmd, {0})
         retitle(tmd, ticket, UPDATE_ID, VERSION)
         set_content(tmd, 0, program)
-        report = write_cia(out / "cia" / "badge-arcade-update-kor.cia", certs, bytes(ticket), bytes(tmd), {0: program})
+        destination = out / "cia" / f"badge-arcade-update-kor-v{VERSION}.cia"
+        staged = work / destination.name
+        report = write_cia(staged, certs, bytes(ticket), bytes(tmd), {0: program})
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        staged.replace(destination)
+        report["path"] = str(destination)
     report["romfs_added"] = added
+    report["pictures"] = pictures
     report["code_patch_bytes"] = len(ips)
     return report
 

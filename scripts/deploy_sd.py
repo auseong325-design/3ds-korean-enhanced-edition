@@ -6,6 +6,8 @@ r"""빌드한 모듈을 SD 카드에 올리거나 되돌린다. 지금까지 손
     .venv\Scripts\python.exe scripts\deploy_sd.py D:\ --remove         이 프로젝트가 올린 파일 전부 되돌리기
 
 - 먼저 scripts/build_modules.py와 같은 빌드를 하고, 모듈의 installs에 적힌 타이틀은 CIA를 만들어 SD의 cias/k3ee/에 둔다.
+- 모듈의 companions에 적힌 다른 프로젝트(예: 닌텐도 존의 SatellaZone)가 SD에 있으면 그에 맞춘 파일로 바꿔 쓴다.
+  그러므로 그 프로젝트를 설치·업데이트·제거한 뒤에는 이 스크립트를 다시 돌린다.
 - 다른 프로젝트의 code.ips는 보관(code.ips.before-k3ee)한 뒤 병합한다. 바뀌거나 지워지는 SD 파일은 모두
   workspace/private/sd-backup/<시각>/ 에 같은 경로로 복사된다. 자세한 규칙은 k3ee/deploy.py.
 - 닌텐도 타이틀(CIA) 설치는 본체에서 FBI로 한다. 이 스크립트는 NAND에 아무것도 쓰지 않는다.
@@ -32,6 +34,16 @@ from k3ee.deploy import Deployer  # noqa: E402
 from k3ee.paths import BUILD, DUMPS, PRIVATE, ensure_boot9  # noqa: E402
 
 
+def load_companion(handler: str, original_romfs: Path):
+    """module.json의 companions[].handler(`k3ee.모듈:클래스`) → 공존 대상 객체(k3ee/deploy.py 참고)."""
+    import importlib
+
+    module_name, cls = handler.split(":")
+    if not module_name.startswith("k3ee."):
+        raise BuildError(f"companions는 k3ee 안의 클래스만 쓴다 ({handler})")
+    return getattr(importlib.import_module(module_name), cls)(original_romfs)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("sd", type=Path, help="SD 카드 루트 (예: D:\\)")
@@ -47,6 +59,11 @@ def main() -> int:
         print(f"{args.sd}에 luma 폴더가 없다 — SD 카드 루트를 지정했는지 확인")
         return 2
 
+    # Luma 버전·IPS 규칙·config.ini 점검(막지는 않고 알린다 — scripts/check_luma.py)
+    from k3ee.luma_compat import check_sd
+    for line in check_sd(args.sd).lines():
+        print(line)
+
     modules = sorted(p.parent for p in (ROOT / "modules").glob("*/module.json"))
     if args.modules:
         modules = [m for m in modules if m.name in args.modules]
@@ -55,10 +72,13 @@ def main() -> int:
     stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
     dist = BUILD / "dist" / "sd"
     originals: dict[str, Path] = {}
+    companions: dict[str, list] = {}
     tids: list[str] = []
     for name, meta in metas.items():
         tid = meta.get("luma_title_id", meta["title_id"]).upper()
-        originals[tid] = find_extracted(meta["title_id"], meta["version"]) / "exefs" / "code.bin"
+        extracted = find_extracted(meta["title_id"], meta["version"])
+        originals[tid] = extracted / "exefs" / "code.bin"
+        companions[tid] = [load_companion(c["handler"], extracted / "romfs") for c in meta.get("companions", [])]
         tids.append(tid)
 
     if not args.remove:
@@ -74,7 +94,7 @@ def main() -> int:
         print(f"빌드: {len(modules)}개 모듈")
 
     dep = Deployer(dist / "luma" / "titles", sd_titles, PRIVATE / "sd-backup" / stamp, originals,
-                   dry_run=args.dry_run, force=args.force)
+                   dry_run=args.dry_run, force=args.force, companions=companions)
     for name, meta in metas.items():
         tid = meta.get("luma_title_id", meta["title_id"]).upper()
         if args.remove:

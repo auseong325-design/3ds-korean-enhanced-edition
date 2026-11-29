@@ -1,0 +1,11 @@
+{
+  "name": "act",
+  "summary": "act: 본체에서 새 닌텐도 네트워크 ID(PNID)를 만들 때 계정 언어를 한국어 대신 영어로 보낸다(Pretendo가 ko를 아직 받지 않음)",
+  "status": "실기 미검증. 계정 시스템 모듈이라 선택 적용(관리 앱에 넣지 않음). Nimbus의 act 패치(0x10E4F8~)와 겹치지 않아 병합한다",
+  "title_id": "0004013000003802",
+  "version": 9216,
+  "code_sha256": "415b03713eccd1049d20b43584108b9da68fd5d977f5b1c445f53376923c7bd5",
+  "code_patch": "patch/code.s",
+  "patch_format": "ips",
+  "luma_path": "luma/sysmodules/0004013000003802.ips"
+}

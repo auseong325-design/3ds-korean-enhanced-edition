@@ -65,3 +65,56 @@ def test_dry_run_changes_nothing(tmp_path):
     d = Deployer(dist, sd, tmp_path / "bak", {"T": code}, dry_run=True)
     d.deploy_title("T")
     assert d.report.written and not (sd / "T").exists()
+
+
+def _merged_with(tmp_path, tag: bytes):
+    """남의 IPS(4~8바이트를 tag로)를 두고 병합까지 마친 상태."""
+    original, code, dist, sd = _setup(tmp_path)
+    theirs = bytearray(original); theirs[4:8] = tag
+    foreign = make_ips(original, bytes(theirs))
+    (sd / "T").mkdir()
+    (sd / "T" / "code.ips").write_bytes(foreign)
+    Deployer(dist, sd, tmp_path / "bak", {"T": code}).deploy_title("T")
+    return original, code, dist, sd, foreign
+
+
+def test_foreign_update_after_merge_becomes_the_new_base(tmp_path):
+    original, code, dist, sd, old = _merged_with(tmp_path, b"OLD1")
+    newer = bytearray(original); newer[4:10] = b"NEWER2"
+    update = make_ips(original, bytes(newer))
+    (sd / "T" / "code.ips").write_bytes(update)          # 상대 프로젝트의 업데이트가 병합본을 덮어씀
+
+    d = Deployer(dist, sd, tmp_path / "bak2", {"T": code})
+    d.deploy_title("T")
+    result = apply_ips(original, (sd / "T" / "code.ips").read_bytes())
+    assert result[4:10] == b"NEWER2" and result[40:44] == b"OURS" and not d.report.conflicts
+    assert (sd / "T" / ("code.ips" + BASE_SUFFIX)).read_bytes() == update
+    assert (tmp_path / "bak2" / "luma" / "titles" / "T" / ("code.ips" + BASE_SUFFIX)).read_bytes() == old
+
+    Deployer(dist, sd, tmp_path / "bak3", {"T": code}).remove_title("T")
+    assert (sd / "T" / "code.ips").read_bytes() == update
+
+
+def test_foreign_removal_after_merge_is_not_resurrected(tmp_path):
+    original, code, dist, sd, old = _merged_with(tmp_path, b"GONE")
+    (sd / "T" / "code.ips").unlink()                     # 상대 프로젝트를 제거하면서 code.ips를 지움
+
+    d = Deployer(dist, sd, tmp_path / "bak2", {"T": code})
+    d.deploy_title("T")
+    result = apply_ips(original, (sd / "T" / "code.ips").read_bytes())
+    assert result[4:8] == original[4:8] and result[40:44] == b"OURS"
+    assert not (sd / "T" / ("code.ips" + BASE_SUFFIX)).exists()
+
+    Deployer(dist, sd, tmp_path / "bak3", {"T": code}).remove_title("T")
+    assert not (sd / "T").exists()
+
+
+def test_remove_leaves_a_foreign_file_written_after_the_merge(tmp_path):
+    original, code, dist, sd, old = _merged_with(tmp_path, b"OLD1")
+    newer = bytearray(original); newer[4:8] = b"NEW2"
+    update = make_ips(original, bytes(newer))
+    (sd / "T" / "code.ips").write_bytes(update)
+
+    Deployer(dist, sd, tmp_path / "bak2", {"T": code}).remove_title("T")
+    assert (sd / "T" / "code.ips").read_bytes() == update
+    assert not (sd / "T" / ("code.ips" + BASE_SUFFIX)).exists() and not (sd / "T" / MANIFEST).exists()

@@ -1,0 +1,17 @@
+{
+  "_comment": "SatellaZone(사용자가 따로 설치하는 닌텐도 존 부활 팩)과의 공존 설정. k3ee/zone_compat.py가 읽는다. docs/ZONE.md 7절. 그쪽 파일·문장은 저장소에 넣지 않는다: 그쪽이 바꾼 문구는 영어 원문의 SHA-256 앞 16자리로만 알아보고, 한국어는 우리가 쓴다. 2.2.1 기준: 8454…는 Local·LocalHQ 판의 환영 안내, 33c9…·8c98…는 라이트판의 환영·동영상 없음 안내. 원문 첫 문단만 남긴 두 레이블(WirelessSwitchOff·Wired)은 규칙으로 처리한다.",
+  "name": "SatellaZone",
+  "home": "https://github.com/Aftendo/SatellaZone",
+  "detect": "romfs/www/SatellaZone/index.html",
+  "entry": "rom:/www/SatellaZone/index_top.html,rom:/www/SatellaZone/index.html",
+  "entry_button": "SatellaZone 시작하기",
+  "messages": {
+    "App_ERR_Comm_WirelessDisconnect": {
+      "8454beef6deb4aee": "SatellaZone에 어서 오세요!\n｢OK｣를 누르면 계속합니다.\n\n즐거운 시간 보내세요!",
+      "33c95139aecfed1c":"SatellaZone에 어서 오세요!\n｢OK｣를 누르면 계속합니다.\n\n이 판은 동영상이 들어 있지 않은\n라이트판입니다.\n\n동영상을 보려면 GitHub에서\n동영상이 든 판(Local)을\n받아 주십시오.\n\n그럼, 즐거운 시간 보내세요!"
+    },
+    "App_ERR_SD_GeneralReadError": {
+      "8c98a6eaa6ed3cc6": "죄송합니다. 이 SatellaZone은\n동영상이 없는 라이트판이라\n동영상을 볼 수 없습니다.\n\n동영상을 보려면 GitHub에서\n동영상이 든 판을 받아 주십시오."
+    }
+  }
+}

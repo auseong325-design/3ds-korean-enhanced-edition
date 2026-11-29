@@ -1,0 +1,134 @@
+{
+  "_comment": "CIA 기능의 sd_dir은 SD에서 CIA를 찾을 폴더다: 관리 앱이 그 폴더의 .cia를 읽어 타이틀 ID가 같은 것 중 버전이 가장 높은 것(rollback은 version이 같은 것)을 고른다. build_path(workspace/build 아래)가 있으면 그 파일의 버전·크기·해시를 ｢알려진 빌드｣로 색인에 적는다. 관리 앱(apps/k3ee-manager)이 보여 주는 기능 목록. k3ee/package.py가 읽어 패키지 색인(pkg/index.txt)을 만든다. parts의 fragments는 modules/<이름>/module.json의 fragments 이름이고, fragments가 없는 part는 그 모듈의 코드 패치 전체와 설치 타이틀(installs)을 뜻한다. 모듈의 RomFS 교체 파일은 그 모듈을 쓰는 기능이 하나라도 켜지면 올라간다.",
+  "features": [
+    {
+      "id": "nnid",
+      "label": "닌텐도 네트워크 ID 설정",
+      "summary": "본체 설정에 ｢닌텐도 네트워크 ID 설정｣ 버튼을 되살리고, 설정 앱을 한국어로 띄웁니다.",
+      "note": "Pretendo에 연결하려면 Nimbus를 따로 설치해야 합니다.",
+      "recommended": true,
+      "parts": [
+        {"module": "mset", "fragments": ["nnid"]},
+        {"module": "nnid-settings"}
+      ]
+    },
+    {
+      "id": "miiverse",
+      "label": "미버스",
+      "summary": "HOME 메뉴에 미버스 버튼을 되살리고, 미버스·손글씨 입력·게시 애플릿을 한국어로 띄웁니다.",
+      "note": "접속에는 Nimbus와 연결된 PNID가 필요합니다. Nimbus의 미버스 패치와는 자동으로 병합합니다.",
+      "recommended": true,
+      "requires": ["nnid"],
+      "parts": [
+        {"module": "home-menu", "fragments": ["miiverse"]},
+        {"module": "olv"},
+        {"module": "memolib"},
+        {"module": "solv3"}
+      ]
+    },
+    {
+      "id": "theme",
+      "label": "테마·배지·마이 HOME 메뉴",
+      "summary": "HOME 메뉴 설정의 ｢테마 변경｣, ｢마이 HOME 메뉴｣와 배지 장식을 한국판에서도 쓸 수 있게 합니다.",
+      "note": "배지 장식은 배지 데이터가 있고 PNID가 연결돼 있을 때 보입니다(순정 동작).",
+      "recommended": true,
+      "parts": [
+        {"module": "home-menu", "fragments": ["theme"]}
+      ]
+    },
+    {
+      "id": "theme-shop",
+      "label": "테마숍 열람",
+      "summary": "HOME 메뉴의 테마숍 첫 화면과 메뉴를 미국판 자료로 엽니다. 목록·구입은 되지 않습니다.",
+      "note": "닌텐도 모드에서만 엽니다. PNID 상태에서는 요청이 Pretendo로 가므로 열지 마십시오.",
+      "recommended": false,
+      "requires": ["theme"],
+      "parts": [
+        {"module": "home-menu", "fragments": ["theme-shop"]}
+      ]
+    },
+    {
+      "id": "mcopy",
+      "label": "microSD 관리",
+      "summary": "본체 설정 → 데이터 관리에 ｢microSD 관리｣를 되살립니다. PC에서 무선으로 microSD를 엽니다.",
+      "note": "New 3DS 계열 전용입니다. PC에서 SMB1 클라이언트를 켜야 접속됩니다.",
+      "recommended": true,
+      "new3ds": true,
+      "parts": [
+        {"module": "mset", "fragments": ["mcopy"]},
+        {"module": "mcopy"},
+        {"module": "home-menu", "fragments": ["guard"]}
+      ]
+    },
+    {
+      "id": "badge-link",
+      "label": "배지 뽑기 센터 연결(미국판)",
+      "summary": "HOME 메뉴가 배지 뽑기 센터를 찾을 때 미국판(직접 설치)을 쓰게 합니다.",
+      "note": "미국판 배지 뽑기 센터를 직접 설치한 경우에만 뜻이 있습니다.",
+      "recommended": false,
+      "needs_title": {"id": "0004000000153500", "media": "sd"},
+      "parts": [
+        {"module": "home-menu", "fragments": ["badge-arcade"]}
+      ]
+    }
+  ],
+  "cia_features": [
+    {
+      "id": "plaza",
+      "label": "엇갈림 Mii 광장 후기 버전",
+      "summary": "정발 엇갈림 Mii 광장을 후기 버전으로 바꾸고 추가 게임과 전자 설명서를 한국어로 넣습니다.",
+      "note": "설치 전에 광장 세이브를 꼭 백업하십시오(JKSV). 처음 실행 때 세이브가 새 형식으로 바뀝니다.",
+      "base_title": {"id": "0004001000027800", "media": "nand"},
+      "install": [
+        {"label": "업데이트", "title_id": "0004000E00027800", "media": "sd",
+         "sd_dir": "cias/k3ee-plaza", "build_path": "plaza-manual/cia/plaza-update-kor.cia"},
+        {"label": "추가 콘텐츠", "title_id": "0004008C00027800", "media": "sd",
+         "sd_dir": "cias/k3ee-plaza", "build_path": "plaza-integration-25/cia/plaza-dlc-kor.cia"}
+      ],
+      "rollback": [
+        {"label": "정발 업데이트", "title_id": "0004000E00027800", "media": "sd", "version": 9216,
+         "sd_dir": "cias/k3ee-plaza/rollback"},
+        {"label": "정발 추가 콘텐츠", "title_id": "0004008C00027800", "media": "sd", "version": 0,
+         "sd_dir": "cias/k3ee-plaza/rollback"}
+      ],
+      "stale_luma": ["0004001000027800", "0004000E00027800"]
+    },
+    {
+      "id": "home-manual",
+      "label": "HOME 메뉴 설명서 완전판",
+      "summary": "New 3DS의 HOME 메뉴 설명서를 테마 변경·테마숍·마이 HOME 메뉴 쪽과 Miiverse·배지 안내를 더한 한국어판으로 바꿉니다.",
+      "new3ds": true,
+      "rollback_note": "설치한 HOME 메뉴 설명서 업데이트를 지웁니다. 본체에 들어 있는 정발 설명서(21쪽)로 돌아갑니다.",
+      "base_title": {"id": "000400102002D700", "media": "nand"},
+      "install": [
+        {"label": "업데이트", "title_id": "0004000E2002D700", "media": "sd",
+         "sd_dir": "cias/k3ee-home-manual", "build_path": "home-manual/cia/home-manual-kor.cia"}
+      ],
+      "rollback": [
+        {"label": "업데이트 지우기", "title_id": "0004000E2002D700", "media": "sd", "remove": true}
+      ]
+    },
+    {
+      "id": "badge-arcade",
+      "label": "배지 뽑기 센터 한국어",
+      "summary": "직접 설치한 미국판 배지 뽑기 센터에 한국어 업데이트를 설치합니다.",
+      "note": "닌텐도 서버가 끝나 대체 서버 없이는 접속 단계에서 멈춥니다.",
+      "base_title": {"id": "0004000000153500", "media": "sd"},
+      "install": [
+        {"label": "한국어 업데이트", "title_id": "0004000E00153500", "media": "sd",
+         "sd_dir": "cias/k3ee-badge"}
+      ],
+      "stale_luma": ["0004000000153500"]
+    }
+  ],
+  "other_projects": [
+    {"path": "luma/sysmodules/0004013000003802", "label": "Nimbus: act"},
+    {"path": "luma/sysmodules/0004013000003202", "label": "Nimbus: friends"},
+    {"path": "luma/sysmodules/0004013000002902", "label": "Nimbus: http"},
+    {"path": "luma/sysmodules/0004013000002E02", "label": "Nimbus: socket"},
+    {"path": "luma/sysmodules/0004013000002F02", "label": "Nimbus·NetPass·BadgeCade: ssl"},
+    {"path": "luma/sysmodules/0004013000003402", "label": "NetPass·BadgeCade: boss"},
+    {"path": "luma/sysmodules/0004013000002602", "label": "NetPass: cecd"},
+    {"path": "luma/sysmodules/0004013000008002", "label": "NetPass·k3ee(선택): ns"}
+  ]
+}

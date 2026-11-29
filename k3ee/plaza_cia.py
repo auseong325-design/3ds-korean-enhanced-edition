@@ -192,6 +192,61 @@ def assemble_ncch(tool: Path, kind: str, out: Path, parts: dict[str, Path]):
     subprocess.run(args, check=True, capture_output=True)
 
 
+def raw_ncch_header(cia: Path, index: int = 0) -> bytes:
+    """CIA 콘텐츠의 NCCH 머리 0x200바이트(NCCH 암호는 그대로, CIA 층만 푼 것). 원래 암호 플래그·키Y를 알 때 쓴다."""
+    from pyctr.type.cia import CIAReader
+    from pyctr.type.ncch import NCCHSection
+
+    from k3ee.paths import ensure_boot9
+
+    ensure_boot9()
+    with CIAReader(cia) as reader, reader.contents[index].open_raw_section(NCCHSection.Raw) as raw:
+        return raw.read(0x200)
+
+
+def encrypt_ncch_like(plain: bytes, original_header: bytes) -> bytes:
+    """암호화하지 않은(NoCrypto) NCCH를 원본 NCCH와 같은 방식(같은 플래그·키Y·카운터)으로 다시 암호화한다.
+
+    왜: Process9은 NoCrypto NCCH의 ExeFS 파일을 통째로(해시 확인) 읽을 때 0xE0C046F8을 돌려준다(Luma3DS PR #1829에
+    정리된 펌웨어 버그). 게임 카드뿐 아니라 NAND에 설치한 타이틀도 걸려, 닌텐도 존 자작 CIA(NAND 시스템 앱)에서
+    HOME 메뉴 배너가 안 뜨고 Luma loader가 .code를 못 읽어 멈췄다(TESTING T22, 2026-11-29). SD 타이틀(광장 업데이트)은
+    SD 암호 층을 거쳐 이 버그를 피한다. 그래서 NAND에 들어가는 NCCH는 원본처럼 암호화해 둔다.
+
+    지원: crypto method 0(키슬롯 0x2C), 고정 키·시드 없음. 머리의 해시들은 평문 기준이라 plain 것을 그대로 쓰고, 플래그만 원본으로 돌린다.
+    머리의 서명(앞 0x100)은 plain 것을 쓰므로 키Y도 plain 머리에서 읽는다(원본 서명을 그대로 둔 NCCH라면 원본과 같다).
+    """
+    from pyctr.crypto import CryptoEngine, Keyslot
+
+    from k3ee.paths import ensure_boot9
+
+    flags = original_header[0x188:0x190]
+    if flags[7] & 0x4 or flags[7] & 0x1 or flags[7] & 0x20 or flags[3] != 0:
+        raise ValueError(f"이 방식이 지원하지 않는 원본 NCCH 암호 플래그: {flags.hex()}")
+    if not plain[0x18F] & 0x4:
+        raise ValueError("plain이 NoCrypto NCCH가 아니다")
+    ensure_boot9()
+    out = bytearray(plain)
+    out[0x188:0x190] = flags
+    key_y = bytes(out[0:0x10])
+    partition_id = int.from_bytes(out[0x108:0x110], "little")
+    engine = CryptoEngine()
+    engine.set_keyslot("y", Keyslot.NCCH, key_y)
+
+    def region(section: int, unit_off: int, unit_size: int) -> None:
+        start, size = unit_off * 0x200, unit_size * 0x200
+        if not size:
+            return
+        cipher = engine.create_ctr_cipher(Keyslot.NCCH, partition_id << 64 | (section << 56))
+        out[start:start + size] = cipher.encrypt(bytes(out[start:start + size]))
+
+    u32 = lambda off: int.from_bytes(out[off:off + 4], "little")
+    if u32(0x180) == 0x400:
+        region(1, 1, 4)                              # 확장 헤더 + AccessDesc(0x800)
+    region(2, u32(0x1A0), u32(0x1A4))                # ExeFS
+    region(3, u32(0x1B0), u32(0x1B4))                # RomFS
+    return bytes(out)
+
+
 def build_romfs(tool: Path, tree: Path, out: Path):
     subprocess.run([str(tool), "-ctf", "romfs", str(out), "--romfs-dir", str(tree)], check=True, capture_output=True)
 

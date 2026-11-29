@@ -7,6 +7,9 @@ module.json 형식:
   code_patch    (선택) armips 소스 경로. `.open "code.bin","patched_code.bin",0x00100000`으로 시작해야 한다
   code_includes (선택) [{name, msbt_from, source}] — 번역을 입힌 MSBT를 만들어 armips가 .incbin으로 읽게 한다
                 (LayeredFS를 쓸 수 없는 타이틀의 문자열을 코드에 넣을 때)
+  fragments     (선택) {조각 이름: [armips 소스의 `이름 equ 값` 스위치, …]} — 기능별로 따로 켤 수 있는 코드 패치 조각.
+                조각마다 자기 스위치만 남기고 다른 조각의 스위치를 0으로 바꿔 조립한다(build_fragments).
+                조각을 모두 합치면 전체 패치와 같아야 하고 조각끼리 겹치면 안 된다. 관리 앱 패키지가 쓴다
   patch_format  (선택) "bps"(기본) 또는 "ips". Luma가 자체 패치를 먼저 거는 타이틀(본체 설정, HOME 메뉴, NS 등)은
                 BPS의 원본 체크섬이 어긋나 Luma 로더가 멈추므로(실기 확인, docs/TESTING.md) 반드시 "ips"로 낸다
   files         (선택) [{file, from_build | from_extracted}] — workspace/build/ 또는 workspace/extracted/ 아래 파일을
@@ -17,6 +20,11 @@ module.json 형식:
                 `file`로 넣는다(build_sarc_entry 참고). 배지 뽑기 센터처럼 새 언어 폴더를 만들 때 쓴다
   strings       (선택) [{file, darc_path?, source}] — RomFS의 `file`(LZ 압축 MSBT, 또는 MSBT를 담은 LZ 압축 darc)에
                 `source`(JSON: 레이블 → 문자열)를 적용한다. `new_from`이 있으면 그 원본 파일을 바탕으로 `file`을 새로 만든다
+  generated     (선택) [{builder}] — `모듈:함수`(k3ee 안). 함수(원본 RomFS 폴더) → {RomFS 상대 경로: 내용}.
+                다시 그린 그림처럼 코드로 만드는 교체 파일에 쓴다(예: k3ee.zone_pics:romfs_files)
+  companions    (선택) [{handler, config?, note?}] — 사용자가 따로 설치하는 다른 프로젝트와의 공존. 빌드에는 영향이 없고,
+                배포(scripts/deploy_sd.py → k3ee/deploy.py)가 SD에서 그 프로젝트를 찾으면 handler(`k3ee.모듈:클래스`)가
+                바꿔 쓸 파일을 만든다(예: k3ee.zone_compat:SatellaZone)
 
 산출물: <out>/luma/titles/<TID>/code.bps, <out>/luma/titles/<TID>/romfs/<file>
 """
@@ -26,6 +34,7 @@ from __future__ import annotations
 import codecs
 import hashlib
 import json
+import re
 import shutil
 import subprocess
 import tempfile
@@ -51,22 +60,98 @@ def find_extracted(title_id: str, version: int) -> Path:
     return matches[0]
 
 
-def build_code_patch(original: Path, source: Path, out_bps: Path, includes: dict[str, bytes] | None = None) -> None:
-    """armips로 고친 code.bin과 원본의 차이를 패치로 쓴다. includes는 armips가 .incbin으로 읽을 파일 {이름: 내용}."""
+def _with_defines(text: str, defines: dict[str, int]) -> str:
+    """armips 소스의 `이름 equ 값` 줄에서 값을 바꾼다. 그런 줄이 정확히 하나 있어야 한다."""
+    for name, value in defines.items():
+        text, count = re.subn(rf"(?m)^({re.escape(name)}[ \t]+equ[ \t]+)\S+", rf"\g<1>{value}", text)
+        if count != 1:
+            raise BuildError(f"스위치 `{name} equ …` 줄이 {count}개다(하나여야 한다)")
+    return text
+
+
+def assemble(original: Path, source: Path, includes: dict[str, bytes] | None = None,
+             defines: dict[str, int] | None = None) -> bytes:
+    """armips로 고친 code.bin을 돌려준다. includes는 .incbin으로 읽을 파일, defines는 바꿀 `이름 equ 값` 스위치."""
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp)
         shutil.copyfile(original, work / "code.bin")
-        shutil.copyfile(source, work / "patch.s")
+        text = _with_defines(source.read_text(encoding="utf-8"), defines or {})
+        (work / "patch.s").write_text(text, encoding="utf-8", newline="\n")
         for name, data in (includes or {}).items():
             (work / name).write_bytes(data)
-        res = subprocess.run([str(TOOLS / "armips" / "armips.exe"), "patch.s"], cwd=work, capture_output=True, text=True, errors="replace")
+        res = subprocess.run([str(TOOLS / "armips" / "armips.exe"), "patch.s"], cwd=work, capture_output=True, text=True,
+                             errors="replace", stdin=subprocess.DEVNULL)
         if res.returncode != 0 or not (work / "patched_code.bin").exists():
             raise BuildError(f"armips 실패 ({source}):\n{res.stdout}{res.stderr}")
-        if (work / "patched_code.bin").read_bytes() == original.read_bytes():
+        return (work / "patched_code.bin").read_bytes()
+
+
+def _code_includes(meta: dict, module_dir: Path, extracted: Path) -> dict[str, bytes]:
+    includes: dict[str, bytes] = {}
+    for inc in meta.get("code_includes", []):
+        table = json.loads((module_dir / inc["source"]).read_text(encoding="utf-8"))
+        base = (extracted / "romfs" / inc["msbt_from"]).read_bytes()
+        includes[inc["name"]] = patch_msbt(base, {k: v for k, v in table.items() if not k.startswith("_")})
+    return includes
+
+
+def build_fragments(module_dir: Path, meta: dict | None = None) -> dict[str, bytes]:
+    """모듈의 코드 패치를 기능 조각별 IPS로 만든다({조각 이름: IPS}). fragments가 없으면 {"all": 전체 IPS}.
+
+    조각을 모두 합친 결과가 전체 패치와 같고 조각끼리 같은 바이트를 건드리지 않는지 확인한다(아니면 BuildError).
+    """
+    from .ips import apply_ips, ips_ranges
+
+    meta = meta or json.loads((module_dir / "module.json").read_text(encoding="utf-8"))
+    if not meta.get("code_patch"):
+        return {}
+    extracted = find_extracted(meta["title_id"], meta["version"])
+    code = extracted / "exefs" / "code.bin"
+    original = code.read_bytes()
+    includes = _code_includes(meta, module_dir, extracted)
+    source = module_dir / meta["code_patch"]
+    full = assemble(code, source, includes)
+    groups: dict[str, list[str]] = meta.get("fragments") or {}
+    if not groups:
+        return {"all": make_ips(original, full, merge_gap=0)}
+    switches = sorted({name for names in groups.values() for name in names})
+    out: dict[str, bytes] = {}
+    for frag, names in groups.items():
+        part = assemble(code, source, includes, {name: 0 for name in switches if name not in names})
+        if part == original:
+            raise BuildError(f"{module_dir.name}: 조각 {frag}이 아무것도 바꾸지 않는다")
+        out[frag] = make_ips(original, part, merge_gap=0)
+    combined = bytearray(original)
+    claimed: dict[int, str] = {}
+    for frag, patch in out.items():
+        applied = apply_ips(original, patch)
+        for start, end in ips_ranges(patch):
+            for offset in range(start, end):
+                if offset in claimed:
+                    raise BuildError(f"{module_dir.name}: 조각 {claimed[offset]}와 {frag}이 {offset:#x}에서 겹친다")
+                claimed[offset] = frag
+            if len(combined) < end:
+                combined.extend(bytes(end - len(combined)))
+            combined[start:end] = applied[start:end]
+    if bytes(combined) != full:
+        raise BuildError(f"{module_dir.name}: 조각을 모두 합친 결과가 전체 패치와 다르다(스위치끼리 얽혀 있다)")
+    return out
+
+
+def build_code_patch(original: Path, source: Path, out_bps: Path, includes: dict[str, bytes] | None = None) -> None:
+    """armips로 고친 code.bin과 원본의 차이를 패치로 쓴다. includes는 armips가 .incbin으로 읽을 파일 {이름: 내용}."""
+    patched = assemble(original, source, includes)
+    with tempfile.TemporaryDirectory() as tmp:
+        work = Path(tmp)
+        shutil.copyfile(original, work / "code.bin")
+        (work / "patched_code.bin").write_bytes(patched)
+        if patched == original.read_bytes():
             raise BuildError(f"패치가 아무것도 바꾸지 않았다: {source}")
         out_bps.parent.mkdir(parents=True, exist_ok=True)
         if out_bps.suffix == ".ips":
-            out_bps.write_bytes(make_ips(original.read_bytes(), (work / "patched_code.bin").read_bytes()))
+            # 바뀐 바이트만 적는다(merge_gap=0): 사이의 원본 바이트까지 적으면 다른 프로젝트의 패치와 합칠 때
+            # 그 바이트가 "남의 패치를 원본으로 되돌리는" 것으로 읽힌다. 관리 앱이 쓰는 code.ips와도 같은 꼴이 된다
+            out_bps.write_bytes(make_ips(original.read_bytes(), (work / "patched_code.bin").read_bytes(), merge_gap=0))
             return
         res = subprocess.run(
             [str(TOOLS / "flips" / "flips.exe"), "--create", "--bps", "code.bin", "patched_code.bin", str(out_bps.resolve())],
@@ -236,11 +321,7 @@ def build_module(module_dir: Path, out_root: Path) -> list[Path]:
     made: list[Path] = []
     if meta.get("code_patch"):
         patch = out_dir / f"code.{meta.get('patch_format', 'bps')}"
-        includes: dict[str, bytes] = {}
-        for inc in meta.get("code_includes", []):
-            table = json.loads((module_dir / inc["source"]).read_text(encoding="utf-8"))
-            base = (extracted / "romfs" / inc["msbt_from"]).read_bytes()
-            includes[inc["name"]] = patch_msbt(base, {k: v for k, v in table.items() if not k.startswith("_")})
+        includes = _code_includes(meta, module_dir, extracted)
         build_code_patch(code, module_dir / meta["code_patch"], patch, includes)
         made.append(patch)
     for entry in meta.get("files", []):
@@ -260,4 +341,16 @@ def build_module(module_dir: Path, out_root: Path) -> list[Path]:
     for entry in meta.get("strings", []):
         build_strings(extracted / "romfs", entry, module_dir, out_dir / "romfs")
         made.append(out_dir / "romfs" / entry["file"])
+    for entry in meta.get("generated", []):
+        import importlib
+
+        module_name, func = entry["builder"].split(":")
+        if not module_name.startswith("k3ee."):
+            raise BuildError(f"{module_dir.name}: generated는 k3ee 안의 함수만 쓴다 ({entry['builder']})")
+        files = getattr(importlib.import_module(module_name), func)(extracted / "romfs")
+        for rel, data in sorted(files.items()):
+            dst = out_dir / "romfs" / rel
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            dst.write_bytes(data)
+            made.append(dst)
     return made

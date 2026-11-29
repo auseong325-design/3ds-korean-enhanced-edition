@@ -38,3 +38,12 @@ def region_of(title_id: str) -> str:
 def version_str(version: int) -> str:
     """TMD 타이틀 버전(u16)을 major.minor.micro로."""
     return f"{version >> 10}.{(version >> 4) & 0x3F}.{version & 0xF}"
+
+
+def lookup(name: str, region: str, kind: str) -> str:
+    """이름·지역·종류로 타이틀 ID를 찾는다(코드에 ID를 적지 않으려고). 없거나 여럿이면 ValueError."""
+    found = [t["id"].upper() for t in load_catalog()["titles"]
+             if t["name"] == name and t["region"] == region and t["kind"] == kind]
+    if len(found) != 1:
+        raise ValueError(f"titles.json: {name}/{region}/{kind}가 {len(found)}개다")
+    return found[0]

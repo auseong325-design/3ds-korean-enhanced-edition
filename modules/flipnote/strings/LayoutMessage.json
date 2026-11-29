@@ -1,0 +1,191 @@
+{
+  "_comment": "Flipnote Studio 3D(미국판 0004000000C6600 v2128) messageData/US_English/LayoutMessage.blz 안 MSBT별 한국어. 한국 본체는 코드 패치(patch/code.s)로 미국 자원을 읽는다(docs/FLIPNOTE.md). 버튼 글리프·숫자만 있는 레이블은 그대로 둔다.",
+  "Camera.msbt": {
+    "Camera_TxtTakeR": "촬영",
+    "Camera_TxtNext": "\ue07c 다음",
+    "Camera_TxtClear": "지우기",
+    "Camera_TxtNextL": "\ue042 다음"
+  },
+  "CameraUpper.msbt": {
+    "CameraUpper_TxtNormal": "보통",
+    "CameraUpper_TxtInCamera": "안쪽 카메라",
+    "CameraUpper_TxtBlur": "흐림",
+    "CameraUpper_TxtOutCamera": "바깥쪽 카메라",
+    "CameraUpper_TxtLine": "선"
+  },
+  "CanvasLShift.msbt": {
+    "CanvasLShift_TxtLayerColor": "레이어 묶음 모드"
+  },
+  "ColorSelects.msbt": {
+    "ColorSelects_TxtLayerA": "레이어 A",
+    "ColorSelects_TxtLayerB": "레이어 B",
+    "ColorSelects_TxtLayerC": "레이어 C",
+    "ColorSelects_TxtMergeBtA": "B + A 조합",
+    "ColorSelects_TxtMergeBtC": "B + C 조합",
+    "ColorSelects_TxtMergeA": "A + B + C 조합",
+    "ColorSelects_TxtMergeB": "A + B + C 조합",
+    "ColorSelects_TxtMergeC": "A + B + C 조합",
+    "ColorSelects_TxtMergeCtA": "C + A 조합",
+    "ColorSelects_TxtMergeCtB": "C + B 조합",
+    "ColorSelects_TxtMergeAtB": "A + B 조합",
+    "ColorSelects_TxtMergeAtC": "A + C 조합"
+  },
+  "Config.msbt": {
+    "Config_TxtAdvancedT": "도구",
+    "Config_TxtSoundT": "효과음",
+    "Config_TxtNameT": "작성자 이름",
+    "Config_TxtAllClear": "모든 데이터 삭제",
+    "Config_TxtSample": "복사",
+    "Config_TxtSampleT": "견본",
+    "Config_TxtName": "변경",
+    "Config_TxtFrogT": "개구리",
+    "Config_TxtHandednessT": "터치펜 쥐는 손"
+  },
+  "ConfigUpper.msbt": {
+    "ConfigUpper_TxtNameT": "작성자 이름",
+    "ConfigUpper_TxtID": "플립노트 스튜디오 ID",
+    "ConfigUpper_TxtSetTitle": "프로필"
+  },
+  "DepthEdit.msbt": {
+    "DepthEdit_TxtReset": "초기화",
+    "DepthEdit_TxtCenter": "가운데 깊이로",
+    "DepthEdit_TxtInner": "안쪽으로",
+    "DepthEdit_TxtNear": "앞쪽으로"
+  },
+  "DrwAssistTool.msbt": {
+    "DrwAssistTool_TxtPaperColor": "종이 색",
+    "DrwAssistTool_TxtTrans": "이동·크기",
+    "DrwAssistTool_TxtSelect": "범위 선택",
+    "DrwAssistTool_TxtTrace": "라이트박스",
+    "DrwAssistTool_TxtCopy": "복사",
+    "DrwAssistTool_TxtRectangle": "도형·직선"
+  },
+  "DrwBar.msbt": {
+    "DrwBar_TxtSave": "저장/종료",
+    "DrwBar_TxtClear": "지우기",
+    "DrwBar_TxtUndo": "취소"
+  },
+  "DrwCanvasBar.msbt": {
+    "DrwCanvasBar_TxtPushNaviRP": "\ue079 페이지로    \ue07e 넘기기",
+    "DrwCanvasBar_TxtNaviL": "\ue002 메뉴    \ue003/\ue000 넘기기    \ue001 재생",
+    "DrwCanvasBar_TxtNaviR": "\ue079 메뉴    \ue07e 넘기기    \ue07a 재생",
+    "DrwCanvasBar_TxtPushNaviLP": "\ue002 페이지로    \ue003/\ue000 넘기기",
+    "DrwCanvasBar_TxtPushNaviL": "\ue003 취소    \ue000 다시 실행",
+    "DrwCanvasBar_TxtPushNaviR": "\ue07b 취소    \ue07c 다시 실행"
+  },
+  "Exchange.msbt": {
+    "Exchange_TxtSend": "보내기",
+    "Exchange_TxtExchange": "가까이 있는 사람과\n플립노트를 교환합니다.",
+    "Exchange_TxtGet": "받기"
+  },
+  "FolderDetail.msbt": {
+    "FolderDetail_TxtRename": "가나",
+    "FolderDetail_TxtAllMemo": "플립노트",
+    "FolderDetail_TxtTrush": "삭제"
+  },
+  "FrameEdit.msbt": {
+    "FrameEdit_TxtCopy": "복사",
+    "FrameEdit_TxtClear": "잘라내기",
+    "FrameEdit_TxtColor": "색 설정을 모든 페이지에 적용",
+    "FrameEdit_TxtNew": "삽입",
+    "FrameEdit_TxtLPaste": "붙이기",
+    "FrameEdit_TxtLOver": "겹치기",
+    "FrameEdit_TxtDepth": "3D 설정을 모든 페이지에 적용",
+    "FrameEdit_TxtLClear": "잘라내기",
+    "FrameEdit_TxtPaste": "붙이기",
+    "FrameEdit_TxtOver": "겹치기",
+    "FrameEdit_TxtLCopy": "복사"
+  },
+  "MemoDetail.msbt": {
+    "MemoDetail_TxtOrigin": "원작자",
+    "MemoDetail_TxtCreate": "작성자",
+    "MemoDetail_TxtMemory": "사용 용량",
+    "MemoDetail_TxtUpdate": "마지막 수정",
+    "MemoDetail_TxtTrush": "삭제"
+  },
+  "MemoryBar.msbt": {
+    "MemoryBar_TxtMemorySpace": "남은 용량"
+  },
+  "SaveBar.msbt": {
+    "SaveBar_TxtSave": "저장",
+    "SaveBar_TxtJPG": "JPEG로 저장",
+    "SaveBar_TxtGIFAnimation": "움직이는 GIF로 내보내기",
+    "SaveBar_TxtExit": "종료",
+    "SaveBar_TxtMemo": "저장",
+    "SaveBar_TxtAVI": "AVI로 내보내기",
+    "SaveBar_TxtGIF": "연속 GIF로 내보내기",
+    "SaveBar_TxtAnother": "새 플립노트로 저장",
+    "SaveBar_TxtJPGPost": "닌텐도 3DS\n이미지 공유 시작"
+  },
+  "Select.msbt": {
+    "Select_TxtPaintFlip": "칠 바꾸기",
+    "Select_TxtCopy": "복사",
+    "Select_TxtOutLine": "윤곽선",
+    "Select_TxtPaint": "\ue011 칠 무늬로 설정",
+    "Select_TxtPaste": "붙이기",
+    "Select_TxtColorFlip": "색 바꾸기"
+  },
+  "SoundBar.msbt": {
+    "SoundBar_TxtSequencer": "사운드 시퀀서"
+  },
+  "SoundMix.msbt": {
+    "SoundMix_TxtMix": "믹스"
+  },
+  "SoundRec.msbt": {
+    "SoundRec_TxtSE1": "효과음 1",
+    "SoundRec_TxtSE2": "효과음 2",
+    "SoundRec_TxtSE3": "효과음 3",
+    "SoundRec_TxtSE4": "효과음 4",
+    "SoundRec_TxtSE1Rec": "효과음 1",
+    "SoundRec_TxtSE3RecOn": "녹음 중...",
+    "SoundRec_TxtBGMRec": "배경음",
+    "SoundRec_TxtSE3Rec": "효과음 3",
+    "SoundRec_TxtSE4RecOn": "녹음 중...",
+    "SoundRec_TxtSE1RecOn": "녹음 중...",
+    "SoundRec_TxtSE2Rec": "효과음 2",
+    "SoundRec_TxtBGM": "배경음",
+    "SoundRec_TxtBGMRecOn": "녹음 중...",
+    "SoundRec_TxtSE4Rec": "효과음 4",
+    "SoundRec_TxtSE2RecOn": "녹음 중..."
+  },
+  "SoundSequencer.msbt": {
+    "SoundSequencer_TxtPage": "페이지"
+  },
+  "TitleUsEu.msbt": {
+    "TitleUsEu_TxtExchange": "교환",
+    "TitleUsEu_TxtHome": "\ue073 HOME 메뉴로 돌아가기",
+    "TitleUsEu_TxtWatch": "보기",
+    "TitleUsEu_TxtTheater": "닌텐도 DSi 라이브러리",
+    "TitleUsEu_TxtDraw": "만들기",
+    "TitleUsEu_TxtConfig": "설정"
+  },
+  "Trans.msbt": {
+    "Trans_TxtReset": "초기화"
+  },
+  "TutorialWatchSpot.msbt": {
+    "TutorialWatchSpot_TxtMemoDetail": "자세히",
+    "TutorialWatchSpot_TxtDraw": "편집"
+  },
+  "WatchBar.msbt": {
+    "WatchBar_TxtCont": "투고",
+    "WatchBar_TxtFolderDetail": "폴더 정보",
+    "WatchBar_TxtAllStop": "정지",
+    "WatchBar_TxtSend": "보내기",
+    "WatchBar_TxtMemoDetail": "자세히",
+    "WatchBar_TxtDraw": "편집",
+    "WatchBar_TxtGet": "받기",
+    "WatchBar_TxtAllPlay": "모두 재생"
+  },
+  "WatchUpper.msbt": {
+    "WatchUpper_TxtAllMemo": "플립노트",
+    "WatchUpper_TxtSubAllMemo": "플립노트"
+  },
+  "WindowLock.msbt": {
+    "WindowLock_TxtSubjectA": "잠그지 않음",
+    "WindowLock_TxtSubjectB": "잠금",
+    "WindowLock_TxtCancel": "취소",
+    "WindowLock_TxtOK": "OK",
+    "WindowLock_TxtTSubjectA": "잠그지 않음",
+    "WindowLock_TxtTSubjectB": "잠금"
+  }
+}

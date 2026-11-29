@@ -1,0 +1,30 @@
+{
+  "name": "nintendo-zone",
+  "summary": "닌텐도 존 뷰어(일본판 타이틀을 원본 그대로 설치): 한국 본체가 읽는 US_English 문구, 오프라인·안내 페이지 그림, 위 화면 로고를 한국어로",
+  "status": "PC 검증. 에뮬레이터·실기 미검증",
+  "title_id": "0004001000020B00",
+  "version": 1034,
+  "code_sha256": "e2fbfa38589b087b94a7b92a9a8479ab16cba5530c8405c161cf9f993e5916ea",
+  "installs": [
+    "0004001000020B00"
+  ],
+  "no_code_patch": "코드는 고치지 않는다: 한국 본체(지역 5)에서 문구는 US_English, 페이지는 OFFLINE_JP/ko·BOSS_JP/ja, 배너는 3dbanner_JP를 읽으므로(docs/ZONE.md 2절) 그 파일만 바꾸거나 새로 둔다",
+  "strings": [
+    {
+      "file": "messages/US_English/mars.msbt",
+      "source": "strings/mars.json"
+    }
+  ],
+  "generated": [
+    {
+      "builder": "k3ee.zone_pics:romfs_files"
+    }
+  ],
+  "companions": [
+    {
+      "handler": "k3ee.zone_compat:SatellaZone",
+      "config": "companions/satellazone.json",
+      "note": "사용자가 따로 설치한 SatellaZone이 SD에 있으면 오프라인 페이지(OFFLINE_JP/ko)를 그쪽 입구로, US_English 문구를 그쪽이 바꾼 뜻의 한국어로 맞춘다(docs/ZONE.md 7절)"
+    }
+  ]
+}

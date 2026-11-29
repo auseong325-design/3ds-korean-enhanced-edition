@@ -5,6 +5,11 @@
 .3ds
 .open "code.bin", "patched_code.bin", 0x00100000
 
+; 기능별 묶음. 관리 앱이 기능을 따로 켜고 끌 수 있게, 빌더가 묶음마다 하나씩만 켠 조각 IPS를 만든다
+; (module.json의 fragments, k3ee/build.py build_fragments). 모두 1이면 지금까지의 code.ips와 같다.
+OPT_MIIVERSE  equ 1           ; H1~H7·H10~H19: 미버스 버튼(터치·십자키·실행·배너)
+OPT_GUARD     equ 1           ; H9: microSD 관리 실행 중 전원 버튼 크래시 가드
+OPT_THEME     equ 1           ; T1·T2(·T3·T4): 테마·배지·마이 HOME 메뉴
 OPT_SAVE_SAFE equ 1           ; 0이면 H16·H17을 뺀다
 OPT_BANNER    equ 1           ; 0이면 H18(위 화면의 미버스 배너·제목)을 뺀다
 OPT_LAUNCH_FX equ 1           ; 0이면 H19(실행 연출의 시작 위치)를 뺀다
@@ -16,6 +21,7 @@ OPT_THEME_SHOP   equ 1        ; 테마숍 지역: 0 순정(한국은 앱 ID가 �
 OPT_THEME_SHOP_LIST equ 0     ; 1이면 S4(판매 목록 요청의 c·l도 고른 지역으로). 실기 T15 3차에서 004-1104가 004-6001로 바뀌었을 뿐
                               ; 목록은 안 나와 기본은 끈다(다음 단계인 e숍 계정 확인에서 막히는 것으로 봄)
 
+.if OPT_MIIVERSE
 ; H1. 위쪽 막대의 MvsToggle 애니메이션: 지역이 한국이어도 아이콘을 보이게 한다.
 .org 0x002B12F4
     moveq r1, #1
@@ -211,6 +217,7 @@ cave_end:
 .if cave_end > 0x0022580C
     .error "cave overflows the USA block"
 .endif
+.endif                          ; OPT_MIIVERSE (동굴까지)
 
 .macro restore_chain
     subs r1, r1, #0x12
@@ -225,7 +232,7 @@ cave_end:
     moveq r0, #7
     nop
 .endmacro
-.if OPT_SAVE_SAFE
+.if OPT_MIIVERSE && OPT_SAVE_SAFE
 ; H16(선택). 세이브에는 7 대신 4(브라우저)를 적는다: 패치를 뺀 HOME 메뉴가 7을 읽는 일을 막는다.
 .org 0x0021D05C
     blne save_fix
@@ -242,6 +249,7 @@ cave_end:
 ; microSD 관리 실행 중 전원 버튼을 누르면 HOME 메뉴가 시작 경로에서 이 분기로 들어오는데,
 ; 원본은 여기서만 초기화 여부(0x117D1C)를 보지 않고 GX 상태 함수 둘을 부른다(일본판도 같은 코드).
 ; 뒤따르던 nop 두 개 자리를 써서 제자리에서 가드를 넣는다. 초기화된 상태의 동작은 원본과 같다.
+.if OPT_GUARD
 .org 0x0023313C
     bl 0x00117D1C
     cmp r0, #0
@@ -256,11 +264,13 @@ cave_end:
     cmp r0, #0
     movne r0, #1
     b 0x002331EC
+.endif                          ; OPT_GUARD
 
 ; ── 테마·배지·마이 HOME 메뉴: 순정(일·미·유럽판) 동작을 기준으로 직접 만든 것 ──
 ; 이 기능들의 코드는 한국판에도 모두 있고 지역 검사로만 꺼져 있다(docs/ANALYSIS.md 3절). 한국을 다른 지역처럼 다루게 한다.
 ; 검사를 없애지 않고 순정 구조를 남긴 채 한국 칸만 더한다.
 OPT_STOCK_BADGE equ 1       ; 1: 배지 데이터의 NNID 검사를 순정 그대로 둔다(PNID 연결 필요). 0: 검사를 건너뛴다
+.if OPT_THEME
 
 ; T1. 테마 extdata ID(0x220944). 순정: JPN 0x2CC, USA 0x2CD, EUR 0x2CE, 그 밖의 지역 0(테마 없음).
 ; 한국(지역 5)에 0x2CF를 더한다 — 다른 지역 값은 그대로다. 0x2CF는 기존 한국판 사용자의 테마 데이터가 이미 있는 자리다(소유자 SD에서 확인).
@@ -295,6 +305,7 @@ OPT_STOCK_BADGE equ 1       ; 1: 배지 데이터의 NNID 검사를 순정 그�
 .org 0x0026F574
     b 0x0026F594
 .endif
+.endif                          ; OPT_THEME
 
 ; ── 1-C 준비. 근거: docs/SHOP.md. 선택 값(OPT_BADGE_ARCADE·OPT_THEME_SHOP)은 파일 맨 위에서 정한다. 실기 미검증 ──
 

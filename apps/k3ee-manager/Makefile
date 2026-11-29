@@ -33,15 +33,15 @@ include $(DEVKITARM)/3ds_rules
 #---------------------------------------------------------------------------------
 TARGET		:=	k3ee
 APP_TITLE	:=	k3ee 관리
-APP_DESCRIPTION	:=	3DS 한국판 기능 복원 설치 상태
+APP_DESCRIPTION	:=	3DS 한국판 기능 복원 통합 관리
 APP_AUTHOR	:=	3DS Korean Enhanced Edition
 BUILD		:=	build
-SOURCES		:=	source
+SOURCES		:=	source source/core
 DATA		:=	data
 INCLUDES	:=	include
 GRAPHICS	:=	gfx
 GFXBUILD	:=	$(BUILD)
-#ROMFS		:=	romfs
+ROMFS		:=	romfs
 #GFXBUILD	:=	$(ROMFS)/gfx
 
 #---------------------------------------------------------------------------------
@@ -49,7 +49,7 @@ GFXBUILD	:=	$(BUILD)
 #---------------------------------------------------------------------------------
 ARCH	:=	-march=armv6k -mtune=mpcore -mfloat-abi=hard -mtp=soft
 
-CFLAGS	:=	-g -Wall -O2 -mword-relocations \
+CFLAGS	:=	-g -Wall -Wno-format-truncation -O2 -mword-relocations \
 			-ffunction-sections \
 			$(ARCH)
 

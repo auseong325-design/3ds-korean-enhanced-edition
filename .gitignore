@@ -28,6 +28,8 @@ ticket.db
 /apps/*/*.elf
 /apps/*/*.smdh
 /apps/*/source/modules_gen.h
+# 관리 앱의 패치 묶음(닌텐도 타이틀에서 만든 교체 파일 포함) — scripts/build_manager.py가 만든다
+/apps/k3ee-manager/romfs/
 
 __pycache__/
 *.pyc

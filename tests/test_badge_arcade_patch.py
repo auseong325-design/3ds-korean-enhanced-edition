@@ -161,3 +161,10 @@ def test_module_lists_korean_message_folders():
     meta = json.loads((MODULE / "module.json").read_text(encoding="utf-8"))
     files = [entry["file"] for entry in meta["sarc"]]
     assert all("/KRko/" in f for f in files)
+
+
+def test_eula_version_check_always_passes(patched):
+    """A3: 약관 판 비교의 "낮으면 0"이 1이 된다(원본 movlo r0, #0)."""
+    at = 0x2AE240 - BASE
+    assert struct.unpack_from("<I", CODE.read_bytes(), at)[0] == 0x33A00000
+    assert struct.unpack_from("<I", patched, at)[0] == 0x33A00001

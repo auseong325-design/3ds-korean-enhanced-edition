@@ -10,6 +10,14 @@
   ],
   "code_patch": "patch/code.s",
   "patch_format": "ips",
+  "fragments": {
+    "nnid": [
+      "OPT_NNID"
+    ],
+    "mcopy": [
+      "OPT_MCOPY"
+    ]
+  },
   "strings": [
     {
       "file": "message_KR_LZ.bin",

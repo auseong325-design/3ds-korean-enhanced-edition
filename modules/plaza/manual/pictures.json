@@ -1,0 +1,70 @@
+{
+  "_comment": "광장 후기 설명서의 화면 사진 가운데 후기판에서 바뀌어 정발 한국판 사진을 쓸 수 없는 것을 일본판 후기 사진(jl)에 한국어 글자를 얹어 만든다(k3ee/manual_pics.py). 글자는 게임 안 한국어와 같다(엇갈림 통신 횟수, 광장의 Mii, 선택, 뒤로, 아이콘 전환, 1개 무료!, 제N탄, 필터, Mii 정보…). Mii 이름은 정발 한국판 사진의 같은 Mii 이름(まい → 미영, たけし → 진호)을 그 사진에서 옮긴다. 좌표는 그림 화소(왼쪽 위 0,0).",
+  "cap_MEET_1": {
+    "base": "jl",
+    "ops": [
+      {"copy": "kb", "file": "cap_MEET_3", "box": [ 90, 117, 125, 128 ], "to": [ 90, 117 ]}
+    ]
+  },
+  "cap_MEET_3": {
+    "base": "jl",
+    "ops": [
+      {"copy": "kb", "box": [ 90, 117, 125, 128 ], "to": [ 90, 117 ]},
+      {"erase": [ 171, 6, 203, 15 ], "sample": [ 163, 6, 207, 16 ], "avoid": [ [ 160, 5, 170, 16 ] ], "order": 1},
+      {"text": "필터", "at": [ 174, 5.5 ], "cell": 10, "color": "light"}
+    ]
+  },
+  "cap_MEET_15": {
+    "base": "jl",
+    "ops": [
+      {"copy": "kb", "box": [ 86, 4, 130, 20 ], "to": [ 86, 4 ]},
+      {"erase": [ 91, 31, 203, 115 ], "sample": [ 75, 28, 203, 117 ], "avoid": [ [ 72, 33, 91, 48 ] ]},
+      {"text": "Mii 정보", "at": [ 93, 34 ], "cell": 11.25, "color": [ 205, 45, 45 ]},
+      {"text": "최근에 플레이한 게임", "at": [ 93, 48 ], "cell": 11.25, "color": [ 60, 60, 60 ], "fit": 108},
+      {"text": "VIP로 지정", "at": [ 93, 61 ], "cell": 11.25, "color": [ 60, 60, 60 ]},
+      {"text": "Mii 스튜디오로", "at": [ 93, 75 ], "cell": 11.25, "color": [ 60, 60, 60 ]},
+      {"text": "삭제", "at": [ 93, 88 ], "cell": 11.25, "color": [ 60, 60, 60 ]},
+      {"text": "뒤로", "at": [ 93, 102 ], "cell": 11.25, "color": [ 60, 60, 60 ]}
+    ]
+  },
+  "cap_MEET_31": {
+    "base": "jl",
+    "ops": [
+      {"erase": [ 63, 1, 118, 11 ], "sample": [ 26, 0, 145, 12 ]},
+      {"text": "아이콘 전환", "at": [ 64, 1 ], "cell": 9.5, "color": "dark"},
+      {"erase": [ 25, 55, 50, 62 ], "sample": [ 23, 53, 52, 64 ]},
+      {"text": "1개 무료!", "at": [ 37.5, 54.5 ], "cell": 7.5, "color": "dark", "align": "center", "fit": 26},
+      {"erase": [ 57, 55, 82, 62 ], "sample": [ 55, 53, 84, 64 ]},
+      {"text": "1개 무료!", "at": [ 69.5, 54.5 ], "cell": 7.5, "color": "dark", "align": "center", "fit": 26},
+      {"erase": [ 91, 55, 107, 64 ], "sample": [ 89, 55, 109, 65 ], "order": 1},
+      {"text": "제3탄", "at": [ 99, 55.5 ], "cell": 8, "color": "light", "align": "center", "fit": 18, "weight": 1, "outline": [40, 170, 225], "outline_width": 2, "outline_opacity": 0.6},
+      {"erase": [ 123, 55, 139, 64 ], "sample": [ 121, 55, 141, 65 ], "order": 1},
+      {"text": "제3탄", "at": [ 131, 55.5 ], "cell": 8, "color": "light", "align": "center", "fit": 18, "weight": 1, "outline": [40, 170, 225], "outline_width": 2, "outline_opacity": 0.6},
+      {"erase": [ 27, 84, 43, 93 ], "sample": [ 25, 84, 45, 94 ], "order": 1},
+      {"text": "제3탄", "at": [ 35, 84.5 ], "cell": 8, "color": "light", "align": "center", "fit": 18, "weight": 1, "outline": [40, 170, 225], "outline_width": 2, "outline_opacity": 0.6},
+      {"erase": [ 59, 84, 75, 93 ], "sample": [ 57, 84, 77, 94 ], "order": 1},
+      {"text": "제1탄", "at": [ 67, 84.5 ], "cell": 8, "color": "light", "align": "center", "fit": 18, "weight": 1, "outline": [40, 170, 225], "outline_width": 2, "outline_opacity": 0.6},
+      {"erase": [ 91, 84, 107, 93 ], "sample": [ 89, 84, 109, 94 ], "order": 1},
+      {"text": "제1탄", "at": [ 99, 84.5 ], "cell": 8, "color": "light", "align": "center", "fit": 18, "weight": 1, "outline": [40, 170, 225], "outline_width": 2, "outline_opacity": 0.6},
+      {"erase": [ 123, 84, 139, 93 ], "sample": [ 121, 84, 141, 94 ], "order": 1},
+      {"text": "제1탄", "at": [ 131, 84.5 ], "cell": 8, "color": "light", "align": "center", "fit": 18, "weight": 1, "outline": [40, 170, 225], "outline_width": 2, "outline_opacity": 0.6},
+      {"erase": [ 40, 106, 131, 126 ], "sample": [ 10, 105, 162, 127 ]},
+      {"text": "엇갈림 통신 횟수：65번", "at": [ 85.5, 106.5 ], "cell": 8.5, "color": "dark", "align": "center", "fit": 120},
+      {"text": "광장의 Mii：62명", "at": [ 85.5, 116.5 ], "cell": 8.5, "color": "dark", "align": "center", "fit": 120}
+    ]
+  },
+  "cap_MEET_30": {
+    "base": "jl",
+    "ops": [
+      {"erase": [ 27, 2, 61, 14 ], "sample": [ 22, 0, 84, 16 ]},
+      {"text": "선택", "at": [ 29, 3.5 ], "cell": 11, "color": "light"},
+      {"erase": [ 101, 19, 135, 30 ], "sample": [ 98, 17, 150, 32 ], "avoid": [ [ 85, 17, 101, 32 ] ]},
+      {"text": "뒤로", "at": [ 103, 19 ], "cell": 11, "color": "light"},
+      {"erase": [ 40, 96, 131, 114 ], "sample": [ 9, 95, 162, 114 ]},
+      {"text": "엇갈림 통신 횟수：65번", "at": [ 85.5, 96.5 ], "cell": 8.5, "color": "dark", "align": "center", "fit": 120},
+      {"text": "광장의 Mii：62명", "at": [ 85.5, 105.5 ], "cell": 8.5, "color": "dark", "align": "center", "fit": 120},
+      {"erase": [ 32, 116, 150, 127 ], "sample": [ 0, 114, 171, 128 ], "avoid": [ [ 24, 115, 32, 127 ] ]},
+      {"text": "을 누르면 HOME 메뉴로 돌아갑니다", "at": [ 34, 116.5 ], "cell": 9, "color": "dark", "fit": 134}
+    ]
+  }
+}

@@ -82,8 +82,11 @@ def replace_in_darc(data: bytes, changes: dict[str, bytes]) -> bytes:
     return bytes(out)
 
 
-def build_darc(files: dict[str, bytes], *, align: int = 0x20) -> bytes:
-    """{경로: 내용}으로 darc를 새로 만든다. 경로는 `/`로 구분하고, 같은 폴더의 항목은 대소문자를 가리지 않는 이름순으로 둔다(원본과 같다)."""
+def build_darc(files: dict[str, bytes], *, align: int = 0x20, align_for=None) -> bytes:
+    """{경로: 내용}으로 darc를 새로 만든다. 경로는 `/`로 구분하고, 같은 폴더의 항목은 대소문자를 가리지 않는 이름순으로 둔다(원본과 같다).
+
+    align은 데이터 구역의 시작과 파일의 기본 정렬이다. align_for(이름)이 있으면 파일마다 그 값으로 맞춘다
+    (파일 안의 텍스처를 GPU가 그대로 쓰는 묶음은 원본의 정렬을 지켜야 한다: 어긋나면 실기에서 화면이 멈춘다)."""
     tree: dict = {}
     for path, content in files.items():
         node = tree
@@ -120,7 +123,8 @@ def build_darc(files: dict[str, bytes], *, align: int = 0x20) -> bytes:
         if is_dir:
             table += struct.pack("<III", 0x01000000 | noff, extra, end)
         else:
-            payload += b"\0" * (-len(payload) % align)
+            file_align = align_for(name) if align_for else align
+            payload += b"\0" * (-(data_off + len(payload)) % file_align)
             table += struct.pack("<III", noff, data_off + len(payload), len(extra))
             payload += extra
     total = data_off + len(payload)

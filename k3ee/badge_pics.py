@@ -1,0 +1,941 @@
+"""배지 뽑기 센터(미국판)의 글자가 든 그림을 한국어로 다시 그린다.
+
+레이아웃 텍스처(region_USA/layout/*.szs 안의 BFLIM)는 원본과 같은 크기의 판에 한글을 새로 그려 넣는다.
+ETC1 계열은 다시 쓰지 못하므로 RGBA8로 바꿔 쓴다(BFLIM 머리의 형식 번호를 함께 바꾼다).
+글꼴은 Noto Sans KR(OFL, 가변 글꼴의 굵기 900)을 쓴다. 그림은 빌드할 때 만들고 저장소에는 두지 않는다.
+"""
+from __future__ import annotations
+
+import os
+from collections.abc import Callable
+import struct
+from pathlib import Path
+
+from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont
+
+from k3ee import flim, sarc
+
+SCALE = 4     # 크게 그린 뒤 줄여 가장자리를 부드럽게 한다
+FONT_CANDIDATES = [os.environ.get("K3EE_KR_FONT", ""), r"C:\Windows\Fonts\NotoSansKR-VF.ttf",
+                   "/usr/share/fonts/truetype/noto/NotoSansKR-VF.ttf"]
+
+
+def font(size: int, weight: int = 900) -> ImageFont.FreeTypeFont:
+    for path in FONT_CANDIDATES:
+        if path and Path(path).exists():
+            f = ImageFont.truetype(path, size)
+            try:
+                f.set_variation_by_axes([weight])
+            except OSError:
+                pass
+            return f
+    raise FileNotFoundError("Noto Sans KR 가변 글꼴이 없다(K3EE_KR_FONT로 경로를 줄 수 있다)")
+
+
+def _mask(size, lines, px, *, spacing=0.0, shear=0.0, offset=(0, 0), align="center", weight=900, squeeze=1.0):
+    """글자 모양(L). size는 최종 크기, 그리기는 SCALE배."""
+    w, h = size[0] * SCALE, size[1] * SCALE
+    f = font(int(px * SCALE), weight)
+    img = Image.new("L", (w, h), 0)
+    d = ImageDraw.Draw(img)
+    boxes = [d.textbbox((0, 0), t, font=f) for t in lines]
+    line_h = max(b[3] - b[1] for b in boxes) * (1 + spacing)
+    total = line_h * len(lines) - max(b[3] - b[1] for b in boxes) * spacing
+    y = (h - total) / 2 + offset[1] * SCALE
+    for t, b in zip(lines, boxes):
+        tw = b[2] - b[0]
+        x = {"center": (w - tw) / 2, "left": 0, "right": w - tw}[align] + offset[0] * SCALE
+        d.text((x - b[0], y - b[1]), t, font=f, fill=255)
+        y += line_h
+    if squeeze != 1.0:
+        sq = img.resize((int(w * squeeze), h), Image.LANCZOS)
+        img = Image.new("L", (w, h), 0)
+        img.paste(sq, ((w - sq.width) // 2 + int(offset[0] * SCALE * (1 - squeeze)), 0))
+    if shear:
+        img = img.transform((w, h), Image.AFFINE, (1, shear, -shear * h / 2, 0, 1, 0), Image.BICUBIC)
+    return img
+
+
+def _grow(mask: Image.Image, radius: float) -> Image.Image:
+    r = int(round(radius * SCALE))
+    if r <= 0:
+        return mask
+    # 둥근 확장: 흐린 뒤 문턱값
+    blurred = mask.filter(ImageFilter.GaussianBlur(r * 0.6))
+    return blurred.point(lambda v: 255 if v > 24 else 0).filter(ImageFilter.GaussianBlur(SCALE * 0.4))
+
+
+def _gradient(size, top, bottom, y0=0.0, y1=1.0):
+    w, h = size
+    col = Image.new("RGB", (1, h))
+    for y in range(h):
+        t = min(1.0, max(0.0, (y / h - y0) / max(1e-6, y1 - y0)))
+        col.putpixel((0, y), tuple(int(a + (b - a) * t) for a, b in zip(top, bottom)))
+    return col.resize((w, h))
+
+
+def styled(size, lines, px, *, fill, outlines=(), glow=None, shine=None, **text):
+    """글자 그림(RGBA). fill = 색 또는 (위 색, 아래 색). outlines = 안쪽부터 (두께, 색)."""
+    mask = _mask(size, lines, px, **text)
+    big = (size[0] * SCALE, size[1] * SCALE)
+    out = Image.new("RGBA", big, (0, 0, 0, 0))
+    box = mask.getbbox() or (0, 0, big[0], big[1])
+    if glow:
+        radius, color, alpha = glow
+        total = sum(o[0] for o in outlines)
+        g = _grow(mask, total).filter(ImageFilter.GaussianBlur(radius * SCALE))
+        g = g.point(lambda v: min(255, int(v * 1.6 * alpha)))
+        out = Image.composite(Image.new("RGBA", big, color + (255,)), out, g)
+        out.putalpha(g)
+    grown = 0.0
+    layers = []
+    for width, color in outlines:
+        grown += width
+        layers.append((_grow(mask, grown), color))
+    for m, color in reversed(layers):
+        out.alpha_composite(_layer(big, color, m))
+    if isinstance(fill[0], tuple):
+        paint = _gradient(big, fill[0], fill[1], box[1] / big[1], box[3] / big[1]).convert("RGBA")
+    else:
+        paint = Image.new("RGBA", big, fill + (255,))
+    paint.putalpha(mask)
+    out.alpha_composite(paint)
+    if shine:                                   # 글자 위쪽의 밝은 띠
+        color, alpha = shine
+        band = Image.new("L", big, 0)
+        ImageDraw.Draw(band).rectangle((0, box[1], big[0], box[1] + (box[3] - box[1]) * 0.42), fill=int(255 * alpha))
+        inner = ImageChops.multiply(band, mask.filter(ImageFilter.MinFilter(SCALE * 2 + 1)))
+        out.alpha_composite(_layer(big, color, inner.filter(ImageFilter.GaussianBlur(SCALE * 0.6))))
+    return out.resize(size, Image.LANCZOS)
+
+
+def _layer(size, color, mask):
+    layer = Image.new("RGBA", size, color + (255,))
+    layer.putalpha(mask)
+    return layer
+
+
+WHITE, BLACK = (255, 255, 255), (0, 0, 0)
+YELLOW = (250, 228, 40)
+
+# 레이아웃 텍스처: (묶음, 텍스처) → 그리는 법. size는 원본의 실제 크기와 같아야 한다.
+LAYOUT = {
+    ("MgCrBonusResultTitle", "MgCrBonusTextResult"): dict(
+        lines=["결과"], px=78, fill=((255, 140, 0), (238, 40, 0)), outlines=[(3, WHITE), (5, YELLOW)],
+        shine=((255, 200, 120), 0.35)),
+    ("MgCrBonusStart", "MgCrBonusTextStart"): dict(training=True),
+    ("MgCrEftGetLotWin", "MgCrGetLotHit"): dict(
+        lines=["슈퍼", "보너스"], px=42, spacing=0.1, fill=((255, 246, 90), (246, 176, 0)),
+        outlines=[(3.2, (235, 20, 10))], glow=(3, WHITE, 0.9), shine=((255, 255, 200), 0.4)),
+    ("MgCrEftGetLotWin", "MgCrGetLotHitSmall"): dict(
+        lines=["보너스"], px=42, fill=((255, 240, 70), (246, 180, 0)), outlines=[(2.6, (20, 60, 220)), (1.2, WHITE)],
+        shine=((255, 255, 200), 0.4)),
+    ("MgCrEftGetPrize", "MgCrGetPrize1"): dict(prize="1개 획득!", px=40),
+    ("MgCrEftGetPrize", "MgCrGetPrize2"): dict(prize="2개 획득!", px=40),
+    ("MgCrEftGetPrize", "MgCrGetPrize3"): dict(prize="3개 획득!", px=40),
+    ("MgCrEftGetPrize", "MgCrGetPrize4Over"): dict(prize="잔뜩 획득!", px=46),
+    ("MgCrStart", "MgCrTextStart"): dict(
+        lines=["무료 플레이", "시작"], px=44, spacing=0.12, fill=((255, 150, 0), (240, 40, 0)),
+        outlines=[(3, WHITE), (4.5, (60, 200, 40))], shine=((255, 210, 130), 0.3)),
+    ("MgCrRsltSignD", "MgCrRsltBadgeTouch"): dict(
+        lines=["배지를 터치하세요!"], px=23, fill=WHITE, outlines=[(1.6, (70, 70, 70))], glow=(1.2, (70, 70, 70), 0.8)),
+    ("MgCrBtnPlay", "MgCrPlayTextLeft"): dict(lines=["남은", "횟수"], px=19, fill=BLACK, shear=0.18, spacing=0.02,
+                                              keep_box=True),
+    ("MgCrBtnSlotStart", "MgCrNoBaseText01"): dict(lines=["회"], px=24, fill=BLACK, shear=0.18, keep_box=True),
+    ("MgCrBtnSlotStart", "MgCrNoBaseTextStart"): dict(lines=["시작"], px=24, fill=BLACK, shear=0.18, keep_box=True),
+    ("MgCrBonusLot", "MgCrBonusLotUnit00"): dict(
+        lines=["획득"], px=24, fill=((235, 235, 235), (120, 120, 120)), outlines=[(1.8, BLACK)], glow=(1, BLACK, 0.5)),
+    ("MnTitleStartD", "MnTitleGameStart"): dict(title=("시작은", "버튼으로!"), px=19),
+    # 뽑기 기계 그림·게시물 위에 붙는 ｢New｣ 꼬리표(흰 글자, 검은 테). 3D 딱지와 같은 말로 쓴다.
+    ("CmnBoardIcon", "CmnCrPicFrameNew"): dict(lines=["신규"], px=14.5, fill=WHITE, outlines=[(1.7, BLACK)], keep_box=True),
+    ("MgPostPictureU", "CmnCrPicFrameNew"): dict(lines=["신규"], px=14.5, fill=WHITE, outlines=[(1.7, BLACK)], keep_box=True),
+}
+
+
+def _prize(size, text, px):
+    label = styled(size, [text], px, fill=((255, 245, 119), (246, 166, 0)),
+                   outlines=[(1.5, (213, 110, 0)), (1.6, (255, 241, 162))],
+                   glow=(4.4, (255, 222, 110), 0.75), shine=((255, 255, 225), 0.45))
+    curved = Image.new("RGBA", size)
+    for x in range(size[0]):
+        u = 2 * x / (size[0] - 1) - 1
+        curved.paste(label.crop((x, 0, x + 1, size[1])), (x, round(7 * u * u - 3 * u)))
+    return curved
+
+
+def _training(size):
+    out = Image.new("RGBA", size)
+    style = dict(fill=((47, 225, 255), (0, 96, 236)), outlines=[(2.7, WHITE), (3.5, YELLOW)],
+                 shine=((219, 255, 255), 0.66))
+    upper = styled((180, 66), ["연습"], 48, **style)
+    lower = styled((215, 70), ["시작"], 52, squeeze=1.22, **style)
+    _paste_rotated(out, upper, (size[0] // 2 - 1, 37), 2)
+    _paste_rotated(out, lower, (size[0] // 2 + 2, 89), 0)
+    return out
+
+
+def _box_of(img: Image.Image):
+    return img.getchannel("A").getbbox()
+
+
+def draw_layout(key, original: Image.Image, size) -> Image.Image:
+    """original = 원본의 실제 크기 그림(RGBA). 같은 크기의 한국어 그림을 돌려준다."""
+    recipe = dict(LAYOUT[key])
+    if "prize" in recipe:
+        return _prize(size, recipe["prize"], recipe["px"])
+    if "training" in recipe:
+        return _training(size)
+    if "title" in recipe:
+        return _title(original, recipe["title"], recipe["px"])
+    keep = recipe.pop("keep_box", False)
+    if keep:                                    # 원본 글자가 있던 자리(가운데)에 맞춘다
+        box = _box_of(original)
+        cx, cy = (box[0] + box[2]) / 2, (box[1] + box[3]) / 2
+        recipe["offset"] = (cx - size[0] / 2, cy - size[1] / 2)
+    return styled(size, **recipe)
+
+
+def _title(original: Image.Image, words, px):
+    """｢Press Ⓐ to begin!｣: 가운데 빈칸(Ⓐ 버튼 그림 자리)을 그대로 두고 양쪽에 글자를 놓는다."""
+    alpha = original.getchannel("A")
+    w, h = original.size
+    cols = [x for x in range(w) if alpha.crop((x, 0, x + 1, h)).getbbox()]
+    gaps = [(cols[i], cols[i + 1]) for i in range(len(cols) - 1) if cols[i + 1] - cols[i] > 12]
+    gap = max(gaps, key=lambda g: g[1] - g[0])
+    out = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    style = dict(fill=BLACK, outlines=[(1.5, WHITE)])
+    left = styled((gap[0] + 4, h), [words[0]], px, align="right", offset=(-6, 0), **style)
+    right = styled((w - gap[1] + 4, h), [words[1]], px, align="left", offset=(6, 0), **style)
+    out.alpha_composite(left, (0, 0))
+    out.alpha_composite(right, (gap[1] - 4, 0))
+    return out
+
+
+def check_texture_alignment(raw: bytes):
+    """SARC 안의 BFLIM이 모두 자기 머리에 적힌 정렬(보통 0x80) 자리에 놓였는지 확인한다."""
+    starts = sarc.file_starts(raw)
+    for name, data in sarc.read(raw).items():
+        if name.endswith(".bflim"):
+            align = struct.unpack_from("<H", data, len(data) - flim.FOOTER + 0x20)[0]
+            if align and starts[name] % align:
+                raise ValueError(f"텍스처 정렬이 어긋남: {name} @ {starts[name]:#x} (정렬 {align:#x})")
+
+
+def _recompress(original: bytes, raw: bytes) -> bytes:
+    """원본과 같은 정렬 값으로 Yaz0 압축한다. Yaz0 머리 +8의 정렬(원본은 모두 0x80)은 푼 자료를 올릴 메모리 정렬이고,
+    텍스처가 그 정렬에 기대므로 0으로 쓰면 실기에서 GPU가 멈춘다(2026-11-28 T13 5차: 로딩에서 정지, Rosalina도 안 뜸)."""
+    if original[:4] != b"Yaz0":
+        raise ValueError("Yaz0가 아님")
+    return sarc.yaz0_compress(raw, alignment=struct.unpack_from(">I", original, 8)[0])
+
+
+def localize_layout_archive(name: str, data: bytes) -> tuple[bytes, list[str]]:
+    """region_USA/layout/<name>.szs(Yaz0 SARC)의 그림을 바꾼 새 파일과 바꾼 텍스처 이름들."""
+    keys = [k for k in LAYOUT if k[0] == name]
+    if not keys:
+        return data, []
+    raw = sarc.yaz0_decompress(data)
+    files = sarc.read(raw)
+    changes = {}
+    for _, tex in keys:
+        member = f"timg/{tex}.bflim"
+        src = files[member]
+        i = flim.info(src)
+        canvas = flim.decode(src).convert("RGBA")
+        size = (i["width"], i["height"])
+        new = draw_layout((name, tex), canvas.crop((0, 0) + size), size)
+        canvas.paste(new, (0, 0))
+        # 2의 거듭제곱으로 채운 바깥쪽은 원본처럼 그림의 마지막 열·행을 늘려 채운다(옛 그림의 가장자리가 남지 않게)
+        if canvas.width > size[0]:
+            edge = canvas.crop((size[0] - 1, 0, size[0], size[1]))
+            canvas.paste(edge.resize((canvas.width - size[0], size[1])), (size[0], 0))
+        if canvas.height > size[1]:
+            edge = canvas.crop((0, size[1] - 1, canvas.width, size[1]))
+            canvas.paste(edge.resize((canvas.width, canvas.height - size[1])), (0, size[1]))
+        fmt = "RGBA8" if i["format"] in ("ETC1", "ETC1A4") else i["format"]
+        changes[member] = flim.encode(src, canvas, fmt)
+    packed = sarc.replace(raw, changes)
+    check_texture_alignment(packed)
+    return _recompress(data, packed), [t for _, t in keys]
+
+
+# ── 배경이 있는 레이아웃 텍스처: 글자 자리를 무늬 주기만큼 떨어진 곳에서 베껴 지운 뒤 새로 쓴다 ──
+def _period_fill(img: Image.Image, box, period: int, below: bool = False, feather: float = 2.0):
+    """box의 각 줄을 세로 주기 period인 무늬의 깨끗한 띠(상자 바로 위, below면 바로 아래)에서 베낀다. 가장자리는 부드럽게 섞는다."""
+    x0, y0, x1, y1 = box
+    base = y1 if below else y0 - period
+    filled = img.copy()
+    for y in range(y0, y1):
+        src = base + (y - base) % period
+        filled.paste(img.crop((x0, src, x1, src + 1)), (x0, y))
+    mask = Image.new("L", img.size, 0)
+    ImageDraw.Draw(mask).rectangle((x0 + 1, y0 + 1, x1 - 2, y1 - 2), fill=255)
+    img.paste(filled, (0, 0), mask.filter(ImageFilter.GaussianBlur(feather)))
+
+
+def _white_text_box(img: Image.Image, margin=4):
+    """밝은(흰) 글자 덩어리의 범위. 테두리 쪽 8픽셀은 보지 않는다."""
+    w, h = img.size
+    px = img.convert("RGB").load()
+    xs, ys = [], []
+    for y in range(8, h - 8):
+        for x in range(8, w - 8):
+            r, g, b = px[x, y]
+            if min(r, g, b) > 215:
+                xs.append(x)
+                ys.append(y)
+    return (min(xs) - margin, min(ys) - margin, max(xs) + margin + 1, max(ys) + margin + 1)
+
+
+def _paste_text(img: Image.Image, box, lines, px, **style):
+    size = (box[2] - box[0] + 40, box[3] - box[1] + 40)
+    text = styled(size, lines, px, **style)
+    img.alpha_composite(text, (box[0] - 20, box[1] - 20))
+
+
+def _post_button(original: Image.Image) -> Image.Image:
+    img = original.copy()
+    box = _white_text_box(img, margin=7)
+    _period_fill(img, box, 10)                                        # 체크무늬 세로 주기 10
+    _paste_text(img, box, ["Miiverse에 게시"], 21, fill=WHITE, outlines=[(1.6, (0, 110, 0))])
+    return img
+
+
+def _shutter(original: Image.Image) -> Image.Image:
+    img = original.copy()
+    box = (70, 172, 198, 201)
+    _period_fill(img, box, 29, below=True, feather=3)                 # 별무늬 세로 주기 29
+    _paste_text(img, box, ["잠시만 기다려 주세요…"], 13.5, fill=(250, 255, 240), outlines=[(1.8, (20, 150, 190))])
+    return img
+
+
+LAYOUT_BG = {
+    ("MgPostBtnPost", "MnPostBtnPost00"): _post_button,
+    ("MgPostBtnPost", "MnPostBtnPost01"): _post_button,
+    ("MgCrShutter", "MgCrShutter00"): _shutter,
+}
+_draw_plain = draw_layout
+
+
+def draw_layout(key, original, size):  # noqa: F811 — 배경이 있는 것은 따로 그린다
+    if key in LAYOUT_BG:
+        return LAYOUT_BG[key](original)
+    return _draw_plain(key, original, size)
+
+
+LAYOUT.update({k: {} for k in LAYOUT_BG})
+
+
+# ── 대화 그림(region_USA/talkpic/*.sarc.szs): 머리 없는 텍스처, 크기·형식은 TalkPic.xml에 있다 ──
+import re  # noqa: E402
+
+from k3ee import ctrtex  # noqa: E402
+
+TALK_FORMATS = {"Etc1": "ETC1", "Etc1_a4": "ETC1A4", "Rgb565": "RGB565", "Rgba4": "RGBA4"}
+
+
+def _home_button_guide(img: Image.Image) -> Image.Image:
+    """｢Press the [HOME] to return to the arcade.｣ → ｢[HOME] 버튼을 누르면 / 센터로 돌아옵니다.｣"""
+    icon = img.crop((262, 74, 314, 132))
+    out = Image.new("RGBA", img.size, (0, 0, 0, 0))
+    orange = dict(fill=((255, 150, 0), (240, 60, 0)), outlines=[(2, WHITE)], glow=(1.2, (230, 150, 90), 0.5))
+    out.alpha_composite(icon, (112, 74))
+    out.alpha_composite(styled((200, 60), ["버튼을 누르면"], 27, align="left", **orange), (168, 76))
+    out.alpha_composite(styled((260, 50), ["센터로 돌아옵니다."], 24, **orange), (102, 128))
+    # 말풍선 이름표
+    d = ImageDraw.Draw(out)
+    d.rounded_rectangle((96, 46, 180, 66), radius=9, fill=(255, 255, 255, 255))
+    d.polygon([(132, 64), (144, 64), (138, 74)], fill=(255, 255, 255, 255))
+    out.alpha_composite(styled((84, 20), ["HOME 버튼"], 13, fill=(240, 110, 0), weight=700), (96, 46))
+    return out
+
+
+# 키 → (그리는 함수, 새 형식)
+TALKPIC = {
+    "TpOb_Intro01_Home00_320x240": (_home_button_guide, "Rgba4"),
+}
+
+
+def _decode_talkpic(xml: str, files: dict, key: str) -> Image.Image:
+    m = re.search(rf"<TalkPic Key='{key}' Arc='[^']+' Width='(\d+)' Height='(\d+)' Format='([^']+)'[^>]*Path='([^']+)'", xml)
+    img = ctrtex.decode(files[m.group(4)], int(m.group(1)), int(m.group(2)), TALK_FORMATS[m.group(3)])
+    return img.transpose(Image.FLIP_TOP_BOTTOM).convert("RGBA")
+
+
+def _talk_archive(region_dir: Path, arc: str) -> dict:
+    path = region_dir / "talkpic" / f"{arc}.sarc.szs"
+    return sarc.read(sarc.yaz0_decompress(path.read_bytes()))
+
+
+def _donor(region_dir: Path, xml: str, arc: str, files: dict, key: str) -> Image.Image:
+    """바탕으로 빌려 쓸 순정 대화 그림."""
+    donor_arc = re.search(rf"<TalkPic Key='{key}' Arc='([^']+)'", xml).group(1)
+    if donor_arc != arc:
+        if key in TALKPIC:
+            raise ValueError(f"바탕 그림 {key}도 고치는 그림이라 순서에 따라 결과가 달라진다")
+        files = _talk_archive(region_dir, donor_arc)
+    return _decode_talkpic(xml, files, key)
+
+
+def localize_talkpics(region_dir: Path) -> list[str]:
+    """region_USA 폴더(풀어 둔 RomFS 사본) 안의 대화 그림과 TalkPic*.xml을 고친다. 바꾼 키들을 돌려준다."""
+    xml_paths = [region_dir / "xml/talkpic/TalkPic.xml", region_dir / "xml/talkpic/TalkPic_Rom.xml"]
+    xml = xml_paths[0].read_text("utf8")
+    xml0 = xml
+    common = region_dir.parent / "region_common"
+    common_xml = (common / "xml/talkpic/TalkPic.xml").read_text("utf8")
+    done = []
+    by_arc: dict[str, list[str]] = {}
+    for key in TALKPIC:
+        m = re.search(rf"<TalkPic Key='{key}' Arc='([^']+)' Width='(\d+)' Height='(\d+)' Format='([^']+)'[^>]*Path='([^']+)'", xml)
+        if not m:
+            raise KeyError(key)
+        by_arc.setdefault(m.group(1), []).append(key)
+    for arc, keys in by_arc.items():
+        path = region_dir / "talkpic" / f"{arc}.sarc.szs"
+        raw = sarc.yaz0_decompress(path.read_bytes())
+        files = sarc.read(raw)
+        originals = dict(files)
+        for key in keys:
+            m = re.search(rf"(<TalkPic Key='{key}' Arc='[^']+' Width=')(\d+)(' Height=')(\d+)(' Format=')([^']+)('[^>]*Path=')([^']+)'", xml)
+            width, height, fmt, member = int(m.group(2)), int(m.group(4)), m.group(6), m.group(8)
+            draw, new_fmt = TALKPIC[key]
+            img = ctrtex.decode(files[member], width, height, TALK_FORMATS[fmt]).transpose(Image.FLIP_TOP_BOTTOM)
+            if key == DAILY_STICKER:
+                reference = _decode_talkpic(common_xml, _talk_archive(common, arc), key)
+                new = draw(img.convert("RGBA"), reference)
+            elif getattr(draw, "needs", None):       # 같은 묶음의 다른 그림(원본)을 바탕으로 빌려 쓰는 그림
+                donors = {name: _donor(region_dir, xml0, arc, originals, name) for name in draw.needs}
+                new = draw(img.convert("RGBA"), donors)
+            else:
+                new = draw(img.convert("RGBA"))
+            files[member] = ctrtex.encode(new.transpose(Image.FLIP_TOP_BOTTOM), TALK_FORMATS[new_fmt])
+            xml = xml[:m.start(6)] + new_fmt + xml[m.end(6):]
+            done.append(key)
+        packed = sarc.replace(raw, {k: v for k, v in files.items()})
+        path.write_bytes(_recompress(path.read_bytes(), packed))
+    for p in xml_paths:
+        p.write_text(xml, "utf8", newline="")
+    return done
+
+
+def localize_region(region_dir: Path) -> dict:
+    """풀어 둔 region_USA 폴더를 그 자리에서 한국어 그림으로 바꾼다."""
+    report = {"layout": [], "talkpic": []}
+    for name in sorted({k[0] for k in LAYOUT}):
+        path = region_dir / "layout" / f"{name}.szs"
+        data, changed = localize_layout_archive(name, path.read_bytes())
+        path.write_bytes(data)
+        report["layout"] += [f"{name}/{t}" for t in changed]
+    report["talkpic"] = localize_talkpics(region_dir)
+    return report
+
+
+# ── 본체 화면을 찍은 대화 그림: 한국판 화면 사진(modules/badge-arcade/pics/)으로 바꾼다 ──
+PICS = Path(__file__).resolve().parents[1] / "modules" / "badge-arcade" / "pics"
+SCREEN_X, SCREEN_Y = 96, 8    # 512×256 판 안에서 320×240 화면이 놓이는 자리(가운데)
+DIM = (120, 108, 48)          # 원본이 화면을 어둡게 덮는 색(올리브)
+
+
+def _arrow_mask(original: Image.Image, box) -> Image.Image:
+    """원본의 노란 화살표(파란 테두리)만 골라낸 마스크."""
+    mask = Image.new("L", original.size, 0)
+    src = original.convert("RGB").load()
+    out = mask.load()
+    for y in range(box[1], box[3]):
+        for x in range(box[0], box[2]):
+            r, g, b = src[x, y]
+            yellow = r > 200 and g > 170 and b < 150
+            blue = b > 130 and b > r + 50
+            if yellow or blue:
+                out[x, y] = 255
+    return mask.filter(ImageFilter.MaxFilter(3)).filter(ImageFilter.GaussianBlur(0.6))
+
+
+def _screen_guide(original: Image.Image, shot_name: str, highlight, arrow_box, radius=14, sample=(4, 60),
+                  inner=None, glow=13) -> Image.Image:
+    """화면 사진을 원본처럼 어둡게 덮고 highlight(화면 좌표의 둥근 사각형) 버튼만 밝게 남긴 뒤 원본의 화살표를 얹는다.
+
+    밝기는 원본에서 잰다: 바탕은 sample 점, 버튼 안은 inner 점(글자·그림이 없는 자리)의 원본/사진 비율.
+    버튼 둘레의 빛 번짐(glow 픽셀)은 원본의 그 자리를 그대로 쓴다(글자가 없는 곳이다)."""
+    shot = Image.open(PICS / shot_name).convert("RGB")
+    base = original.convert("RGB").crop((SCREEN_X, SCREEN_Y, SCREEN_X + 320, SCREEN_Y + 240))
+
+    def match(point):
+        want, have = base.getpixel(point), shot.getpixel(point)
+        return Image.merge("RGB", [band.point(lambda v, w=w, h=h: min(255, int(v * w / max(1, h))))
+                                   for band, w, h in zip(shot.split(), want, have)])
+
+    keep = Image.new("L", shot.size, 0)
+    ImageDraw.Draw(keep).rounded_rectangle(highlight, radius=radius, fill=255)
+    ring = keep.filter(ImageFilter.MaxFilter(2 * glow + 1)).filter(ImageFilter.GaussianBlur(2))
+    screen = match(sample)
+    screen.paste(base, (0, 0), ring)                                   # 원본의 빛 번짐
+    screen.paste(match(inner) if inner else shot, (0, 0), keep.filter(ImageFilter.GaussianBlur(0.8)))
+    out = original.convert("RGB")
+    out.paste(screen, (SCREEN_X, SCREEN_Y))
+    out.paste(original.convert("RGB"), (0, 0), _arrow_mask(original, arrow_box))
+    return out.convert("RGBA")
+
+
+def _nnid_settings(original: Image.Image) -> Image.Image:
+    return _screen_guide(original, "kr_settings_main.png", (9, -20, 310, 31), (215, 36, 300, 136), inner=(296, 10))
+
+
+TALKPIC["TpOb_nnid_Home01_320x240"] = (_nnid_settings, "Rgb565")
+
+
+# ── HOME 메뉴 화면을 찍은 대화 그림: 원본 그림(테마·배지 배치 그대로)에서 영어 글자만 지우고 한국판 HOME 문구를 쓴다 ──
+UI_INK = (40, 40, 40)
+
+
+def _row_fill(img: Image.Image, box, sample_x: int, protect: Image.Image | None = None):
+    """box의 각 줄을 같은 줄의 sample_x 색으로 칠한다(가로로 고른 바탕용). protect(L)가 밝은 곳은 그대로 둔다."""
+    px = img.load()
+    keep = protect.load() if protect else None
+    for y in range(box[1], box[3]):
+        color = px[sample_x, y]
+        for x in range(box[0], box[2]):
+            if keep is None or keep[x, y] < 40:
+                px[x, y] = color
+
+
+def _ui_text(img: Image.Image, center, lines, px, protect: Image.Image | None = None, ink=UI_INK, spacing=0.12):
+    """본체 메뉴 글자(가운데 맞춤, 굵기 보통). protect가 밝은 곳(화살표)은 덮지 않는다."""
+    size = (240, 80)
+    text = styled(size, lines, px, fill=ink, weight=500, spacing=spacing)
+    layer = Image.new("RGBA", img.size, (0, 0, 0, 0))
+    layer.alpha_composite(text, (int(center[0] - size[0] / 2), int(center[1] - size[1] / 2)))
+    if protect:
+        alpha = ImageChops.multiply(layer.getchannel("A"), protect.point(lambda v: 255 - v))
+        layer.putalpha(alpha)
+    img.alpha_composite(layer)
+
+
+def _shot(name: str) -> Image.Image:
+    """한국판 화면 사진을 512×256 판의 화면 자리에 놓은 것(나머지는 투명)."""
+    canvas = Image.new("RGBA", (512, 256), (0, 0, 0, 0))
+    canvas.paste(Image.open(PICS / name).convert("RGBA"), (SCREEN_X, SCREEN_Y))
+    return canvas
+
+
+def _paste_matched(img: Image.Image, shot: Image.Image, box, sample, protect=None, boost=1.0):
+    """box(판 좌표)를 한국판 사진의 같은 자리로 바꾼다. 원본이 어둡게 덮인 곳이면 sample 점의 밝기 비율만큼 같이 어둡게 한다.
+    boost > 1이면 먼저 글자를 진하게 한다(한국판 사진에서 흐리게 꺼져 있던 항목용)."""
+    patch = shot.crop(box).convert("RGB")
+    if boost != 1.0:
+        patch = patch.point(lambda v: max(0, int(255 - (255 - v) * boost)))
+    want, have = img.convert("RGB").getpixel(sample), shot.convert("RGB").getpixel(sample)
+    bands = [band.point(lambda v, w=w, h=h: min(255, int(v * w / max(1, h)))) for band, w, h in zip(patch.split(), want, have)]
+    patch = Image.merge("RGB", bands).convert("RGBA")
+    mask = Image.new("L", patch.size, 255)
+    if protect:
+        mask = protect.crop(box).point(lambda v: 255 - v)
+    img.paste(patch, box[:2], mask)
+
+
+def _palette_menu(original: Image.Image) -> Image.Image:
+    """배지 장식 화면의 스패너 메뉴(MyHMTutorial03): 원본(테마·화살표·어두운 덮개)에 한국판 화면 사진의 글자 줄을 옮긴다."""
+    img = original.copy()
+    shot = _shot("kr_palette_menu.png")
+    X, Y = SCREEN_X, SCREEN_Y
+    arrow = _arrow_mask(original, (X + 130, 70, X + 205, 139)).filter(ImageFilter.MaxFilter(3))
+    for (y0, y1), boost in (((12, 48), 1.0), ((74, 100), 4.0), ((123, 150), 1.0), ((162, 189), 1.0)):
+        box = (X + 101, Y + y0, X + 256, Y + y1)
+        _paste_matched(img, shot, box, (X + 99, Y + (y0 + y1) // 2), arrow, boost)
+    return img
+
+
+def _folder_guide(original: Image.Image) -> Image.Image:
+    """｢배지를 폴더 위에 놓으면 장식됩니다｣ 말풍선(MyHMTutorial04): 한국판 화면 사진의 말풍선 안쪽을 옮긴다."""
+    img = original.copy()
+    shot = _shot("kr_folder_guide.png")
+    box = (SCREEN_X + 62, SCREEN_Y + 2, SCREEN_X + 258, SCREEN_Y + 64)
+    img.paste(shot.crop(box), box[:2])
+    return img
+
+
+def _system_transfer(original: Image.Image) -> Image.Image:
+    """본체 설정 → 기타 설정의 ｢소프트웨어와 데이터 이사｣(desk_Move00)."""
+    return _screen_guide(original, "kr_settings_other4.png", (37, 148, 283, 186), (225, 70, 296, 156), radius=19, sample=(160, 225), inner=(100, 152))
+
+
+TALKPIC["TpOb_RetnHall_MyHMTutorial03_320x240"] = (_palette_menu, "Rgb565")
+TALKPIC["TpOb_RetnHall_MyHMTutorial04_320x240"] = (_folder_guide, "Rgb565")
+TALKPIC["TpOb_desk_Move00_320x240"] = (_system_transfer, "Rgb565")
+
+
+# ── 앱 화면을 찍은 대화 그림: 바탕은 그대로 두고 글자만 한국어(이 모듈의 번역과 같은 말)로 바꾼다 ──
+def _text_left(img: Image.Image, pos, text, px, ink, weight=500, outline=None):
+    """(x, 세로 가운데 y)에서 왼쪽 맞춤으로 쓴다. 쓴 글자의 오른쪽 끝 x를 돌려준다."""
+    size = (int(px * (len(text) + 2)), int(px * 2.4))
+    layer = styled(size, [text], px, fill=ink, weight=weight, align="left", outlines=outline or ())
+    box = layer.getchannel("A").getbbox()
+    img.alpha_composite(layer, (int(pos[0] - box[0]), int(pos[1] - size[1] / 2)))
+    return pos[0] + box[2] - box[0]
+
+
+def _darkest(img: Image.Image, box):
+    """box 안에서 가장 어두운 색(원래 글자 색을 알아낼 때)."""
+    pixels = list(img.crop(box).convert("RGB").getdata())
+    return min(pixels, key=sum)
+
+
+def _info_menu(dx: int, dy: int):
+    """안내 창구의 선택지 말풍선. 320×240판 좌표 기준이고 256×192판은 (dx, dy)만큼 옮겨져 있다."""
+    def draw(original: Image.Image) -> Image.Image:
+        img = original.copy()
+        white = img.getpixel((326 + dx, 37 + dy))
+        right = min(339 + dx, img.width - 8)
+        pill = img.getpixel((262 + dx, 51 + dy))
+        ImageDraw.Draw(img).rectangle((203 + dx, 30 + dy, right, 103 + dy), fill=white)
+        lines = ["자세히 알고 싶어요!", "제 배지 상자요.", "다른 설정이요.", "홀로 갈게요."]
+        for i, line in enumerate(lines):
+            cy = 37 + dy + i * 19
+            if i == 1:
+                probe = Image.new("RGBA", img.size, (0, 0, 0, 0))
+                end = _text_left(probe, (214 + dx, cy), line, 12, UI_INK)
+                ImageDraw.Draw(img).rounded_rectangle((208 + dx, cy - 9, end + 6, cy + 9), radius=9, fill=pill)
+                ImageDraw.Draw(img).polygon([(204 + dx, cy - 3), (207 + dx, cy - 3), (207 + dx, cy - 5), (211 + dx, cy),
+                                             (207 + dx, cy + 5), (207 + dx, cy + 3), (204 + dx, cy + 3)], fill=(0, 0, 0, 255))
+            _text_left(img, (214 + dx, cy), line, 12, UI_INK)
+        return img
+    return draw
+
+
+def _hall_buttons(original: Image.Image) -> Image.Image:
+    """홀 아래 화면의 ｢Ⓨ 배지 장식하기｣ ｢Ⓧ 컬렉션 보기｣ 버튼(둘 중 하나가 밝게 켜진 그림 두 장)."""
+    img = original.copy()
+    inks = {False: ((32, 28, 100), (100, 20, 28)), True: ((20, 40, 215), (222, 28, 28))}
+    for i, (box, sample_x, text) in enumerate((((138, 16, 240, 43), 243, "배지 장식하기"), ((290, 16, 405, 43), 407, "컬렉션 보기"))):
+        bright = sum(original.convert("RGB").getpixel((sample_x, 29))) > 450
+        _row_fill(img, box, sample_x)
+        _text_left(img, (box[0] + 3, 29), text, 14.5, inks[bright][i], weight=700, outline=[(1.0, WHITE)] if bright else None)
+    return img
+
+
+TALKPIC.update({
+    "TpOb_crover_Info01_320x240": (_info_menu(0, 0), "Rgba4"),
+    "TpOb_crover_Info01_256x192": (_info_menu(-90, 22), "Rgba4"),
+    "TpOb_crover_Book_320x240": (_hall_buttons, "Rgb565"),
+    "TpOb_Intro01_Arrow00info_320x240": (_hall_buttons, "Rgb565"),
+})
+
+
+def _relabel(img: Image.Image, box, sample_x, text: str, px: float, *, align="left", weight=500, ink=None, fill=None):
+    """작은 라벨 바꾸기: box 안에서 바탕과 다른 화소를 원래 글자로 보고 그 자리·세로 가운데·색을 잰 뒤,
+    지우고 같은 자리에 새 글자를 쓴다. 바탕은 같은 줄의 sample_x 색이고, fill을 주면 그 한 가지 색이다."""
+    px_map = img.convert("RGB").load()
+    found = []
+    for y in range(box[1], box[3]):
+        base = fill or px_map[sample_x, y]
+        for x in range(box[0], box[2]):
+            c = px_map[x, y]
+            d = sum(abs(a - b) for a, b in zip(c, base))
+            if d > 90:
+                found.append((d, x, y, c))
+    if not found:
+        raise ValueError(f"라벨을 찾지 못함: {text} {box}")
+    ys, xs = [f[2] for f in found], [f[1] for f in found]
+    cy = (min(ys) + max(ys) + 1) / 2
+    ink = ink or max(found)[3]                   # 바탕과 가장 다른 색 = 글자 색
+    if fill:
+        ImageDraw.Draw(img).rectangle((box[0], box[1], box[2] - 1, box[3] - 1), fill=fill)
+    else:
+        _row_fill(img, box, sample_x)
+    if align == "left":
+        _text_left(img, (min(xs), cy), text, px, ink, weight=weight)
+    else:
+        probe = Image.new("RGBA", img.size, (0, 0, 0, 0))
+        width = _text_left(probe, (0, cy), text, px, ink, weight=weight)
+        _text_left(img, (max(xs) + 1 - width, cy), text, px, ink, weight=weight)
+    return ink
+
+
+def _label_top(img: Image.Image, x: int) -> int:
+    """아래쪽 라벨 줄(｢Badges｣)의 첫 글자 줄: x열을 172부터 내려가며 바탕(46열)과 달라지는 첫 y."""
+    px_map = img.convert("RGB").load()
+    for y in range(172, 196):
+        if sum(abs(a - b) for a, b in zip(px_map[x, y], px_map[46, y])) > 60 or                 sum(abs(a - b) for a, b in zip(px_map[x - 6, y], px_map[46, y])) > 60:
+            return y
+    raise ValueError("라벨 줄을 찾지 못함")
+
+
+def _exporter_small(pill):
+    """배지 상자 정리 화면(256×192판 6장): 아래의 ｢배지｣ ｢분류｣ 라벨과 Ⓐ 말풍선(넣기/빼기)."""
+    def draw(original: Image.Image) -> Image.Image:
+        img = original.copy()
+        top = _label_top(img, 20)                      # 라벨 줄은 그림마다 몇 픽셀씩 다르다
+        slate = (98, 108, 150)
+        ink = _relabel(img, (198, top - 1, 246, top + 11), 196, "분류", 8.5, align="right")
+        _relabel(img, (12, top - 1, 44, top + 11), 46, "배지", 8.5, ink=ink)
+        box, sample_x, text, fill = pill
+        _relabel(img, box, sample_x, text, 8.5, ink=(30, 30, 30), fill=fill)
+        return img
+    return draw
+
+
+def _exporter_confirm(original: Image.Image) -> Image.Image:
+    """배지 상자 정리의 확인 화면(320×240판): 세트 이름, ｢배지｣, ｢돌아가기｣, ｢Ⓧ 확정｣."""
+    img = original.copy()
+    _row_fill(img, (165, 16, 346, 44), 160)
+    _ui_text(img, (256, 30), ["슈퍼 마리오브라더스"], 15, ink=(24, 24, 130))
+    _relabel(img, (193, 56, 256, 73), 262, "배지", 11)
+    _relabel(img, (113, 221, 160, 246), 108, "돌아가기", 13)
+    _relabel(img, (270, 219, 352, 247), 356, "확정", 18, weight=700)
+    return img
+
+
+def _my_home_buttons(original: Image.Image) -> Image.Image:
+    """마이 HOME 메뉴 그림 아래의 ｢Ⓨ 불러오기｣ ｢Ⓧ 덮어쓰기｣."""
+    img = original.copy()
+    _relabel(img, (80, 193, 108, 210), 112, "불러오기", 8.5)
+    _relabel(img, (151, 192, 204, 211), 205, "덮어쓰기", 8.5)
+    return img
+
+
+def _one_badge(original: Image.Image) -> Image.Image:
+    """같은 배지를 여러 개 모아도 한 종류로 집계됨을 보여준다."""
+    img = original.copy()
+    _period_fill(img, (203, 88, 289, 158), 10, below=True)
+    red = dict(fill=((255, 96, 20), (240, 40, 0)), outlines=[(2.4, WHITE)], glow=(1.2, (150, 130, 20), 0.35))
+    img.alpha_composite(styled((96, 34), ["배지"], 24, **red), (200, 86))
+    img.alpha_composite(styled((96, 46), ["1종"], 36, **red), (200, 114))
+    return img
+
+
+TALKPIC.update({
+    "TpOb_crover_CExporter00_256x192": (_exporter_small(((42, 134, 73, 145), None, "빼기", (198, 240, 252))), "Rgba4"),
+    "TpOb_crover_CExporter01_256x192": (_exporter_small(((42, 134, 73, 145), None, "빼기", (198, 240, 252))), "Rgba4"),
+    **{f"TpOb_crover_CExporter0{n}_256x192": (_exporter_small(((29, 93, 50, 104), 51, "넣기", None)), "Rgba4") for n in (2, 3, 4, 5)},
+    "TpOb_crover_CExporter05_320x240": (_exporter_confirm, "Rgb565"),
+    "TpOb_crover_MyHM_256x192": (_my_home_buttons, "Rgba4"),
+    "TpOb_crover_HMBadgeCase02_320x240": (_one_badge, "Rgb565"),
+})
+
+
+# ── 큰 글자가 그림 위에 얹힌 대화 그림 ──
+def _pattern_repair(original: Image.Image, mask: Image.Image, bounds: tuple[int, int, int, int],
+                    offsets: list[tuple[int, int]], *, reference: Image.Image | None = None,
+                    reference_mask: Image.Image | None = None,
+                    valid: Callable[[tuple[int, ...]], bool] | None = None) -> Image.Image:
+    """빈 곳은 원본/참조 그림의 같은 위상에서 가까운 깨끗한 화소를 골라 메운다."""
+    img = original.copy()
+    dst, src, remove = img.load(), original.load(), mask.load()
+    alt = reference.load() if reference is not None else None
+    blocked = reference_mask.load() if reference_mask is not None else None
+    left, top, right, bottom = bounds
+
+    for y in range(top, bottom):
+        for x in range(left, right):
+            if not remove[x, y]:
+                continue
+            if alt is not None and not blocked[x, y] and (valid is None or valid(alt[x, y])):
+                dst[x, y] = (*alt[x, y][:3], src[x, y][3])
+                continue
+            for dx, dy in offsets:
+                sx, sy = x + dx, y + dy
+                if not (left <= sx < right and top <= sy < bottom):
+                    continue
+                if not remove[sx, sy] and (valid is None or valid(src[sx, sy])):
+                    dst[x, y] = (*src[sx, sy][:3], src[x, y][3])
+                    break
+                if alt is not None and not blocked[sx, sy] and (valid is None or valid(alt[sx, sy])):
+                    dst[x, y] = (*alt[sx, sy][:3], src[x, y][3])
+                    break
+    return img
+
+
+def _color_mask(img: Image.Image, box: tuple[int, int, int, int],
+                ink: Callable[[tuple[int, ...]], bool], grow: int = 1) -> Image.Image:
+    """글자색과 테두리의 압축 번짐을 포함한 마스크."""
+    mask = Image.new("L", img.size)
+    px, mark = img.load(), mask.load()
+    for y in range(box[1], box[3]):
+        for x in range(box[0], box[2]):
+            if ink(px[x, y]):
+                mark[x, y] = 255
+    return mask.filter(ImageFilter.MaxFilter(grow * 2 + 1))
+
+
+def _line(parts, height: int, gap: int = 0) -> Image.Image:
+    """크기가 다른 글자 조각((글자, 크기, styled 옵션) …)을 아랫선에 맞춰 한 줄로 잇는다."""
+    pieces = []
+    for text, px, style in parts:
+        im = styled((int(px * (len(text) + 1.5)), height), [text], px, **style)
+        box = im.getchannel("A").getbbox()
+        pieces.append(im.crop((box[0], 0, box[2], height)).crop((0, 0, box[2] - box[0], height)) if box else im)
+        pieces[-1].info["bottom"] = box[3]
+    width = sum(p.width for p in pieces) + gap * (len(pieces) - 1)
+    out = Image.new("RGBA", (width, height), (0, 0, 0, 0))
+    base = max(p.info["bottom"] for p in pieces)
+    x = 0
+    for piece in pieces:
+        out.alpha_composite(piece, (x, base - piece.info["bottom"]))
+        x += piece.width + gap
+    return out
+
+
+def _maintenance(original: Image.Image) -> Image.Image:
+    """토끼 그림에서 떨어진 왼쪽 띠에서 같은 위상의 대각선 무늬를 빌린다."""
+    img = original.copy()
+    px, dst = original.load(), img.load()
+    for y in range(64, 117):
+        for x in range(113, 399):
+            sx = 112 + (x + 128 - y - 112) % 34
+            dst[x, y] = px[sx, 128]
+    cream = dict(fill=(248, 242, 226), outlines=[(1.6, (58, 48, 44))])
+    gold = dict(fill=(255, 224, 150), outlines=[(1.6, (58, 48, 44))])
+    # 두 색을 쓰되 하나의 문장으로 보이도록 '중입니다'의 간격을 붙인다.
+    line = _line([("지금은", 21, cream), ("점검 중입니다.", 21, gold)], 33, gap=5)
+    img.alpha_composite(line, (256 - line.width // 2, 56))
+    second = styled((300, 34), ["나중에 다시 와 주세요!"], 21, **cream)
+    img.alpha_composite(second, (106, 85))
+    return img
+
+
+def _fit_dim(bright: Image.Image, dim: Image.Image, box):
+    """dim ≈ a·bright + b (색마다)를 box에서 최소제곱으로 맞춘다."""
+    result = []
+    for b_band, d_band in zip(bright.convert("RGB").crop(box).split(), dim.convert("RGB").crop(box).split()):
+        xs, ys = list(b_band.getdata()), list(d_band.getdata())
+        n = len(xs)
+        mx, my = sum(xs) / n, sum(ys) / n
+        var = sum((x - mx) ** 2 for x in xs) or 1
+        a = sum((x - mx) * (y - my) for x, y in zip(xs, ys)) / var
+        result.append((a, my - a * mx))
+    return result
+
+
+def _case_slogan(donor_name: str, box, fit_box, parts, at):
+    """배지 케이스 그림 위의 큰 글자(｢1,000 Badges｣ 등). 글자 밑의 바탕은 같은 화면의 글자 없는 그림(donor)을
+    이 그림의 어두운 정도에 맞춰 가져온다."""
+    def draw(original: Image.Image, donors) -> Image.Image:
+        img = original.copy()
+        donor = donors[donor_name]
+        patch = donor.convert("RGB").crop(box)
+        bands = [band.point(lambda v, a=a, b=b: max(0, min(255, int(a * v + b))))
+                 for band, (a, b) in zip(patch.split(), _fit_dim(donor, original, fit_box))]
+        img.paste(Image.merge("RGB", bands), box[:2])
+        line = _line(parts, 60)
+        shadow = Image.new("RGBA", line.size, (0, 0, 0, 0))
+        shadow.paste((0, 0, 0, 90), (0, 0), line.getchannel("A").filter(ImageFilter.GaussianBlur(1.5)))
+        img.alpha_composite(shadow, (at[0] + 1, at[1] + 2))
+        img.alpha_composite(line, at)
+        return img
+    draw.needs = [donor_name]
+    return draw
+
+
+_RED = dict(fill=((255, 150, 30), (240, 30, 0)), outlines=[(2.6, WHITE)], shine=((255, 220, 150), 0.3))
+_BLUE = dict(fill=((40, 200, 255), (0, 70, 225)), outlines=[(2.6, WHITE)], shine=((200, 240, 255), 0.3))
+
+TALKPIC.update({
+    "TpOb_Hallad_Maintenance_320x156": (_maintenance, "Rgb565"),
+    "TpOb_crover_HMBadgeCase01_320x240": (_case_slogan(
+        "TpOb_Intro01_HMNormal01_320x240", (100, 116, 360, 184), (100, 188, 410, 240),
+        [("배지 ", 27, _RED), ("1,000", 46, _RED), ("종", 27, _RED)], (104, 112)), "Rgb565"),
+    "TpOb_crover_HMBadgeCase04_320x240": (_case_slogan(
+        "TpOb_Intro01_HMNormal01_320x240", (118, 100, 356, 170), (100, 188, 410, 240),
+        [("분류 ", 27, _BLUE), ("100", 46, _BLUE), ("개", 27, _BLUE)], (124, 104)), "Rgb565"),
+})
+
+
+def _paste_rotated(img: Image.Image, layer: Image.Image, center, angle: float):
+    """작은 글자 그림을 제 가운데를 축으로 돌려 center에 얹는다."""
+    turned = layer.rotate(angle, resample=Image.BICUBIC, expand=True)
+    img.alpha_composite(turned, (int(center[0] - turned.width / 2), int(center[1] - turned.height / 2)))
+
+
+DAILY_STICKER = "TpOb_crbonus_Day00_400x240"
+
+
+def _daily_label(original: Image.Image, reference: Image.Image | None, box: tuple[int, int, int, int],
+                 ink_box: tuple[int, int, int, int], center: tuple[int, int], px: int,
+                 *, guard_alpha: bool = False, shutter_ink: bool = False) -> Image.Image:
+    """두 지역판에서 같은 좌표의 빗금을 빌리고, 겹치는 획 자리는 빗금 방향으로 따라가 메운다."""
+    def blue(color):
+        r, g, b, a = color
+        return a >= 180 and r < min(99, g // 2 + 7) and g >= 56 and b >= g + 32
+
+    def yellow(c):
+        return c[0] >= 105 and c[1] >= 102 and c[0] >= c[2] + 25
+
+    mask = _color_mask(original, ink_box, yellow, grow=3)
+    ref_mask = _color_mask(reference, ink_box, yellow, grow=3) if reference is not None else None
+    different = None
+    if reference is not None:
+        r, g, b = ImageChops.difference(original.convert("RGB"), reference.convert("RGB")).split()
+        different = ImageChops.lighter(ImageChops.lighter(r, g), b)
+
+    if guard_alpha:
+        alpha = original.getchannel("A").point(lambda v: 255 if v >= 192 else 0)
+        edge = ImageChops.subtract(alpha, alpha.filter(ImageFilter.MinFilter(23)))
+        extent = alpha.getbbox()
+        rim = _color_mask(original, extent, yellow, grow=0)
+        if reference is not None:
+            rim = ImageChops.multiply(rim, _color_mask(reference, extent, yellow, grow=0))
+        rim = ImageChops.multiply(rim, edge).filter(ImageFilter.MaxFilter(5))
+        if different is not None:
+            # 테 가까이에 있는 원래 글자의 크림색 돌출부는 노란 테와 다르다.
+            cream = _color_mask(original, ink_box, lambda c: yellow(c) and c[2] >= 110, grow=0)
+            rim = ImageChops.subtract(rim, ImageChops.multiply(cream, different.point(lambda v: 255 if v > 65 else 0)))
+        mask = ImageChops.subtract(ImageChops.multiply(mask, alpha), rim)
+        if reference is not None:
+            # 'O'의 왼쪽 흰 반사는 가장자리에 붙어 있어 따로 같은 좌표의 파랑을 확인한다.
+            left_highlight = (131, 100, 140, 113)
+            white = _color_mask(original, left_highlight, lambda c: min(c[:3]) >= 153, grow=0)
+            clean_ref = _color_mask(reference, left_highlight, blue, grow=0)
+            detail = ImageChops.multiply(ImageChops.multiply(white, clean_ref), alpha)
+            mask = ImageChops.lighter(mask, detail)
+            ref_mask = ImageChops.subtract(ref_mask, detail)
+    elif different is not None:
+        # 셔터의 순정 테두리와 그림자는 두 지역에서 같은 RGB다.
+        changed = different.point(lambda v: 255 if v > 4 else 0)
+        mask = ImageChops.multiply(mask, changed.filter(ImageFilter.MaxFilter(3)))
+    offsets = [(round(i * 0.9) * sign, i * sign) for i in range(1, box[3] - box[1]) for sign in (-1, 1)]
+    img = _pattern_repair(original, mask, box, offsets, reference=reference, reference_mask=ref_mask, valid=blue)
+    if shutter_ink:
+        # ETC1에서 작은 글자의 청색 성분을 너무 낮추면 경계의 대비가 줄어든다.
+        style = dict(fill=(255, 252, 160), outlines=[(0.95, (7, 37, 91))])
+    else:
+        style = dict(fill=((255, 246, 113), (255, 217, 47)),
+                     outlines=[(px / 13, (39, 74, 151)), (px / 23, (12, 48, 126))],
+                     shine=((255, 255, 201), 0.37))
+    label = styled((round(px * 5.4), round(px * 1.65)), ["하루 한 번"], px, **style)
+    _paste_rotated(img, label, center, 13)
+    return img
+
+
+def _once_a_day(original: Image.Image, reference: Image.Image) -> Image.Image:
+    """대화 그림의 파란 딱지. 북미판 공통 RomFS에도 일본판 그림이 들어 있다."""
+    return _daily_label(original, reference, (125, 87, 260, 184), (129, 90, 256, 182), (192, 132), 29, guard_alpha=True)
+
+
+def _free_today(original: Image.Image, donors) -> Image.Image:
+    """｢Today Only!｣ 말풍선과 ｢Free｣. 글자 밑 바탕은 글자 없는 같은 그림(Price01)에서 가져온다."""
+    img = original.copy()
+    donor = donors["TpOb_Intro01_Price01_256x154"]
+    box = (56, 104, 208, 178)
+    img.paste(donor.crop(box), box[:2])
+    gold = dict(fill=((255, 250, 200), (255, 205, 60)), outlines=[(2.2, (200, 100, 0)), (1.2, (255, 240, 170))],
+                glow=(1.0, (120, 60, 0), 0.5))
+    _paste_rotated(img, styled((150, 60), ["무료"], 44, **gold), (132, 138), 6)
+    # 말풍선 안쪽을 정리하고 바깥 윤곽과 그림자를 보존한다.
+    bubble = Image.new("L", img.size)
+    ImageDraw.Draw(bubble).polygon(
+        [(18, 81), (22, 74), (35, 71), (53, 64), (78, 62), (93, 58),
+         (110, 54), (118, 54), (123, 61), (124, 69), (120, 80), (104, 88),
+         (87, 92), (67, 96), (43, 102), (29, 100), (21, 94)], fill=255,
+    )
+    img.paste((246, 239, 231, 255), (0, 0, img.width, img.height), bubble)
+    note = styled((104, 36), ["오늘만!"], 23, fill=(255, 225, 0), outlines=[(1.7, (20, 30, 120))])
+    _paste_rotated(img, note, (70, 76), 11)
+    return img
+
+
+_free_today.needs = ["TpOb_Intro01_Price01_256x154"]
+TALKPIC.update({
+    DAILY_STICKER: (_once_a_day, "Rgba4"),
+    "TpOb_Intro01_Price02_256x154": (_free_today, "Rgba4"),
+})

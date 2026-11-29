@@ -7,6 +7,11 @@
 - 우리 것이 아닌 RomFS 파일과 경로가 겹치면 덮어쓰지 않고 알린다(`force`일 때만 PC에 백업한 뒤 덮어쓴다).
 - 바꾸거나 지우기 전의 SD 파일은 모두 PC의 백업 폴더에 같은 경로로 복사한다.
 - 되돌리기는 매니페스트에 적힌 우리 파일을 지우고 `code.ips.before-k3ee`를 `code.ips`로 되돌린다.
+- 병합한 뒤 다른 프로젝트가 `code.ips`를 새로 쓰면(업데이트) 그 파일을 새 보관본으로 삼아 다시 합치고, 지웠으면(제거)
+  보관본을 되살리지 않고 치운다. 본체의 관리 앱(apps/k3ee-manager/source/core/luma.c)도 같은 규칙으로 같은 매니페스트를 쓴다.
+- 공존 대상(companion, 예: k3ee.zone_compat.SatellaZone)이 SD에 설치돼 있으면 그에 맞춘 파일로 바꿔 쓴다. 그쪽 파일이
+  우리 경로(`adopt`)에 있으면 충돌로 보지 않고 `<경로>.before-k3ee`로 보관한 뒤 병합본을 쓰며, 다시 설치·업데이트해
+  덮이면 새 파일을 보관본으로 삼는다. 되돌리기는 code.ips와 같은 규칙으로 보관본을 돌려놓는다.
 """
 
 from __future__ import annotations
@@ -17,7 +22,7 @@ import shutil
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from .ips import merge_ips
+from .ips import apply_ips, merge_ips
 
 MANIFEST = ".k3ee-manifest.json"
 BASE_SUFFIX = ".before-k3ee"
@@ -35,11 +40,13 @@ class Report:
     merged: list[str] = field(default_factory=list)
     conflicts: list[str] = field(default_factory=list)
     backed_up: list[str] = field(default_factory=list)
+    notes: list[str] = field(default_factory=list)
 
     def lines(self) -> list[str]:
         out = []
         for name, items in (("씀", self.written), ("병합", self.merged), ("그대로", self.unchanged),
-                            ("지움", self.removed), ("백업", self.backed_up), ("충돌(건너뜀)", self.conflicts)):
+                            ("지움", self.removed), ("백업", self.backed_up), ("알림", self.notes),
+                            ("충돌(건너뜀)", self.conflicts)):
             out += [f"  [{name}] {x}" for x in items]
         return out
 
@@ -48,13 +55,15 @@ class Deployer:
     """`dist_titles`(빌드의 luma/titles)를 `sd_titles`(SD의 luma/titles)에 반영한다."""
 
     def __init__(self, dist_titles: Path, sd_titles: Path, backup_dir: Path, originals: dict[str, Path],
-                 *, dry_run: bool = False, force: bool = False):
+                 *, dry_run: bool = False, force: bool = False, companions: dict[str, list] | None = None):
         self.dist = dist_titles
         self.sd = sd_titles
         self.backup = backup_dir
         self.originals = originals  # 타이틀 ID(Luma 폴더 이름) → 원본 code.bin(IPS 병합용)
         self.dry = dry_run
         self.force = force
+        # 타이틀 ID → 공존 대상들. 각각 name, adopt(경로들), active(SD 타이틀 폴더), overrides(wanted, theirs)를 갖는다
+        self.companions = companions or {}
         self.report = Report()
 
     # ── 공통 ─────────────────────────────────────────────
@@ -66,7 +75,9 @@ class Deployer:
         if not self.dry and not dst.exists():
             dst.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(path, dst)
-        self.report.backed_up.append(str(rel).replace("\\", "/"))
+        name = str(rel).replace("\\", "/")
+        if name not in self.report.backed_up:
+            self.report.backed_up.append(name)
 
     def _write(self, path: Path, data: bytes) -> bool:
         if path.exists() and path.read_bytes() == data:
@@ -90,6 +101,14 @@ class Deployer:
         elif (title_dir / MANIFEST).exists():
             (title_dir / MANIFEST).unlink()
 
+    def _same_patch(self, tid: str, current: bytes, base: bytes, ours_ips: bytes) -> bool:
+        """current가 base와 우리 IPS를 합친 것과 같은 바이트를 고치는가(레코드 나눔은 달라도 된다. 관리 앱이 쓴 병합본도 여기에 든다)."""
+        try:
+            original = self.originals[tid].read_bytes()
+            return apply_ips(original, current) == apply_ips(original, merge_ips(original, base, ours_ips))
+        except (ValueError, KeyError, IndexError, OSError):
+            return False
+
     # ── 올리기 ───────────────────────────────────────────
     def deploy_title(self, tid: str) -> None:
         src = self.dist / tid
@@ -106,8 +125,24 @@ class Deployer:
             base_path = dst / ("code.ips" + BASE_SUFFIX)
             cur_path = dst / "code.ips"
             base: bytes | None = base_path.read_bytes() if base_path.exists() else None
-            if base is None and cur_path.exists():
-                cur = cur_path.read_bytes()
+            cur: bytes | None = cur_path.read_bytes() if cur_path.exists() else None
+            recorded = ours.get("code.ips")
+            if base is not None and recorded and cur is None:
+                # 병합해 둔 code.ips가 사라졌다 = 상대 프로젝트가 제거됐다. 보관본을 되살리지 않고 치운다
+                self._backup(base_path)
+                if not self.dry:
+                    base_path.unlink()
+                self.report.removed.append(f"{tid}/code.ips{BASE_SUFFIX} (병합본이 지워져 보관본을 치움)")
+                base = None
+            elif (base is not None and recorded and cur is not None and _sha(cur) != recorded and cur != ours_ips
+                  and not self._same_patch(tid, cur, base, ours_ips)):
+                # 병합한 뒤 다른 프로젝트가 code.ips를 새로 썼다(업데이트). 새 파일을 보관본으로 삼아 다시 합친다
+                self._backup(base_path)
+                base = cur
+                if not self.dry:
+                    base_path.write_bytes(base)
+                self.report.written.append(f"{tid}/code.ips{BASE_SUFFIX} (다른 프로젝트가 새로 쓴 code.ips 보관)")
+            if base is None and cur is not None:
                 adopted = "code.ips" in ours and _sha(cur) == ours["code.ips"]
                 if not adopted and cur != ours_ips:
                     base = cur  # 우리 것이 아닌 IPS — 보관한다
@@ -123,10 +158,13 @@ class Deployer:
                     self.report.conflicts.append(f"{tid}/code.ips — {exc}")
                     del wanted["code.ips"]
 
+        # 공존 대상이 설치돼 있으면 그에 맞춘 파일로 바꾼다
+        adopted = self._apply_companions(tid, dst, ours, wanted)
+
         # 우리 것이 아닌 파일과의 겹침
         for rel in list(wanted):
             path = dst / rel
-            if rel == "code.ips" or not path.exists() or rel in ours:
+            if rel == "code.ips" or rel in adopted or not path.exists() or rel in ours:
                 continue
             if path.read_bytes() == wanted[rel]:
                 continue  # 이미 같은 내용(예전에 매니페스트 없이 올린 것) — 우리 것으로 받아들인다
@@ -155,25 +193,83 @@ class Deployer:
             _prune_empty(dst)
         self._save_manifest(dst, manifest)
 
+    def _apply_companions(self, tid: str, dst: Path, ours: dict[str, str], wanted: dict[str, bytes]) -> set[str]:
+        """공존 대상마다: 설치돼 있으면 그쪽 파일을 보관하고 바꿔 쓸 파일을 wanted에 넣는다. 보관한 경로들을 돌려준다."""
+        adopted: set[str] = set()
+        for comp in self.companions.get(tid, []):
+            rels = [rel for rel in comp.adopt if rel in wanted]
+            if not comp.active(dst):
+                for rel in rels:   # 상대가 제거됐다. 우리 병합본이 그대로면 보관본은 낡은 것이라 치운다
+                    base_path, cur_path = dst / (rel + BASE_SUFFIX), dst / rel
+                    if base_path.exists() and cur_path.exists() and ours.get(rel) == _sha(cur_path.read_bytes()):
+                        self._backup(base_path)
+                        if not self.dry:
+                            base_path.unlink()
+                        self.report.removed.append(f"{tid}/{rel}{BASE_SUFFIX} ({comp.name}가 없어 보관본을 치움)")
+                continue
+            theirs: dict[str, bytes] = {}
+            for rel in rels:
+                base_path, cur_path = dst / (rel + BASE_SUFFIX), dst / rel
+                if base_path.exists():
+                    theirs[rel] = base_path.read_bytes()
+            files, _ = comp.overrides(wanted, theirs)
+            for rel in rels:
+                base_path, cur_path = dst / (rel + BASE_SUFFIX), dst / rel
+                adopted.add(rel)
+                if not cur_path.exists():
+                    continue
+                cur = cur_path.read_bytes()
+                if ours.get(rel) == _sha(cur) or cur in (wanted[rel], files.get(rel)):
+                    continue                     # 우리가 쓴 파일 그대로
+                # 그쪽이 새로 쓴 파일(처음 만남·다시 설치·업데이트) — 새 보관본으로 삼는다
+                if base_path.exists():
+                    self._backup(base_path)
+                if not self.dry:               # cur 자체는 아래 _write가 PC에 백업한다
+                    base_path.write_bytes(cur)
+                theirs[rel] = cur
+                self.report.written.append(f"{tid}/{rel}{BASE_SUFFIX} ({comp.name} 파일 보관)")
+            files, notes = comp.overrides(wanted, theirs)
+            for rel, data in files.items():
+                wanted[rel] = data
+                self.report.merged.append(f"{tid}/{rel} ({comp.name}에 맞춤)")
+            self.report.notes += notes
+        return adopted
+
     # ── 되돌리기 ─────────────────────────────────────────
     def remove_title(self, tid: str) -> None:
         dst = self.sd / tid
         manifest = self._manifest(dst)
-        for rel, digest in sorted(manifest["files"].items()):
+        files = manifest["files"]
+        # 보관본(.before-k3ee)이 딸린 파일: code.ips와 공존 대상의 파일. 병합본이 그대로일 때만 보관본을 되돌린다.
+        # 다른 프로젝트가 그 뒤에 새로 썼으면 그 파일을 그대로 두고, 지웠으면 보관본을 되살리지 않는다(둘 다 보관본은 낡은 것이라 치운다).
+        based = ["code.ips"] + [rel for rel in sorted(files) if rel != "code.ips" and (dst / (rel + BASE_SUFFIX)).exists()]
+        intact = {rel: bool(files.get(rel)) and (dst / rel).exists() and _sha((dst / rel).read_bytes()) == files[rel]
+                  for rel in based}
+        for rel, digest in sorted(files.items()):
             path = dst / rel
             if path.exists():
-                if rel == "code.ips" or _sha(path.read_bytes()) == digest:
+                if rel in intact and not intact[rel]:
+                    self.report.unchanged.append(f"{tid}/{rel} (다른 프로젝트가 새로 쓴 파일이라 그대로 둠)")
+                elif _sha(path.read_bytes()) == digest:
                     self._backup(path)
                     if not self.dry:
                         path.unlink()
                     self.report.removed.append(f"{tid}/{rel}")
                 else:
                     self.report.conflicts.append(f"{tid}/{rel} — 올린 뒤 내용이 바뀌어 남겨 둠")
-        base_path = dst / ("code.ips" + BASE_SUFFIX)
-        if base_path.exists():
-            if not self.dry:
-                shutil.move(base_path, dst / "code.ips")
-            self.report.written.append(f"{tid}/code.ips (보관해 둔 원래 파일로 되돌림)")
+        for rel in based:
+            base_path = dst / (rel + BASE_SUFFIX)
+            if not base_path.exists():
+                continue
+            if intact[rel] or not files.get(rel):
+                if not self.dry:
+                    shutil.move(base_path, dst / rel)
+                self.report.written.append(f"{tid}/{rel} (보관해 둔 원래 파일로 되돌림)")
+            else:
+                self._backup(base_path)
+                if not self.dry:
+                    base_path.unlink()
+                self.report.removed.append(f"{tid}/{rel}{BASE_SUFFIX} (낡은 보관본)")
         manifest["files"] = {}
         self._save_manifest(dst, manifest)
         if not self.dry:

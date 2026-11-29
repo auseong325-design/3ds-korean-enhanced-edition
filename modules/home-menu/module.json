@@ -11,6 +11,23 @@
   ],
   "code_patch": "patch/code.s",
   "patch_format": "ips",
+  "fragments": {
+    "miiverse": [
+      "OPT_MIIVERSE"
+    ],
+    "guard": [
+      "OPT_GUARD"
+    ],
+    "theme": [
+      "OPT_THEME"
+    ],
+    "badge-arcade": [
+      "OPT_BADGE_ARCADE"
+    ],
+    "theme-shop": [
+      "OPT_THEME_SHOP"
+    ]
+  },
   "strings": [
     {
       "file": "message/KR_Hangeul/menu_msbt_LZ.bin",
