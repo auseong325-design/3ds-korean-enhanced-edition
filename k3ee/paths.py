@@ -21,7 +21,11 @@ def ensure_boot9() -> Path | None:
     우선순위: 이미 설정된 BOOT9_PATH → workspace/private/boot9.bin →
     pyctr 기본 위치(%APPDATA%/3ds, ~/.3ds, ~/3ds).
     찾은 경로를 돌려주고, 없으면 None.
+    workspace/private/seeddb.bin이 있으면 SEEDDB_PATH로 알려 준다(시드 암호화 e숍 타이틀을 풀 때).
     """
+    seeddb = PRIVATE / "seeddb.bin"
+    if seeddb.is_file() and not os.environ.get("SEEDDB_PATH"):
+        os.environ["SEEDDB_PATH"] = str(seeddb)
     env = os.environ.get("BOOT9_PATH")
     if env and Path(env).is_file():
         _tell_pyctr(Path(env))

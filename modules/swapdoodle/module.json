@@ -1,0 +1,21 @@
+{
+  "name": "swapdoodle",
+  "summary": "일러스트 교환 일기(일본판, 사용자가 가진 것): 한국 본체가 찾는 자리(lang/JP_English, tutorial/JPN/ko)를 한국어 자료로 채운다. 코드 패치 없음",
+  "status": "본편 실기 미검증. 추가 콘텐츠 적용 경로는 엇갈림 Mii 광장 후기 콘텐츠와 함께 검토하도록 보류한다.",
+  "title_id": "00040000001A2C00",
+  "version": 4176,
+  "code_sha256": "7ec1be319a861ccf7210628e188ad4008e0b437c33732837d115f9f2289b5990",
+  "no_code_patch": "일본판은 언어 7(한국어)을 English로 읽어 rom:/lang/JP_English/message.msbt를, 튜토리얼은 언어 코드 ko로 rom:/tutorial/JPN/ko/를 찾는다(docs/SWAPDOODLE.md 3절). 둘 다 원본에 없는 자리라 새로 둔다",
+  "strings": [
+    {
+      "file": "lang/JP_English/message.msbt",
+      "new_from": "lang/JP_Japanese/message.msbt",
+      "source": "strings/message.json"
+    }
+  ],
+  "generated": [
+    {
+      "builder": "k3ee.swapdoodle:romfs_files"
+    }
+  ]
+}

@@ -11,6 +11,14 @@
   ],
   "code_patch": "patch/code.s",
   "patch_format": "ips",
+  "code_includes": [
+    {"name": "mset-banner-target.s", "builder": "k3ee.mset_base:banner_target_assembly"},
+    {"name": "mset-banner-path.bin", "builder": "k3ee.mset_base:banner_sd_path"},
+    {"name": "title-media-open.s", "builder": "k3ee.title_media:open_assembly"},
+    {"name": "title-media-name.s", "builder": "k3ee.title_media:write_assembly"},
+    {"name": "title-media-paths.s", "builder": "k3ee.title_media:banner_paths"},
+    {"name": "title-media-names.s", "builder": "k3ee.title_media:name_table"}
+  ],
   "fragments": {
     "miiverse": [
       "OPT_MIIVERSE"
@@ -26,8 +34,15 @@
     ],
     "theme-shop": [
       "OPT_THEME_SHOP"
+    ],
+    "mset-banner": [
+      "OPT_MSET_BANNER"
+    ],
+    "title-media": [
+      "OPT_TITLE_MEDIA"
     ]
   },
+  "generated": [{"builder": "k3ee.mset_base:banner_files"}, {"builder": "k3ee.title_media:romfs_files"}],
   "strings": [
     {
       "file": "message/KR_Hangeul/menu_msbt_LZ.bin",

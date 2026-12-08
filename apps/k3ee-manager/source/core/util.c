@@ -59,6 +59,13 @@ int k_list_dir(const char *dir, KDirFn fn, void *ctx)
     while ((e = readdir(d)) != NULL) {
         if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, ".."))
             continue;
+#ifdef DT_DIR
+        // 본체의 readdir은 항목 종류를 함께 준다. 항목마다 stat을 부르면 SD를 한 번씩 더 읽어 구형 본체에서 느리다.
+        if (e->d_type == DT_DIR || e->d_type == DT_REG) {
+            fn(ctx, e->d_name, e->d_type == DT_DIR);
+            continue;
+        }
+#endif
         k_join(path, dir, e->d_name);
         fn(ctx, e->d_name, k_is_dir(path));
     }
@@ -257,7 +264,8 @@ int k_write_file(const char *path, const void *data, size_t size)
     return commit_temp(tmp, path);
 }
 
-int k_copy_file(const char *src, const char *dst, const u8 *expect_sha)
+int k_copy_file_progress(const char *src, const char *dst, const u8 *expect_sha,
+                         int (*copied)(void *ctx, size_t size), void *user)
 {
     char tmp[K_PATH_MAX];
     if (k_mkdirs_for(dst) != K_OK)
@@ -277,16 +285,23 @@ int k_copy_file(const char *src, const char *dst, const u8 *expect_sha)
     KSha256 ctx;
     k_sha256_init(&ctx);
     bool ok = true;
+    int result = K_OK;
     size_t got;
     u64 total = 0;
-    while (ok && (got = fread(g_chunk, 1, sizeof(g_chunk), in)) > 0) {
+    while (ok && result == K_OK && (got = fread(g_chunk, 1, sizeof(g_chunk), in)) > 0) {
         k_sha256_update(&ctx, g_chunk, got);
         ok = fwrite(g_chunk, 1, got, out) == got;
         total += got;
+        if (ok && copied)
+            result = copied(user, got);
     }
     ok = !ferror(in) && ok;
     fclose(in);
     ok = (fclose(out) == 0) && ok;
+    if (result != K_OK) {
+        remove(tmp);
+        return result;
+    }
     u8 source_sha[32], written_sha[32];
     u64 written = 0;
     k_sha256_final(&ctx, source_sha);
@@ -303,6 +318,11 @@ int k_copy_file(const char *src, const char *dst, const u8 *expect_sha)
         return K_ERR;
     }
     return commit_temp(tmp, dst);
+}
+
+int k_copy_file(const char *src, const char *dst, const u8 *expect_sha)
+{
+    return k_copy_file_progress(src, dst, expect_sha, NULL, NULL);
 }
 
 int k_move(const char *src, const char *dst)
@@ -334,16 +354,21 @@ void k_prune_empty(const char *dir, const char *stop)
 }
 
 typedef struct {
-    char names[64][128];
+    char names[64][256];        // 본체의 파일 이름은 UTF-8로 255바이트까지 온다
     bool dirs[64];
     int count;
-    bool overflow;
+    bool overflow;              // 64개를 넘어 남은 항목이 있다(이번 묶음을 처리한 뒤 다시 훑는다)
+    bool too_long;              // 담을 수 없는 이름이 있다(다시 훑어도 그대로이므로 멈춘다)
 } DirBatch;
 
 static void collect_entry(void *ctx, const char *name, bool is_dir)
 {
     DirBatch *batch = ctx;
-    if (batch->count >= 64 || strlen(name) >= sizeof(batch->names[0])) {
+    if (strlen(name) >= sizeof(batch->names[0])) {
+        batch->too_long = true;
+        return;
+    }
+    if (batch->count >= 64) {
         batch->overflow = true;
         return;
     }
@@ -367,10 +392,17 @@ static int walk_tree(const char *src, const char *dst, int depth)
     do {
         batch->count = 0;
         batch->overflow = false;
+        batch->too_long = false;
         if (k_list_dir(src, collect_entry, batch) != K_OK)
             break;
         char from[K_PATH_MAX], to[K_PATH_MAX];
         for (int i = 0; i < batch->count && result == K_OK; i++) {
+            // 잘린 경로로 다른 파일을 건드리거나, 못 지운 항목 때문에 같은 폴더를 끝없이 다시 훑지 않게 한다
+            size_t name_len = strlen(batch->names[i]);
+            if (strlen(src) + name_len + 2 > K_PATH_MAX || (dst && strlen(dst) + name_len + 2 > K_PATH_MAX)) {
+                batch->too_long = true;
+                continue;
+            }
             k_join(from, src, batch->names[i]);
             if (dst)
                 k_join(to, dst, batch->names[i]);
@@ -378,6 +410,10 @@ static int walk_tree(const char *src, const char *dst, int depth)
                 result = walk_tree(from, dst ? to : NULL, depth + 1);
             else
                 result = dst ? k_move(from, to) : k_remove_file(from);
+        }
+        if (result == K_OK && batch->too_long) {
+            k_set_error("이름이나 경로가 너무 긴 파일이 있어 폴더를 정리하지 못했습니다: %s", src);
+            result = K_ERR;
         }
     } while (result == K_OK && batch->overflow);
     free(batch);

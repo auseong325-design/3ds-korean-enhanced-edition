@@ -1,0 +1,23 @@
+{
+  "agreeEulaUpperComment": "닌텐도 비디오를 이용하려면\n본체 설정에서 닌텐도 3DS 서비스\n이용 약관에 동의해야 합니다.",
+  "SDCardWroteProtectTitle": "SD 카드 쓰기 방지",
+  "ConfirmReception": "영상을 자동으로 받겠습니까?",
+  "quit": "본체 설정",
+  "movieUpdateComment": "업데이트하고 있습니다.\n잠시 기다려 주십시오.",
+  "no": "아니요",
+  "bossTaskRegister": "설정을 저장하고 있습니다.\n잠시 기다려 주십시오.",
+  "SDCardWriteProtectUpper": "SD 카드에 쓸 수 없습니다.",
+  "updateNewMessage": "새 영상이 없습니다.",
+  "UpdateIsFound": "다운로드하고 있습니다.\n잠시 기다려 주십시오.",
+  "yes": "예",
+  "error_MovieNoExistence": "영상이 없습니다.",
+  "SDCardWriteProtect": "SD 카드에 쓸 수 없습니다.\n\n전원을 끄고 SD 카드의\n쓰기 방지 스위치를 해제한 뒤\n다시 넣어 주십시오.",
+  "agreeEula": "본체 설정의 인터넷 접속 설정 → 기타 정보\n→ 이용 약관에서 약관에 동의해 주십시오.\n\n\ue073: HOME 메뉴로 돌아가기",
+  "agreeEulaTitle": "이용 약관",
+  "bossTaskUnregister": "설정을 저장하고 있습니다.\n잠시 기다려 주십시오.",
+  "InifiniteExpiration": "시청 기한 없음",
+  "jumpToHomeMenu": "\ue073: HOME 메뉴로 돌아가기",
+  "sdCardEjectedMessage": "SD 카드가 들어 있지 않습니다.\n본체에 SD 카드를 넣어 주십시오.",
+  "NewIcon": "신규",
+  "FailedToCheck": "접속하지 못했습니다.\n통신 환경을 확인해 주십시오."
+}

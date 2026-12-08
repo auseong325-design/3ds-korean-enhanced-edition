@@ -15,6 +15,10 @@
   ],
   "code_patch": "patch/code.s",
   "patch_format": "ips",
+  "code_needs_files": "코드가 글꼴을 rom:/font/Hud.bcfnt·nintendo.ttf에서 읽는다(순정 romfs에 없음). 도구가 켤 때 파일을 먼저 올린다",
+  "launch_files": [
+    "message/KR_Hangeul/cave.msbt"
+  ],
   "files": [
     {
       "file": "font/nintendo.ttf",

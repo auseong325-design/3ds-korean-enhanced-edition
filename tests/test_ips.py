@@ -73,3 +73,37 @@ def test_merge_ips_allows_identical_overlap():
     b = bytearray(original); b[4:8] = b"SAME"; b[20:22] = b"XY"
     merged = apply_ips(original, merge_ips(original, make_ips(original, bytes(a)), make_ips(original, bytes(b))))
     assert merged[4:8] == b"SAME" and merged[20:22] == b"XY"
+
+
+def _records(patch: bytes) -> list[tuple[int, int]]:
+    out, pos = [], 5
+    while patch[pos:pos + 3] != b"EOF":
+        offset, size = int.from_bytes(patch[pos:pos + 3], "big"), int.from_bytes(patch[pos + 3:pos + 5], "big")
+        out.append((offset, size))
+        pos += 5 + size
+    return out
+
+
+def test_records_are_the_merged_runs_of_changed_bytes():
+    """레코드 = 바뀐 바이트의 최대 구간(8바이트 이하 틈은 합침). 같은 구간을 조각째 건너뛰는 빠른 비교가 이 경계를 바꾸지 않는다."""
+    import random
+
+    rng = random.Random(9)
+    for _ in range(200):
+        size = rng.choice([1, 16, 17, 100, 4096, 70000])
+        original = rng.randbytes(size)
+        modified = bytearray(original)
+        for _ in range(rng.randint(0, 12)):
+            at = rng.randrange(size)
+            chunk = rng.randbytes(min(rng.choice([1, 2, 9, 40, 500]), size - at))
+            modified[at:at + len(chunk)] = chunk
+        modified = bytes(modified) + rng.randbytes(rng.choice([0, 0, 3]))
+        changed = [i for i in range(len(modified)) if i >= size or original[i] != modified[i]]
+        runs: list[list[int]] = []
+        for i in changed:
+            if runs and i - runs[-1][1] <= 8:
+                runs[-1][1] = i + 1
+            else:
+                runs.append([i, i + 1])
+        assert _records(make_ips(original, modified)) == [(a, b - a) for a, b in runs]
+        assert apply_ips(original, make_ips(original, modified)) == modified

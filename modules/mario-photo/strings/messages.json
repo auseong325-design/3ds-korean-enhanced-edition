@@ -1,0 +1,53 @@
+{
+  "_comment": "마리오와 함께 사진(미국판 v0) LocalizedData/UsEnglish/MessageData의 두 묶음: 묶음 이름 → MSBT 파일 → 레이블 → 한국어. 일본어판 문구를 기준으로 옮기고 용어는 플립노트 스튜디오 3D 한국어화(안쪽·바깥쪽 카메라, 닌텐도 3DS 카메라)와 맞췄다",
+  "LayoutMessage": {
+    "CameraMenu.msbt": {
+      "CameraMenu_Button1": "잡기",
+      "CameraMenu_Button2": "촬영",
+      "CameraMenu_Guide1": "타이머 촬영",
+      "CameraMenu_Guidance": "AR 카드가 화면 안에\n들어오도록 비춰 주세요.",
+      "CameraMenu_Home": "을 누르면 HOME 메뉴로 돌아갑니다"
+    },
+    "GuideCamera.msbt": {
+      "GuideCamera_OutCam": "바깥쪽 카메라",
+      "GuideCamera_InCam": "안쪽 카메라"
+    },
+    "GuideDistance.msbt": {
+      "GuideDistance_Guide": "조금 떨어져 주세요!"
+    },
+    "GuidePlay.msbt": {
+      "GuidePlay_Guide": "AR 카드를 비춰 주세요!"
+    },
+    "TitleLogo.msbt": {
+      "TitleLogo_Nintendo": "© 2013-2014 Nintendo",
+      "TitleLogo_Start": "R 버튼으로 시작!"
+    },
+    "TitleStart.msbt": {
+      "TitleStart_Home": "을 누르면 HOME 메뉴로 돌아갑니다"
+    },
+    "WindowConfirm.msbt": {
+      "WindowConfirm_ButtonL": " 그만두기",
+      "WindowConfirm_ButtonR": " 저장",
+      "WindowConfirm_Message": "닌텐도 3DS 카메라에\n저장하시겠습니까?"
+    },
+    "WindowCountdown.msbt": {
+      "WindowCountdown_Time": "타이머 촬영",
+      "WindowCountdown_Button": " 그만두기"
+    },
+    "WindowRestBreak.msbt": {
+      "WindowRestBreak_Button": " OK",
+      "WindowRestBreak_Message": "피곤해지기 전에\n쉬어 가며 즐기세요."
+    }
+  },
+  "SystemMessage": {
+    "CameraMenu.msbt": {
+      "CameraMenu_Hold": "잡기",
+      "CameraMenu_Release": "놓기"
+    },
+    "GuideLine.msbt": {
+      "SDCard_03": "SD 카드의 빈 용량이\n부족합니다.",
+      "SDCard_04": "SD 카드에 사진이 가득 차서\n저장할 수 없습니다.",
+      "SDCard_06": "SD 카드 처리에 실패했습니다."
+    }
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "name": "swapdoodle-usa",
+  "title_ref": ["Swapdoodle", "usa", "eshop-app"],
+  "version": 4160,
+  "code_sha256": "9448b39052ad9ccf46090bddf4ef7f65d603b80b1cbfe72c6078cfa1fd466d3a",
+  "summary": "일러스트 교환 일기 미국판",
+  "generated": [{"builder": "k3ee.swapdoodle:romfs_files_usa"}]
+}

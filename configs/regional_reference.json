@@ -1,0 +1,61 @@
+{
+  "flipnote-jpn": {
+    "base": "k3ee-flipnote/1-flipnote-usa-kor-base-v2129.cia",
+    "update": "k3ee-flipnote/2-flipnote-update-kor-v3073.cia",
+    "exefs": {
+      "banner": "d8e70d88473cdcdb082ae3017cccda7604898b469a93b4ae12bbefcaedb68595",
+      "icon": "adea6ac8b899137da9479725741ae15a074c9f8a18aed40060d387ff87c00306"
+    },
+    "romfs": {
+      "TexturePack/US/USTexturePack.blz": "fffde545fe61495779f975ed1c9eaf72f278328140d28bb1c19828ac454450be"
+    }
+  },
+  "badge-arcade-jpn": {
+    "base": "k3ee-badge/5-badge-arcade-usa-kor-base-v4097.cia",
+    "update": "k3ee-badge/15-badge-arcade-update-kor-v5136.cia",
+    "target_base_version": 1040,
+    "exefs": {
+      "banner": "9a7c22879d596779193811be1a69d01d3db5e3307985205c6096c060decf1ef7",
+      "icon": "8e9d199fe181fabf8bdc2f090c75ffd727b66a28959dd2466ee51b0a86006c19"
+    },
+    "romfs": {
+      "region_USA/model/TitleSt.bch.szs": "f8b693cd9e237a4888a03769c3e51b04597c16b12705b163936b5a8c088a3e23",
+      "region_common/layout/MnTitleD.szs": "d0d07fdaed2fb4194a743b0932f96bf594634505b31aa45312b50932bb55ee69",
+      "region_USA/layout/MnTitleStartD.szs": "59a9c8a6283bbc37e87ff5f53aa9458756d62425aa6192720f7df3a54fce38f5"
+    }
+  },
+  "mario-photo-jpn": {
+    "base": "k3ee-mario-photo/1-mario-photo-usa-kor-v0-banner.cia",
+    "exefs": {
+      "banner": "1f562d39597db65fbaf4d1abb153af1b048743be056359c49858065b5eefc007",
+      "icon": "e256394f49b46ed972391132c6287064b136b8ce87be2c3fa8f4ad99001afed9"
+    },
+    "romfs": {}
+  },
+  "swapdoodle-usa": {
+    "base": "k3ee-swapdoodle/swapdoodle-jpn-kor-v4176.cia",
+    "exefs": {
+      "banner": "5cbc97037131fedb44ca968e644a4e4bfdd2e5d20e00df1fb59953ad820ade70",
+      "icon": "72874ca916f923408363678a42828a1c6379273dacbb010fe6a517d3234f2d8e"
+    },
+    "romfs": {}
+  },
+  "nintendo-video-usa": {
+    "base": "k3ee-group2/nintendo-video-kor-v3072.cia",
+    "exefs": {
+      "banner": "f6597e88cf099b15ee3d624cb5ef61eb59dfe7845976357f58bbf1c3c609ac0e",
+      "icon": "5b61a019fb6fc0eab768c039acc68617e1b9530e0e9452b0a7a932c10d65e273"
+    },
+    "romfs": {}
+  },
+  "nintendo-zone-usa": {
+    "base": "k3ee-zone/nintendo-zone-kor.cia",
+    "exefs": {
+      "banner": "6c4e1dc721af96673c4f8409cc669cfd5e6f6f322eef06da8d72e192bde6f760",
+      "icon": "672ec2bd81e7d5ba495f3bb634416a96baec5ac40414327c0dec4008011c5092"
+    },
+    "romfs": {
+      "www/included_html/3dbanner_JP.nwcla": "ecb37df3cf33372f405ea6d8126b14148ea054c0ca8ecacb351e7bff95fef508"
+    }
+  }
+}

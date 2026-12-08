@@ -107,8 +107,8 @@ def build(font: Font, glyphs: list[tuple[int, list[list[tuple[int, int]]], tuple
     count = -(-len(glyphs) // per_sheet)
     size = t["sheet_size"]
     sheets = [bytearray(size) for _ in range(count)]
-    if t["format"] != LA4:
-        raise ValueError("LA4 글꼴만 쓸 수 있음")
+    if t["format"] not in (LA4, A4):
+        raise ValueError("LA4·A4 글꼴만 쓸 수 있음")
     for index, (_, image, _) in enumerate(glyphs):
         sheet = sheets[index // per_sheet]
         cell = index % per_sheet
@@ -116,8 +116,12 @@ def build(font: Font, glyphs: list[tuple[int, list[list[tuple[int, int]]], tuple
         y0 = (cell // t["row"]) * (t["cell_height"] + 1) + 1
         for y, line in enumerate(image):
             for x, (lum, alpha) in enumerate(line):
-                if lum or alpha:
-                    sheet[_offset(t["sheet_width"], x0 + x, y0 + y)] = lum << 4 | alpha
+                n = _offset(t["sheet_width"], x0 + x, y0 + y)
+                if t["format"] == LA4:
+                    if lum or alpha:
+                        sheet[n] = lum << 4 | alpha
+                elif alpha:                                   # A4: 한 바이트에 두 화소, 짝수 번째가 아래 4비트
+                    sheet[n // 2] |= alpha << (4 * (n & 1))
     codes = [code for code, _, _ in glyphs]
     if len(set(codes)) != len(codes):
         raise ValueError("문자 코드 중복")

@@ -8,10 +8,12 @@ pc.sarc(45MB, 압축 안 된 SARC) 안에는 Yaz0으로 눌린 자료가 종류�
 
 게시물 예시(Miiverse 견본 3개)는 일본판 HOME 메뉴 화면 사진이라 아래 단추에 ｢はじめる｣가 적혀 있다(북미판도 그대로).
 한국판 HOME 메뉴 표기 ｢시작｣으로 고친다. JPEG은 원본의 양자화 표·색 간격·Exif를 그대로 두고 다시 저장한다.
+올린 사람 이름(post.xml, 미국판 ｢Staff｣·일본판 ｢バイト｣)도 ｢직원｣으로 바꾼다(2026-12-07 점검).
 """
 from __future__ import annotations
 
 import io
+import re
 from pathlib import Path
 
 from PIL import Image
@@ -180,11 +182,23 @@ def _arrange_like(data: bytes, original: bytes) -> bytes:
     return bytes(out) + rest
 
 
+# 게시물 예시의 올린 사람 이름(post.xml <Name>): 미국판 ｢Staff｣, 일본판 ｢バイト｣(아르바이트). 게시판에 이름으로 나온다.
+POST_NAME = "직원"
+
+
+def localize_post(raw: bytes) -> bytes:
+    """게시물 예시 한 묶음: 사진의 ｢はじめる｣ 단추와 올린 사람 이름."""
+    files = sarc.read(raw)
+    xml = bytes(files["post.xml"]).decode("utf-8")
+    named = re.sub(r"<Name>[^<]*</Name>", f"<Name>{POST_NAME}</Name>", xml, count=1)
+    if named == xml and f"<Name>{POST_NAME}</Name>" not in xml:
+        raise ValueError("게시물 예시에 이름 칸이 없다")
+    return sarc.replace(raw, {"Image.jpg": start_label(bytes(files["Image.jpg"])), "post.xml": named.encode("utf-8")})
+
+
 def localize_posts(region_dir: Path) -> list[str]:
     done = []
     for path in sorted((region_dir / "post").glob("*.sarc")):
-        raw = path.read_bytes()
-        files = sarc.read(raw)
-        path.write_bytes(sarc.replace(raw, {"Image.jpg": start_label(bytes(files["Image.jpg"]))}))
+        path.write_bytes(localize_post(path.read_bytes()))
         done.append(path.name)
     return done

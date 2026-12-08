@@ -39,11 +39,13 @@ def korean_font():
     return parse_font(decompress(_extracted(*KOREAN_FONT)))
 
 
-def build(module_dir: Path = MODULE) -> tuple[bytes, dict]:
+def build(module_dir: Path = MODULE, *, text_only: bool = False) -> tuple[bytes, dict]:
     """(Manual.bcma, 보고)."""
     data = {key: _extracted(*src) for key, src in SOURCES.items()}
     font = korean_font()
     spec = {k: v for k, v in json.loads((module_dir / "pages.json").read_text(encoding="utf-8")).items() if not k.startswith("_")}
+    if text_only:
+        return build_korean_manual(data["donor"], data["korean_base"], spec, FontMetrics(font), text_only=True)
     recipe = json.loads((module_dir / "pictures.json").read_text(encoding="utf-8"))
 
     def textures(blob: bytes) -> dict[str, bytes]:

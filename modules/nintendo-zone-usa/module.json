@@ -1,0 +1,9 @@
+{
+  "name": "nintendo-zone-usa",
+  "title_ref": ["Nintendo Zone", "usa", "app"],
+  "version": 1034,
+  "code_sha256": "402d97fe1cd2b013ca38583abcb3762a99c8fb33d57b49cab9b4d01c0129c547",
+  "summary": "닌텐도 존 미국판",
+  "strings": [{"file": "messages/US_English/mars.msbt", "source": "../nintendo-zone/strings/mars.json"}],
+  "generated": [{"builder": "k3ee.zone_pics:romfs_files_usa"}]
+}

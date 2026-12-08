@@ -47,7 +47,28 @@ def _find_7z() -> str | None:
     return None
 
 
+def install_wsl(name: str, spec: dict) -> bool:
+    """WSL Ubuntu의 rustup으로 고정한 Rust 툴체인을 받는다(tools/가 아니라 WSL의 ~/.rustup에 놓인다)."""
+    toolchain = spec["version"]
+    script = ("source ~/.cargo/env 2>/dev/null; command -v rustup >/dev/null || exit 3; "
+              f"rustup toolchain install {toolchain} --profile minimal --component rust-src >/dev/null 2>&1; "
+              f"rustc +{toolchain} --version")
+    result = subprocess.run(["wsl", "-d", "Ubuntu", "--", "bash", "-c", script], capture_output=True, text=True,
+                            encoding="utf-8", errors="replace", stdin=subprocess.DEVNULL)
+    if result.returncode == 3:
+        print(f"[오류] {name}: WSL Ubuntu에 rustup이 없다. https://rustup.rs 의 안내대로 먼저 설치한다.")
+        return False
+    found = result.stdout.strip()
+    if result.returncode != 0 or found != spec["check"]:
+        print(f"[오류] {name}: 기대한 컴파일러가 아니다\n  기대 {spec['check']}\n  실제 {found or result.stderr.strip()[-200:]}")
+        return False
+    print(f"[있음] {name} {toolchain} (WSL)")
+    return True
+
+
 def install(name: str, spec: dict) -> bool:
+    if spec.get("wsl") == "rustup":
+        return install_wsl(name, spec)
     target = TOOLS / name
     if (target / spec["check"]).is_file():
         print(f"[있음] {name} {spec['version']}")

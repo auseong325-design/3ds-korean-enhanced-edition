@@ -1,0 +1,29 @@
+{
+  "_comment": "닌텐도 비디오 설명서 그림(k3ee.manual_pics). 묶음 src = 원본 JPN_ja 그림, app = 격리 Azahar 한국어 앱 화면을 그림 크기로 줄인 것(workspace/build/group2-manual/nintendo-video/app-shots, workspace/build/group2-survey/make_app_shots.py). 앱 화면과 같은 장면은 통째로, 받은 영상이 든 장면(재생 화면·영상 목록)은 글자 부분만 바꾼다. HOME 메뉴 화면은 정발 한국판 HOME 문구(본체 설정·설명서·시작)로 쓴다.",
+  "05_01": {"base": "src", "ops": [{"copy": "app", "box": [0, 0, 107, 64]}]},
+  "05_02": {"base": "src", "ops": [{"copy": "app", "box": [0, 0, 85, 64]}]},
+  "08_01": {"base": "src", "ops": [{"copy": "app", "box": [0, 55, 85, 64]}]},
+  "10_01": {"base": "src", "ops": [{"copy": "app", "box": [0, 0, 85, 64]}]},
+  "10_02": {"base": "src", "ops": [{"copy": "app", "box": [0, 0, 85, 64]}]},
+  "10_03": {"base": "src", "ops": [{"copy": "app", "box": [0, 0, 85, 64]}]},
+  "09_02": {"base": "src", "ops": [
+    {"erase": [5, 115, 43, 127], "order": 1},
+    {"text": "메뉴", "at": [24, 115], "cell": 11, "color": [236, 236, 236], "weight": 2, "align": "center"},
+    {"erase": [61, 115, 168, 127], "order": 1},
+    {"text": "인터넷 브라우저", "at": [63, 115], "cell": 11, "color": [236, 236, 236], "weight": 2, "fit": 102}
+  ]},
+  "03_02": {"base": "src", "ops": [
+    {"erase": [2, 57, 21, 63], "order": 1},
+    {"text": "메뉴", "at": [12, 57], "cell": 5.75, "color": [236, 236, 236], "weight": 2, "align": "center"},
+    {"erase": [30, 57, 84, 63], "order": 1},
+    {"text": "인터넷 브라우저", "at": [32, 57], "cell": 5.75, "color": [236, 236, 236], "weight": 2, "fit": 51}
+  ]},
+  "03_03": {"base": "src", "ops": [
+    {"erase": [33, 16, 53, 21]},
+    {"text": "본체 설정", "at": [43, 15.5], "cell": 5.5, "color": "dark", "align": "center"},
+    {"erase": [6, 57, 22, 63]},
+    {"text": "설명서", "at": [14, 57], "cell": 5.5, "color": "dark", "align": "center"},
+    {"erase": [46, 57, 67, 63]},
+    {"text": "시작", "at": [56, 57], "cell": 5.5, "color": "dark", "align": "center"}
+  ]}
+}

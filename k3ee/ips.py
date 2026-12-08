@@ -17,6 +17,27 @@ _MAX_OFFSET = 0xFFFFFF
 _MAX_RECORD = 0xFFFF
 
 
+def _first_diff(a: bytes, b: bytes, i: int, end: int) -> int:
+    """a와 b가 i부터 처음 다른 자리(end까지 같으면 end). 바이트마다 보지 않고 조각을 비교해 좁힌다."""
+    step = 64
+    while i < end:
+        j = min(i + step, end)
+        if a[i:j] == b[i:j]:
+            i = j
+            step = min(step * 2, 1 << 16)
+            continue
+        while j - i > 16:                # [i, j) 안에 다른 바이트가 있다: 반씩 좁힌다
+            mid = (i + j) // 2
+            if a[i:mid] == b[i:mid]:
+                i = mid
+            else:
+                j = mid
+        while a[i] == b[i]:
+            i += 1
+        return i
+    return end
+
+
 def make_ips(original: bytes, modified: bytes, *, merge_gap: int = 8) -> bytes:
     """original → modified 차이를 IPS로 만든다. 길이가 늘어난 부분도 기록한다."""
     if len(modified) < len(original):
@@ -25,14 +46,13 @@ def make_ips(original: bytes, modified: bytes, *, merge_gap: int = 8) -> bytes:
         raise ValueError("IPS 오프셋 한계(16 MiB)를 넘는다")
 
     runs: list[tuple[int, int]] = []  # (start, end) — end는 미포함
-    i, n = 0, len(modified)
+    i, n, m = 0, len(modified), len(original)
     while i < n:
-        same = i < len(original) and original[i] == modified[i]
-        if same:
-            i += 1
+        if i < m and original[i] == modified[i]:
+            i = _first_diff(original, modified, i, m)       # 같은 구간은 조각째 건너뛴다
             continue
         start = i
-        while i < n and not (i < len(original) and original[i] == modified[i]):
+        while i < n and not (i < m and original[i] == modified[i]):
             i += 1
         if runs and start - runs[-1][1] <= merge_gap:
             runs[-1] = (runs[-1][0], i)

@@ -1,0 +1,44 @@
+{
+  "_comment": "마리오와 함께 사진 설명서(USA_en) 그림 5장. us = 미국판 설명서 그림, jp = 일본판 설명서 그림(00040000000B4600 v0), app = 한국어 LayeredFS를 올린 앱을 격리 Azahar에서 찍은 아래 화면(320x240 → 156x117, workspace/build/mario-photo-manual/app-shots). 화면 사진 1·2·4는 앱 화면의 한국어 글자 부분만 옮긴다(그림은 원본 그대로). 3(카드 인식 뒤의 버튼 화면)은 에뮬레이터에 카드 입력이 없어 찍을 수 없으므로 앱 문구(잡기·촬영·타이머 촬영)를 앱의 한국어 MarioFont32와 같은 방법(본체 공유 글꼴 + 굵게 + 테두리)으로 그리고, HOME 안내 띠는 1의 앱 화면에서 옮긴다. illust_AR_4는 일본판의 ｢35cm｣(한국도 미터법)에 미국판의 ｢30°｣를 둔다.",
+  "pict_step_1": {
+    "base": "us",
+    "ops": [
+      {"copy": "app", "box": [0, 107, 156, 117]}
+    ]
+  },
+  "pict_step_2": {
+    "base": "us",
+    "ops": [
+      {"copy": "app", "box": [0, 0, 156, 28]},
+      {"copy": "app", "box": [0, 107, 156, 117]}
+    ]
+  },
+  "pict_step_3": {
+    "base": "us",
+    "ops": [
+      {"erase": [12, 37, 46, 49], "sample": [4, 30, 56, 56]},
+      {"text": "잡기", "at": [29, 37], "cell": 11, "color": [255, 255, 255], "align": "center", "weight": 1, "outline": [140, 10, 20], "outline_width": 2, "outline_opacity": 0.9},
+      {"erase": [108, 31, 150, 54], "sample": [100, 26, 155, 58]},
+      {"text": "촬영", "at": [128, 37], "cell": 11, "color": [255, 255, 255], "align": "center", "weight": 1, "outline": [140, 10, 20], "outline_width": 2, "outline_opacity": 0.9},
+      {"copy": "us", "box": [0, 78, 24, 92], "to": [24, 78]},
+      {"copy": "us", "box": [0, 78, 24, 92], "to": [48, 78]},
+      {"copy": "us", "box": [0, 78, 24, 92], "to": [72, 78]},
+      {"copy": "us", "box": [0, 78, 24, 92], "to": [96, 78]},
+      {"text": "타이머 촬영", "at": [69, 80], "cell": 11, "color": [255, 255, 255], "align": "center", "weight": 1, "outline": [60, 50, 170], "outline_width": 2, "outline_opacity": 0.9},
+      {"copy": "app", "file": "pict_step_1", "box": [0, 108, 156, 117]}
+    ]
+  },
+  "pict_step_4": {
+    "base": "us",
+    "ops": [
+      {"copy": "app", "box": [12, 30, 144, 60]},
+      {"copy": "app", "box": [8, 78, 148, 108]}
+    ]
+  },
+  "illust_AR_4": {
+    "base": "us",
+    "ops": [
+      {"copy": "jp", "box": [0, 0, 46, 24]}
+    ]
+  }
+}

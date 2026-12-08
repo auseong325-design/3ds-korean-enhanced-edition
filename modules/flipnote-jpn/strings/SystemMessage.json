@@ -1,0 +1,60 @@
+{
+  "ErrorApplet.msbt": {
+    "ErrorApplet_Ecdk_RightsDiscordant": "티켓의 권한 정보를\n올바르게 읽을 수 없습니다.\n\n다시 시도해 주십시오.",
+    "ErrorApplet_Mii_FormattedDataBase": "Mii 스튜디오의 저장 데이터가\n손상되어 초기화했습니다."
+  },
+  "WatchCanvasBar.msbt": {
+    "WatchCanvasBar_TxtPushNaviL_RightAdvanced": "\ue001레이어 지우기 \ue003팔레트·종이 색 초기화",
+    "WatchCanvasBar_TxtPushNaviL_LeftAdvanced": "\ue07a레이어 지우기 \ue07b팔레트·종이 색 초기화",
+    "WatchCanvasBar_TxtPushNaviL_RightNormal": "\ue003종이 색 초기화",
+    "WatchCanvasBar_TxtPushNaviL_LeftNormal": "\ue07b종이 색 초기화"
+  },
+  "WindowCinema.msbt": {
+    "WindowConfirm_Cinema_Agreement_Ok": "동의하기",
+    "WindowConfirm_Cinema_Agreement": "위 화면의 내용을 확인한 뒤\n이용해 주십시오.",
+    "WindowInfo_Contents_Cinema_Agreement": "보낸 작품은 받은 사람이나 제삼자가\n다른 사람에게 보내거나 인터넷에\n공개할 수 있습니다.\n\n다른 사람의 권리를 침해하거나 불쾌감을\n주는 작품, 개인정보나 불법 내용이 담긴\n작품은 보내지 마십시오.",
+    "WindowConfirm_Theater_Browser_General_Agreement": "인터넷 브라우저를 열어\n외부 사이트에 접속하시겠습니까?",
+    "WindowInfo_Title_Cinema_Agreement": "이용 시 주의 사항",
+    "WindowConfirm_Theater_Browser_General_Agreement_Ok": "접속하기",
+    "WindowConfirm_Cinema_Browser_Agreement": "인터넷 브라우저를 열어\n다음 페이지에 접속하시겠습니까?\n\n<1.5>",
+    "WindowConfirm_Cinema_Browser_Agreement_Ok": "접속하기"
+  },
+  "WindowConfirm.msbt": {
+    "WindowInfo_Contents_Save_QrCode": "<1.4:0000>\n\n저장한 QR 코드는 닌텐도 3DS\n이미지 공유 도구로 게시할 수 있습니다.\n\nQR 코드는 월드 플립노트 갤러리의\nQR 코드 검색에서 읽을 수 있습니다.",
+    "WindowInfo_Title_Save_QrCode": "QR 코드 저장 위치"
+  },
+  "WindowTheater.msbt": {
+    "WindowConfirm_Theater_QrCode_PageJump": "읽은 QR 코드의 링크를 따라\n월드 플립노트 갤러리의 다음 페이지로\n이동하시겠습니까?\n\n<1.3:0000>",
+    "WindowWait_Theater_QrCode_Read_Failed": "플립노트 스튜디오 3D의\nQR 코드가 아닙니다.",
+    "WindowConfirm_Theater_AppJumpToEshop": "소프트웨어가 없습니다.\n\n플립노트 스튜디오 3D를 종료하고\n닌텐도 e숍에서 다운로드하시겠습니까?",
+    "WindowConfirm_Theater_PostCommentMemo": "손글씨 댓글을 보내시겠습니까?",
+    "WindowWait_Theater_QrCode_Saving": "QR 코드를 저장하고 있습니다…",
+    "WindowConfirm_Theater_QrCode_Create": "<1.3:0000>\n\n위 페이지의 링크를 QR 코드로\n저장하시겠습니까?\n※닌텐도 3DS 카메라에 저장합니다.",
+    "WindowConfirm_Theater_PostCommentMemo_Return": "댓글 작성을 그만두시겠습니까?\n\n변경한 내용은 저장되지 않습니다.",
+    "WindowWait_Theater_QrCode_Save_Result": "위 화면에 표시된\nSD 카드 위치에 저장했습니다.",
+    "WindowWait_Theater_CancelPostMemo": "전송을 취소하고 있습니다…",
+    "WindowWait_Theater_Post_Memo_Violation": "이 작품에는 지나치게 빠르게\n깜빡이는 부분이 있을 수 있습니다.\n\n재생 속도를 조정한 뒤\n다시 게시해 주십시오.",
+    "WindowWait_Theater_Prepare_Post_Memo": "전송을 준비하고 있습니다…",
+    "WindowConfirm_Theater_EshopJump": "플립노트 스튜디오 3D를 종료하고\n닌텐도 e숍에 접속하시겠습니까?",
+    "WindowConfirm_Theater_AppJump_Ok": "실행하기",
+    "WindowWait_Theater_PostMemo_CancelButton": "취소",
+    "WindowWait_Theater_QrCode_Reading_CancelButton": "그만두기",
+    "WindowWait_Theater_PostMemo": "전송하고 있습니다…",
+    "WindowWait_Theater_QrCode_Reading": "QR 코드를 찾고 있습니다…\n\n플립노트 스튜디오 3D의 QR 코드를\n점선 테두리에 맞춰 주십시오.",
+    "WindowConfirm_Theater_EshopJump_Ok": "접속하기",
+    "WindowConfirm_Theater_AppJump": "플립노트 스튜디오 3D를 종료하고\n다음 소프트웨어를 실행하시겠습니까?\n\n<1.6:0000>",
+    "WindowConfirm_Theater_AppJumpToEshop_Ok": "e숍으로",
+    "WindowConfirm_Theater_QrCode_PageJump_Ok": "이동하기",
+    "WindowWait_Theater_Prepare_Post_Memo_CancelButton": "취소",
+    "WindowConfirm_Theater_QrCode_Create_Ok": "저장하기",
+    "WindowWait_Theater_AppJump_NotFound": "소프트웨어가 없습니다."
+  },
+  "WindowTitle.msbt": {
+    "WindowWait_Cinema_Mii": "월드 플립노트 갤러리를\n이용할 수 없습니다.\n\n나의 Mii가 없습니다.\nMii 스튜디오에서 Mii를 만들어 주십시오.",
+    "WindowInfo_Contents_RestrictInternet": "다른 사용자와 인터넷으로\n데이터를 주고받는 기능이 제한되어 있습니다.",
+    "WindowInfo_Title_RestrictInternet": "제한된 기능"
+  },
+  "WindowWait.msbt": {
+    "WindowWait_Draw_CameraFlagWarning": "카메라 기능을 사용하면\n월드 플립노트 갤러리 게시가 제한됩니다.\n\n※카메라를 사용한 페이지는\n편집 화면에서 확인할 수 있습니다."
+  }
+}

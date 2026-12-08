@@ -16,7 +16,6 @@ r"""빌드한 모듈을 SD 카드에 올리거나 되돌린다. 지금까지 손
 from __future__ import annotations
 
 import argparse
-import json
 import shutil
 import sys
 from datetime import datetime
@@ -28,20 +27,10 @@ for _stream in (sys.stdout, sys.stderr):
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from k3ee.build import BuildError, build_module, find_extracted  # noqa: E402
+from k3ee.build import BuildError, build_module, find_extracted, load_companion, module_meta, romfs_needs_code  # noqa: E402
 from k3ee.cia import build_cia, verify_cia  # noqa: E402
 from k3ee.deploy import Deployer  # noqa: E402
 from k3ee.paths import BUILD, DUMPS, PRIVATE, ensure_boot9  # noqa: E402
-
-
-def load_companion(handler: str, original_romfs: Path):
-    """module.json의 companions[].handler(`k3ee.모듈:클래스`) → 공존 대상 객체(k3ee/deploy.py 참고)."""
-    import importlib
-
-    module_name, cls = handler.split(":")
-    if not module_name.startswith("k3ee."):
-        raise BuildError(f"companions는 k3ee 안의 클래스만 쓴다 ({handler})")
-    return getattr(importlib.import_module(module_name), cls)(original_romfs)
 
 
 def main() -> int:
@@ -67,18 +56,21 @@ def main() -> int:
     modules = sorted(p.parent for p in (ROOT / "modules").glob("*/module.json"))
     if args.modules:
         modules = [m for m in modules if m.name in args.modules]
-    metas = {m.name: json.loads((m / "module.json").read_text(encoding="utf-8")) for m in modules}
+    metas = {m.name: module_meta(m) for m in modules}
 
     stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
     dist = BUILD / "dist" / "sd"
     originals: dict[str, Path] = {}
     companions: dict[str, list] = {}
+    needs_code: set[str] = set()   # romfs 폴더를 우리 code.ips 없이 두면 Luma 로더가 멈추는 타이틀(전자 설명서 뷰어)
     tids: list[str] = []
     for name, meta in metas.items():
         tid = meta.get("luma_title_id", meta["title_id"]).upper()
         extracted = find_extracted(meta["title_id"], meta["version"])
         originals[tid] = extracted / "exefs" / "code.bin"
         companions[tid] = [load_companion(c["handler"], extracted / "romfs") for c in meta.get("companions", [])]
+        if romfs_needs_code(meta):
+            needs_code.add(tid)
         tids.append(tid)
 
     if not args.remove:
@@ -94,7 +86,7 @@ def main() -> int:
         print(f"빌드: {len(modules)}개 모듈")
 
     dep = Deployer(dist / "luma" / "titles", sd_titles, PRIVATE / "sd-backup" / stamp, originals,
-                   dry_run=args.dry_run, force=args.force, companions=companions)
+                   dry_run=args.dry_run, force=args.force, companions=companions, romfs_needs_code=needs_code)
     for name, meta in metas.items():
         tid = meta.get("luma_title_id", meta["title_id"]).upper()
         if args.remove:

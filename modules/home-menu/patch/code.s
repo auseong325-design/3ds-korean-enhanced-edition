@@ -10,6 +10,8 @@
 OPT_MIIVERSE  equ 1           ; H1~H7·H10~H19: 미버스 버튼(터치·십자키·실행·배너)
 OPT_GUARD     equ 1           ; H9: microSD 관리 실행 중 전원 버튼 크래시 가드
 OPT_THEME     equ 1           ; T1·T2(·T3·T4): 테마·배지·마이 HOME 메뉴
+OPT_MSET_BANNER equ 1        ; 정발 본체 설정 HOME 배너 선택 적용
+OPT_TITLE_MEDIA equ 1        ; 해외 타이틀의 HOME 배너와 표시 이름
 OPT_SAVE_SAFE equ 1           ; 0이면 H16·H17을 뺀다
 OPT_BANNER    equ 1           ; 0이면 H18(위 화면의 미버스 배너·제목)을 뺀다
 OPT_LAUNCH_FX equ 1           ; 0이면 H19(실행 연출의 시작 위치)를 뺀다
@@ -21,9 +23,118 @@ OPT_THEME_SHOP   equ 1        ; 테마숍 지역: 0 순정(한국은 앱 ID가 �
 OPT_THEME_SHOP_LIST equ 0     ; 1이면 S4(판매 목록 요청의 c·l도 고른 지역으로). 실기 T15 3차에서 004-1104가 004-6001로 바뀌었을 뿐
                               ; 목록은 안 나와 기본은 끈다(다음 단계인 e숍 계정 확인에서 막히는 것으로 봄)
 
+.if OPT_MSET_BANNER
+.include "mset-banner-target.s"
+; HOME의 배너 열기만 가로챈다. 다른 타이틀 또는 SD 파일 누락은 순정 ExeFS를 연다.
+.org 0x161E70
+    bl OpenMsetBanner
+
+; .text 끝 여백(0x304E74~0x304FFF)은 Luma LayeredFS가 앞 0x114바이트를 쓰고 남는 자리가 0x78뿐이라
+; (2026-12-04까지 0x304F94에 두어 틈이 0xC였다) 쓰지 않는다. 지역 분기 FUN_002254CC의 중국 본체 분기
+; (0x225990~0x225AD3, 표 0x2254F8에서만 들어온다)는 한국 본체에서 실행되지 않으므로 그 자리에 둔다.
+.org 0x2254F8
+    .word 0x00225E88            ; 지역 4(중국) → "없음"으로(H15의 미국 분기와 같은 처리)
+.org 0x225990
+.area 0x70
+OpenMsetBanner:
+    ldr r12, [sp, #4]
+    ldr r12, [r12]
+    cmp r12, #MSET_BANNER_LOW
+    bne OpenStockBanner
+    ldr r12, [sp, #4]
+    ldr r12, [r12, #4]
+    eor r12, r12, #MSET_BANNER_TYPE
+    cmp r12, #MSET_BANNER_SUBTYPE
+    bne OpenStockBanner
+    push {r0-r6,lr}
+    sub sp, sp, #32
+    ldr r5, =MsetBannerPaths
+    ldmia r5!, {r2-r4,r12}
+    stmia sp, {r2-r4,r12}
+    add r12, sp, #16
+    ldmia r5, {r2-r4,r6}
+    stmia r12, {r2-r4,r6}
+    mov r2, #0
+    mov r3, #9                 ; ARCHIVE_SDMC
+    bl 0x228424
+    add sp, sp, #32
+    tst r0, #0x80000000
+    addpl sp, sp, #4
+    poppl {r1-r6,pc}
+    pop {r0-r6,lr}
+OpenStockBanner:
+    b 0x228424
+.pool
+.endarea
+
+; 사용하지 않는 .rodata 정렬 패딩. LayeredFS 경로의 0x328564~0x32858A와 분리한다.
+; 0x328660부터는 해외 타이틀 표(OPT_TITLE_MEDIA)의 자리다. 경로가 길어져 넘으면 빌드가 멈춘다.
+.org 0x328600
+.area 0x60
+MsetBannerPaths:
+    .word 1, EmptyArchivePath, 1, 3
+    .word MsetBannerPath, MsetBannerPathEnd - MsetBannerPath, 1, 0
+EmptyArchivePath:
+    .byte 0
+MsetBannerPath:
+    .incbin "mset-banner-path.bin"
+MsetBannerPathEnd:
+.endarea
+.endif
+
+.if OPT_TITLE_MEDIA
+; 유럽판 타이틀 ID 표에는 지역 2로만 들어온다. 한국판에서는 이 분기를 비운다.
+.org 0x2254F0
+    .word 0x225E88
+.org 0x22580C
+.area 0x184
+TITLE_ENTRY_PUSHED equ 1
+TITLE_NATIVE_OPEN equ 0x228424
+TITLE_NATIVE_RESUME equ 0x22842C
+TITLE_FILE_TYPE equ 0x6E6E6162 ; bann
+.include "title-media-open.s"
+
+UpdateHomeSmdh:
+    cmp r6, #0
+    beq HomeSmdhContinue
+    push {r0-r3,r12,lr}
+    ldr r0, [r6]
+    ldr r1, =0x48444D53        ; 이미 캐시에서 복사했거나 순정으로 다시 읽은 SMDH
+    cmp r0, r1
+    addeq r0, r6, #0xE00
+    addeq r0, r0, #8
+    ldreq r1, [r4, #8]
+    ldreq r2, [r4, #12]
+    bleq WriteKnownTitle
+    pop {r0-r3,r12,lr}
+HomeSmdhContinue:
+    add r5, sp, #0x10         ; 밀려난 순정 표시 객체 인수
+    bx lr
+.pool
+.include "title-media-name.s"
+.endarea
+.org 0x228428
+    b OpenTitleMedia
+.org 0x2206B0
+    bl UpdateHomeSmdh
+; 본체 설정 배너 경로(0x328600~0x32865F) 뒤의 .rodata 패딩. .rodata는 0x329000에서 끝나고 그 뒤는 HOME 메뉴의 변수(.data)다:
+; 한도를 0x329000까지로 두어, 표가 커져 변수 구획을 덮게 되면 빌드가 멈추게 한다(2026-12-04: 한도가 0x329080까지라
+; 표의 끝 0x1A바이트가 .data 첫머리를 덮고 있었다). 중국 본체 분기 0x225990~0x2259FF는 본체 설정 배너 코드가, 0x225A00~0x225AD3은 비어 있다.
+.org 0x328660
+.area 0x9A0
+.include "title-media-paths.s"
+.include "title-media-names.s"
+.endarea
+.endif
+
 .if OPT_MIIVERSE
 ; H1. 위쪽 막대의 MvsToggle 애니메이션: 지역이 한국이어도 아이콘을 보이게 한다.
 .org 0x002B12F4
+    moveq r1, #1
+; H1b. 새 알림 창(news_LZ.bin의 DlgN_Base_D_00)의 MvsToggle도 같은 프레임으로 맞춘다. 이 창의 화살표(P_Pnt_00)·그림자·
+; N_CPos_News_00은 프레임 1에서 x가 24 옮겨 가 미버스가 있는 위쪽 막대의 알림 아이콘을 가리킨다. 한국 지역이면 프레임 0이라
+; H1만 넣으면 화살표가 알림 아이콘 옆을 가리켰다(2026-12-06 촬영 중 발견, 소유자 지적). 지역이 한국이 아니면 원래 1이다.
+.org 0x002BB1C0
     moveq r1, #1
 
 ; H2~H5. 지역별 애플릿 표의 한국 분기: 미버스(4번)와 게시 애플릿(5번)을 일본판 분기와 같은 곳으로 보낸다.

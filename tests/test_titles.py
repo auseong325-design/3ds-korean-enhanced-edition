@@ -7,7 +7,10 @@ def test_catalog_is_consistent():
     assert len(ids) == len(set(ids)), "중복 타이틀 ID"
     for entry in catalog["titles"]:
         assert len(entry["id"]) == 16 and int(entry["id"], 16) >= 0
-        assert entry["region"] in {"kor", "jpn", "usa", "eur", "common"}
+        regions = {"kor", "jpn", "usa", "eur", "common"}
+        if entry["kind"] == "homebrew":
+            regions.add("other")
+        assert entry["region"] in regions
 
 
 def test_lookup():

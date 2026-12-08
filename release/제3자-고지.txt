@@ -1,0 +1,132 @@
+3DS 한국판 패치 (k3ee) — 제3자 고지
+=====================================
+
+이 묶음의 도구(3ds/k3ee.3dsx)와 그 안의 패치 자료에는 아래의 글꼴과 라이브러리가 들어 있습니다.
+도구와 이 프로젝트의 패치 코드는 GPL-3.0입니다(k3ee/LICENSE.txt).
+
+
+1. 글꼴 (SIL Open Font License 1.1)
+-----------------------------------
+
+아래 글꼴로 한글 글리프·그림을 만들었습니다. 미버스·닌텐도 네트워크 ID 설정의 웹 글꼴(nintendo.ttf)은
+Noto Sans KR을 굵기 500으로 고정하고 글자를 줄여 다시 만든 글꼴입니다(이름은 앱이 찾는 원래 이름을 따랐습니다).
+라이선스 전문은 이 파일 끝에 있습니다.
+
+- Noto Sans KR
+  © 2014-2021 Adobe (http://www.adobe.com/), with Reserved Font Name 'Source'.
+  쓰인 곳: 미버스·닌텐도 네트워크 ID 설정의 웹 글꼴, 배지 뽑기 센터·닌텐도 존·마리오와 함께 사진 등의 한글 그림
+
+- Black Han Sans
+  Copyright 2015 The Black Han Sans Project Authors (https://github.com/zesstype/Black-Han-Sans)
+  쓰인 곳: 사진 앱의 제목 그림
+
+- Do Hyeon
+  Copyright 2018 The Do Hyeon Project Authors
+  쓰인 곳: 포켓몬 전국도감 Pro의 시작 화면·HOME 배너 제목
+
+- Jua
+  Copyright 2018 The Jua Project Authors
+  쓰인 곳: 어느새 TV 제목 그림
+
+- Gamja Flower
+  Copyright (c) YoonDesign Inc. All Rights Reserved.
+  쓰인 곳: 일러스트 교환 일기의 손글씨 그림
+
+
+2. 라이브러리
+-------------
+
+- libctru, citro3d, citro2d (devkitPro)
+  zlib 라이선스. https://github.com/devkitPro/libctru · https://github.com/devkitPro/citro3d · https://github.com/devkitPro/citro2d
+
+- newlib (devkitARM의 C 라이브러리)
+  여러 BSD 계열 라이선스. https://sourceware.org/newlib/COPYING.NEWLIB
+
+- Rust 표준 라이브러리 (core, alloc, std 등)
+  MIT 또는 Apache-2.0 가운데 MIT를 따릅니다. Copyright (c) The Rust Project Contributors
+  https://github.com/rust-lang/rust
+
+- miniz_oxide 0.8.9
+  MIT, Zlib, Apache-2.0 가운데 Zlib을 따릅니다.
+  Copyright 2013-2014 RAD Game Tools and Valve Software
+  Copyright 2010-2014 Rich Geldreich and Tenacious Software LLC
+  Copyright (c) 2020 Frommi
+
+- adler2 2.0.1
+  0BSD, MIT, Apache-2.0 가운데 0BSD를 따릅니다. Copyright (C) Jonas Schievink
+
+
+3. 닌텐도 소프트웨어
+--------------------
+
+이 도구는 닌텐도와 관계없는 비공식 도구입니다. 패치 자료는 사용자의 본체에 설치된 닌텐도 소프트웨어를 고치는 데 쓰이며,
+닌텐도의 소프트웨어·상표·저작물에 대한 권리는 닌텐도와 각 권리자에게 있습니다. 포켓몬 관련 자료의 권리는
+The Pokémon Company, Nintendo, Creatures Inc., GAME FREAK inc.에 있습니다.
+
+
+-----------------------------------------------------------------------
+MIT License (Rust 표준 라이브러리)
+-----------------------------------------------------------------------
+
+Permission is hereby granted, free of charge, to any
+person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the
+Software without restriction, including without
+limitation the rights to use, copy, modify, merge,
+publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software
+is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice
+shall be included in all copies or substantial portions
+of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
+
+
+-----------------------------------------------------------------------
+zlib License (libctru, citro3d, citro2d, miniz_oxide)
+-----------------------------------------------------------------------
+
+This software is provided 'as-is', without any express or implied
+warranty. In no event will the authors be held liable for any damages
+arising from the use of this software.
+
+Permission is granted to anyone to use this software for any purpose,
+including commercial applications, and to alter it and redistribute it
+freely, subject to the following restrictions:
+
+1. The origin of this software must not be misrepresented; you must not
+   claim that you wrote the original software. If you use this software
+   in a product, an acknowledgment in the product documentation would be
+   appreciated but is not required.
+2. Altered source versions must be plainly marked as such, and must not be
+   misrepresented as being the original software.
+3. This notice may not be removed or altered from any source distribution.
+
+
+-----------------------------------------------------------------------
+BSD Zero Clause License (adler2)
+-----------------------------------------------------------------------
+
+Permission to use, copy, modify, and/or distribute this software for any
+purpose with or without fee is hereby granted.
+
+THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY
+SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
+OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+
+

@@ -1,0 +1,8 @@
+{
+  "name": "animal-photo",
+  "title_ref": ["Photos with Animal Crossing", "jpn", "eshop-app"],
+  "version": 0,
+  "code_sha256": "b43e2bcbfd43370b341dc92be4c2eb4bb81487d31749d66b8654d1ce9c91d572",
+  "summary": "동물의 숲과 함께 사진 일본판: 문구·글꼴·시작 화면을 한국어로 표시합니다.",
+  "generated": [{"builder": "k3ee.ar_photo:animal_romfs"}]
+}

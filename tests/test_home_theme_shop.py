@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-from k3ee.build import build_code_patch
+from k3ee.build import _code_includes, build_code_patch, module_meta
 from k3ee.paths import EXTRACTED
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -66,16 +66,15 @@ def build(**options) -> bytes:
         src = Path(tmp) / "code.s"
         src.write_text(text, encoding="utf-8")
         out = Path(tmp) / "code.ips"
-        build_code_patch(CODE, src, out)
+        module = PATCH.parents[1]
+        includes = _code_includes(module_meta(module), module, CODE.parents[1])
+        build_code_patch(CODE, src, out, includes)
         return apply_ips(CODE.read_bytes(), out.read_bytes())
 
 
 @pytest.fixture(scope="module")
 def patched():
-    with tempfile.TemporaryDirectory() as tmp:
-        out = Path(tmp) / "code.ips"
-        build_code_patch(CODE, PATCH, out)
-        return apply_ips(CODE.read_bytes(), out.read_bytes())
+    return build()
 
 
 @pytest.fixture(scope="module")

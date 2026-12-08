@@ -47,6 +47,24 @@ void k_title_dir(const KEnv *env, u64 luma_tid, char *out)
     snprintf(out, K_PATH_MAX, "%s/luma/titles/%016llX", env->sd_root, (unsigned long long)luma_tid);
 }
 
+static void module_dir(const KEnv *env, const KModule *m, char *out)
+{
+    if (m->sysmodule)
+        snprintf(out, K_PATH_MAX, "%s/luma/sysmodules", env->sd_root);
+    else
+        k_title_dir(env, m->luma_tid, out);
+}
+
+static void module_file(const KModule *m, const char *dir, const char *name, char *out)
+{
+    if (!m->sysmodule)
+        k_join(out, dir, name);
+    else if (!strcmp(name, K_MANIFEST_NAME))
+        snprintf(out, K_PATH_MAX, "%s/.k3ee-%016llX.json", dir, (unsigned long long)m->luma_tid);
+    else
+        snprintf(out, K_PATH_MAX, "%s/%016llX%s", dir, (unsigned long long)m->luma_tid, name + 4);
+}
+
 static void titles_root(const KEnv *env, char *out)
 {
     snprintf(out, K_PATH_MAX, "%s/luma/titles", env->sd_root);
@@ -124,14 +142,38 @@ static u32 recorded_frags(const KModule *m, const KManifest *man)
     return mask;
 }
 
+static bool locale_matches(const KModule *m, const char *path)
+{
+    u8 *data;
+    size_t size;
+    if (!m->compatible_locale[0] || k_read_file(path, &data, &size, 8) != K_OK)
+        return false;
+    bool ending = size == 6 || (size == 7 && data[6] == '\n') ||
+                  (size == 8 && data[6] == '\r' && data[7] == '\n');
+    bool matches = ending && !memcmp(data, m->compatible_locale, 6);
+    free(data);
+    return matches;
+}
+
 static u32 scan_hazards(const KModule *m, const char *dir)
 {
+    if (m->sysmodule) {
+        char path[K_PATH_MAX];
+        module_file(m, dir, "code.cxi", path);
+        if (k_exists(path))
+            return K_HAZ_CODEBIN;
+        module_file(m, dir, "code.bps", path);
+        if (k_exists(path))
+            return K_HAZ_BPS;
+        module_file(m, dir, "code.ups", path);
+        return k_exists(path) ? K_HAZ_BPS : 0;
+    }
     static const struct {
         const char *name;
         u32 bit;
     } table[] = {
         {"code.bps", K_HAZ_BPS}, {"code.ups", K_HAZ_BPS}, {"code.bin", K_HAZ_CODEBIN},
-        {"exheader.bin", K_HAZ_CODEBIN}, {"locale.txt", K_HAZ_LOCALE},
+        {"exheader.bin", K_HAZ_CODEBIN},
     };
     u32 hazards = 0;
     char path[K_PATH_MAX];
@@ -140,6 +182,9 @@ static u32 scan_hazards(const KModule *m, const char *dir)
         if (k_exists(path))
             hazards |= table[i].bit;
     }
+    k_join(path, dir, "locale.txt");
+    if (k_exists(path) && !locale_matches(m, path))
+        hazards |= K_HAZ_LOCALE;
     k_join(path, dir, "romfs");
     if (m->file_count == 0 && k_is_dir(path))
         hazards |= K_HAZ_ROMFS;
@@ -151,7 +196,7 @@ int k_module_scan(const KEnv *env, const KPackage *pkg, int module, bool deep, K
     const KModule *m = &pkg->module[module];
     char dir[K_PATH_MAX], path[K_PATH_MAX];
     memset(out, 0, sizeof(*out));
-    k_title_dir(env, m->luma_tid, dir);
+    module_dir(env, m, dir);
     out->files_total = m->file_count;
     if (!k_is_dir(dir)) {               // 폴더가 없으면 파일마다 물어볼 것 없이 모두 없는 것이다
         out->files_missing = m->file_count;
@@ -159,18 +204,18 @@ int k_module_scan(const KEnv *env, const KPackage *pkg, int module, bool deep, K
     }
 
     KManifest man;
-    k_join(path, dir, K_MANIFEST_NAME);
+    module_file(m, dir, K_MANIFEST_NAME, path);
     if (k_manifest_load(path, &man) != K_OK) {
         out->manifest_bad = true;
         memset(&man, 0, sizeof(man));
     }
 
-    k_join(path, dir, "code.ips" K_BASE_SUFFIX);
+    module_file(m, dir, "code.ips" K_BASE_SUFFIX, path);
     out->base_exists = k_exists(path);
     out->foreign_bytes = out->base_exists;
     const char *recorded = k_manifest_get(&man, "code.ips");
     out->code_recorded = recorded != NULL;
-    k_join(path, dir, "code.ips");
+    module_file(m, dir, "code.ips", path);
     out->code_exists = file_size(path) >= 0;
 
     int result = K_OK;
@@ -256,10 +301,16 @@ int k_module_scan(const KEnv *env, const KPackage *pkg, int module, bool deep, K
 static int backup_file(const KEnv *env, const KModule *m, const char *dir, const char *rel)
 {
     char src[K_PATH_MAX], dst[K_PATH_MAX];
-    k_join(src, dir, rel);
+    module_file(m, dir, rel, src);
     if (!k_exists(src))
         return K_OK;
-    snprintf(dst, sizeof(dst), "%s/luma/titles/%016llX/%s", env->backup_dir, (unsigned long long)m->luma_tid, rel);
+    if (m->sysmodule) {
+        char backup[K_PATH_MAX];
+        snprintf(backup, sizeof(backup), "%s/luma/sysmodules", env->backup_dir);
+        module_file(m, backup, rel, dst);
+    } else {
+        snprintf(dst, sizeof(dst), "%s/luma/titles/%016llX/%s", env->backup_dir, (unsigned long long)m->luma_tid, rel);
+    }
     if (k_exists(dst))
         return K_OK;
     if (k_copy_file(src, dst, NULL) != K_OK)
@@ -273,8 +324,8 @@ static int apply_code(const KEnv *env, const KPackage *pkg, const KModule *m, co
                       KManifest *man, int *conflicts)
 {
     char code_path[K_PATH_MAX], base_path[K_PATH_MAX];
-    k_join(code_path, dir, "code.ips");
-    k_join(base_path, dir, "code.ips" K_BASE_SUFFIX);
+    module_file(m, dir, "code.ips", code_path);
+    module_file(m, dir, "code.ips" K_BASE_SUFFIX, base_path);
 
     KIps frag[K_MAX_FRAGS], all = {0}, wanted = {0}, foreign = {0}, current = {0};
     u8 *cur_data = NULL, *out_data = NULL;
@@ -527,9 +578,9 @@ int k_module_apply(const KEnv *env, const KPackage *pkg, int module, u32 want_fr
 {
     const KModule *m = &pkg->module[module];
     char dir[K_PATH_MAX], path[K_PATH_MAX], root[K_PATH_MAX];
-    k_title_dir(env, m->luma_tid, dir);
+    module_dir(env, m, dir);
     KManifest man;
-    k_join(path, dir, K_MANIFEST_NAME);
+    module_file(m, dir, K_MANIFEST_NAME, path);
     if (k_manifest_load(path, &man) != K_OK) {
         // 깨진 매니페스트: 백업해 두고 빈 것으로 시작한다(파일은 내용으로 다시 알아본다)
         if (backup_file(env, m, dir, K_MANIFEST_NAME) != K_OK)
@@ -537,10 +588,14 @@ int k_module_apply(const KEnv *env, const KPackage *pkg, int module, u32 want_fr
         memset(&man, 0, sizeof(man));
     }
     int result = K_OK;
-    if (m->frag_count)
+    // 끌 때는 교체 파일(romfs)을 먼저 치우고 코드 패치를 나중에 뺀다. 거꾸로 하다 중간에 멈추면 romfs만 남는데,
+    // 전자 설명서 뷰어는 우리 코드 패치가 있어야 Luma가 romfs를 쓸 수 있어 그 상태로 설명서를 열면 Luma 로더가 멈춘다(docs/TESTING.md T64)
+    if (!want_files && !m->sysmodule)
+        result = apply_files(env, pkg, m, dir, false, &man, conflicts);
+    if (result == K_OK && m->frag_count)
         result = apply_code(env, pkg, m, dir, want_frags, &man, conflicts);
-    if (result == K_OK)
-        result = apply_files(env, pkg, m, dir, want_files, &man, conflicts);
+    if (result == K_OK && want_files && !m->sysmodule)
+        result = apply_files(env, pkg, m, dir, true, &man, conflicts);
     if (result == K_OK) {
         if (man.count == 0) {
             man.fragment_count = 0;
@@ -550,7 +605,9 @@ int k_module_apply(const KEnv *env, const KPackage *pkg, int module, u32 want_fr
         }
     }
     k_manifest_free(&man);
-    titles_root(env, root);
-    k_prune_empty(dir, root);
+    if (!m->sysmodule) {
+        titles_root(env, root);
+        k_prune_empty(dir, root);
+    }
     return result;
 }

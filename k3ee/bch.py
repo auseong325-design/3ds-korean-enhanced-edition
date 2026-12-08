@@ -69,12 +69,17 @@ def decode(data: bytes, tex: dict, section: str = "data") -> Image.Image:
     return ctrtex.decode(data[a:b], tex["width"], tex["height"], tex["format"]).transpose(Image.FLIP_TOP_BOTTOM)
 
 
-def replace(data: bytes, tex: dict, img: Image.Image, section: str = "data") -> bytes:
+def replace(data: bytes, tex: dict, img: Image.Image, section: str = "data", *, reference: bytes | None = None) -> bytes:
     """같은 크기·형식으로 그림만 바꾼다. ETC1 계열은 바뀐 4×4 블록만 다시 압축한다."""
     a, b = _range(data, tex, section)
     if img.size != (tex["width"], tex["height"]):
         raise ValueError("크기가 다름")
-    raw = ctrtex.encode(img.transpose(Image.FLIP_TOP_BOTTOM), tex["format"], original=data[a:b])
+    ref_texels = None
+    if reference is not None:
+        ref_tex = find(reference, tex["width"], tex["height"], tex["format"], tex["addr"])
+        start, end = _range(reference, ref_tex, section)
+        ref_texels = reference[start:end]
+    raw = ctrtex.encode(img.transpose(Image.FLIP_TOP_BOTTOM), tex["format"], original=data[a:b], reference=ref_texels)
     if len(raw) != b - a:
         raise ValueError("바이트 수가 다름")
     return data[:a] + raw + data[b:]

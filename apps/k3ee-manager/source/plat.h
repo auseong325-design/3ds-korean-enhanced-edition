@@ -13,6 +13,9 @@ typedef struct {
     u8 luma_major, luma_minor, luma_build;
     int game_patching;          // 1 켜짐, 0 꺼짐, -1 알 수 없음
     bool am;                    // AM 서비스를 열었다
+    bool installed;             // 설치형(CIA)으로 실행됐다(Homebrew Launcher가 아님). core/runmode.h
+    bool am_read;               // AM으로 설치된 타이틀을 읽을 수 있다(설치형은 자기 타이틀로 시험해 본다)
+    u32 am_read_result;         // 그 시험의 결과 코드(실패했을 때 보여 준다)
     bool sd_ok;                 // SD 카드에 쓸 수 있다
     u64 sd_free, nand_free;     // 0이면 알 수 없음
 } PlatInfo;

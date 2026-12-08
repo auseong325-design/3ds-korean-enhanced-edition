@@ -6,12 +6,18 @@
       "base": "jl",                       바탕 그림(묶음 이름 jl·kb·us 등 → 호출한 쪽이 넘긴 텍스처 묶음)
       "ops": [
         {"copy": "kb", "file": "cap_MEET_3", "box": [x0, y0, x1, y1], "to": [x, y]},
-                                          다른 그림의 상자를 그대로 옮긴다(정발 한국어 글자 등). file이 없으면 같은 이름의 그림
+                                          다른 그림의 상자를 그대로 옮긴다(정발 한국어 글자 등). file이 없으면 같은 이름의 그림.
+                                          묶음의 그림은 bclim 바이트 또는 PIL 그림(에뮬레이터 화면 등)
         {"erase": [x0, y0, x1, y1], "sample": [...], "avoid": [[...]], "order": 2},   바탕으로 지운다(k3ee.shotedit)
         {"text": "…", "at": [x, y], "cell": 11.25, "color": [r, g, b] | "dark" | "light",
          "align": "left|center|right", "weight": 1, "fit": 폭, "opacity": 1.0, "outline": [r, g, b]}
       ]
     }
+
+        {"hand": "…", "at": [x, y], "height": 글자 높이, "width": 글자 칸(없으면 높이×0.92), "color": [r, g, b],
+         "pen": 펜 굵기(화소), "seed": 0, "wobble": 0.5}
+                                          손글씨(k3ee.handwriting의 정발 필체)로 한 줄을 쓴다. 일기 사진 속 손글씨용
+        {"clear": true}                   그림을 모두 투명하게 비운다(투명 바탕 글자 그림을 새 글자로 바꿀 때)
 
 "color"가 "dark"/"light"면 바로 앞의 erase가 지운 상자 안에서 가장 어두운/밝은 화소들의 평균색을 쓴다(원래 글자색).
 "fit"을 주면 글자 폭이 그 값을 넘지 않을 때까지 cell을 줄인다.
@@ -67,6 +73,30 @@ def _extreme_color(img: Image.Image, box, dark: bool) -> tuple[int, int, int]:
     return tuple(round(sum(p[c] for p in top) / len(top)) for c in range(3))
 
 
+def _handwrite(img: Image.Image, op: dict, scale: int = 4) -> Image.Image:
+    """정발 필체 손글씨 한 줄을 펜 굵기 op["pen"]으로 그린다(크게 그려 줄여 가장자리를 부드럽게)."""
+    from PIL import ImageDraw
+
+    from .handwriting import line_strokes
+    x, y = op["at"]
+    strokes = line_strokes(op["hand"], x, y, op["height"], op.get("width"), seed=op.get("seed", 0),
+                           wobble=op.get("wobble", 0.5), step=0.5)
+    mask = Image.new("L", (img.width * scale, img.height * scale), 0)
+    draw = ImageDraw.Draw(mask)
+    pen = op.get("pen", 1.0) * scale
+    for stroke in strokes:
+        pts = [(px * scale, py * scale) for px, py in stroke]
+        if len(pts) > 1:
+            draw.line(pts, fill=255, width=max(1, round(pen)), joint="curve")
+        for px, py in pts[:1] + pts[-1:]:
+            draw.ellipse((px - pen / 2, py - pen / 2, px + pen / 2, py + pen / 2), fill=255)
+    mask = mask.resize(img.size, Image.LANCZOS)
+    ink = Image.new("RGBA", img.size, tuple(op["color"]) + (255,))
+    out = img.copy()
+    out.paste(ink, (0, 0), mask)
+    return out
+
+
 def apply(ops: list[dict], base: Image.Image, source, painter: TextPainter) -> Image.Image:
     """source(묶음 이름, 그림 이름) → 그 그림. copy가 쓴다."""
     img = base.convert("RGBA")
@@ -99,6 +129,10 @@ def apply(ops: list[dict], base: Image.Image, source, painter: TextPainter) -> I
                                    weight=weight + op.get("outline_width", 3))
             img = painter.draw(img, tuple(op["at"]), op["text"], cell, tuple(color), spacing=spacing,
                                align=op.get("align", "left"), opacity=op.get("opacity", 1.0), weight=weight)
+        elif "hand" in op:
+            img = _handwrite(img, op)
+        elif op.get("clear"):                       # 투명 바탕의 글자 그림(로고 글자 등)을 통째로 비운다
+            img = Image.new("RGBA", img.size, (0, 0, 0, 0))
         else:
             raise ValueError(f"모르는 처리: {op}")
     return img
@@ -114,7 +148,8 @@ def build_pictures(recipe: dict, textures: dict[str, dict[str, bytes]], painter:
         base_blob = textures[item["base"]][file]
         base, _ = load(base_blob)
         def source(group: str, other: str | None, _file=file) -> Image.Image:
-            return load(textures[group][f"{other}.bclim" if other else _file])[0]
+            item = textures[group][f"{other}.bclim" if other else _file]
+            return item if isinstance(item, Image.Image) else load(item)[0]   # 묶음에 PNG 그림(PIL)도 넣을 수 있다
         edited = apply(item["ops"], base, source, painter)
         out[file] = store(base_blob, edited)
     return out

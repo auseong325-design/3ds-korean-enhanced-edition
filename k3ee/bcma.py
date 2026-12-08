@@ -262,6 +262,22 @@ class Layout:
                         for i in range(count)]
         return []
 
+    def rename_textures(self, replacements: dict[str, str]) -> None:
+        """텍스처 이름을 바꾸면서 재질이 참조하는 목록 순서를 유지한다."""
+        names = self.names("txl1")
+        offsets = bytearray(4 * len(names))
+        strings = bytearray()
+        for index, name in enumerate(names):
+            struct.pack_into("<I", offsets, 4 * index, len(offsets) + len(strings))
+            strings += replacements.get(name, name).encode("ascii") + b"\0"
+        for index, (magic, raw) in enumerate(self.sections):
+            if magic == "txl1":
+                body = raw[:12] + offsets + strings
+                body += bytes(-len(body) % 4)
+                struct.pack_into("<I", body, 4, len(body))
+                self.sections[index] = (magic, body)
+                return
+
 
 def check_layout(data: bytes) -> list[str]:
     """고친 BCLYT의 구조를 다시 읽어 본다. 문제 목록(없으면 빈 목록)."""

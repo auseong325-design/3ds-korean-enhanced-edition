@@ -173,6 +173,18 @@ def _latin(ch: str) -> bool:
     return ch.isascii() and ch.isalnum()
 
 
+def _joined(left: str, right: str, keep_words) -> bool:
+    """두 글자 사이에서 줄을 나누면 안 되는가. keep_words가 "numbers"면 수(10,000·18~19)와 ｢8쪽｣도 떼지 않는다
+    (Flipnote 설명서만 켠다. 이미 만든 다른 설명서의 결과를 바꾸지 않으려고 True와 따로 둔다)."""
+    if _latin(left) and _latin(right):
+        return True
+    if keep_words == "numbers":
+        return ((left.isdigit() and (right.isdigit() or right in ",~쪽")) or (left in ",~" and right.isdigit())
+                or (left in "./" and _latin(right)) or (_latin(left) and right in "./")   # 주소(www.nintendo.com/…)
+                or left in NO_LINE_END)                 # 수를 물리느라 여는 괄호가 줄 끝에 남지 않게
+    return False
+
+
 def break_lines(text: str, widths: list[float], size: float, font: FontMetrics, keep_words: bool = False) -> list[str]:
     """text를 줄 폭 목록(마지막 폭이 되풀이된다)에 맞춰 글자 단위로 나눈다. 줄 첫머리의 공백은 버린다.
     keep_words면 영문·숫자 낱말(HOME, amiibo 등)을 가운데서 자르지 않는다(낱말이 줄보다 길면 자른다)."""
@@ -193,7 +205,7 @@ def break_lines(text: str, widths: list[float], size: float, font: FontMetrics, 
                 while count > 1 and rest[count - 1] in "→(" and font.width(rest[:count].rstrip(), size) > 0:
                     count -= 1                      # ｢(→10)｣의 화살표를 쪽 번호와 떼지 않는다
                 word = count
-                while word > 0 and _latin(rest[word - 1]) and _latin(rest[word]):
+                while word > 0 and _joined(rest[word - 1], rest[word], keep_words):
                     word -= 1
                 if 0 < word < count:
                     count = word
@@ -369,12 +381,23 @@ def _set_mixed_row(block: Block, row: Row, segments: list[str], font: FontMetric
             x = element.x + font.width(segment, size) + 2
 
 
-def set_rows(block: Block, rows: list[str], font: FontMetrics) -> None:
+def _indent_base(block: Block) -> float:
+    """블록에서 내어 달지 않은 줄의 첫 글 상자 x 가운데 가장 흔한 것(없으면 블록 왼쪽)."""
+    xs = [row.texts[0].x for row in block.rows if row.texts and row.texts[0].x >= block.x - 2]
+    if not xs:
+        return block.x
+    best = max(xs, key=lambda v: (sum(1 for x in xs if abs(x - v) <= 1.6), -v))
+    return min(x for x in xs if abs(x - best) <= 1.6)
+
+
+def set_rows(block: Block, rows: list[str], font: FontMetrics, unhang: bool = False) -> None:
     """블록의 줄을 하나씩 정해 넣는다(글자 사이에 아이콘이 여럿 낀 문단용). rows[i]가 i번째 원본 줄이 된다.
 
     한 줄은 {>}로 나눈 조각들이고 {>} 자리에 그 줄의 그림이 왼쪽부터 차례로 놓인다. 조각 수는 그 줄의 글 상자 수와 같거나,
     맨 앞·맨 뒤 조각이 비어 있으면(그림으로 시작하거나 끝나는 줄)하나 더 많을 수 있다. 글머리표 줄은 글머리표 글자로 시작한다.
-    남는 원본 줄은 비우고 그 줄의 그림은 숨긴다. 줄의 세로 자리는 원본 그대로다."""
+    남는 원본 줄은 비우고 그 줄의 그림은 숨긴다. 줄의 세로 자리는 원본 그대로다.
+    unhang이면 일본어 여는 괄호 때문에 왼쪽으로 내어 단 원본 줄에 괄호로 시작하지 않는 글을 넣을 때 기준 들여쓰기로 옮긴다
+    (pages.json의 "unhang_rows". 이미 만든 다른 설명서의 결과를 바꾸지 않으려고 켤 때만 쓴다)."""
     missing = font.missing("".join(rows).replace(JUMP, ""))
     if missing:
         raise BcmaError(f"{block.name}: 본체 글꼴에 없는 글자 {missing}")
@@ -401,6 +424,9 @@ def set_rows(block: Block, rows: list[str], font: FontMetrics) -> None:
         if len(segments) != len(texts) + (1 if lead or trail else 0):
             raise BcmaError(f"{block.name}: {spec!r}의 조각 수가 그 줄의 글 상자 수 {len(texts)}와 맞지 않는다")
         start = block.x if lead or not texts else texts[0].x
+        if unhang and not lead and texts and segments[0][:1] not in NO_LINE_END and block.x - 14 < start < _indent_base(block) - 4:
+            # 일본어 여는 괄호를 왼쪽으로 내어 단 줄인데 한국어 줄은 괄호로 시작하지 않는다: 블록의 기준 들여쓰기로
+            start = _indent_base(block)
         size = texts[0].font_size if texts else 0.0
         gap = 0 if text_only else 2
 
@@ -511,44 +537,59 @@ _FOREIGN = re.compile(r"[぀-ヺー-ヿ一-鿿]")   # 가나·한자: 한국어�
 _REF = re.compile(r"→(\d+)")
 
 
-def renumber_refs(page: Page, numbers: dict[int, int], font: FontMetrics) -> list[str]:
+_REF_LIST = re.compile(r"→(\d+(?:, ?\d+)*)")
+
+
+def renumber_refs(page: Page, numbers: dict[int, int], font: FontMetrics, widen: bool = False) -> list[str]:
     """쪽 안의 ｢(→N)｣ 쪽 번호를 numbers(옛 화면 번호 → 새 화면 번호)로 바꾼다. 줄 끝의 ｢(→｣ 다음 줄 첫머리 숫자도 본다.
 
-    숫자 폭이 모두 같을 때만 쓴다(글 폭이 그대로라 줄 배치가 바뀌지 않는다). 바꾼 곳 목록을 돌려준다."""
+    숫자 폭이 모두 같을 때만 쓴다. 기본은 자릿수가 같은 번호만 바꾼다(글 폭이 그대로라 줄 배치가 바뀌지 않는다).
+    widen이면 ｢(→24, 25, 26페이지)｣처럼 나열한 번호도 모두 바꾸고, 자릿수가 늘어 줄이 넓어지는 것도 허락한다:
+    그 줄이 글 상자 폭 안에 들면 그대로, 양쪽 맞춤 줄이면 자간을 줄여 상자 폭에 맞추고, 그래도 넘으면 BcmaError.
+    바꾼 곳 목록을 돌려준다."""
     if len({font.advance[ord(d)] for d in "0123456789"}) != 1:
         raise BcmaError("글꼴의 숫자 폭이 같지 않아 쪽 번호를 바꿀 수 없다")
     changed: list[str] = []
 
-    def swap(match: re.Match) -> str:
-        old = int(match.group(1))
+    def value(old: int) -> int:
         new = numbers.get(old, old)
-        if len(str(new)) != len(str(old)):
+        if len(str(new)) != len(str(old)) and not widen:
             raise BcmaError(f"쪽 번호 {old} → {new}: 자릿수가 달라 줄 배치가 바뀐다")
-        return f"→{new}"
+        return new
 
+    def swap(match: re.Match) -> str:
+        if not widen:
+            return f"→{value(int(match.group(1)))}"
+        return "→" + re.sub(r"\d+", lambda m: str(value(int(m.group(0)))), match.group(1))
+
+    pattern = _REF_LIST if widen else _REF
     for block in page.blocks:
         panes = [pane for row in sorted(block.rows, key=lambda r: r.y) for pane in row.texts]
         carry = False
         for pane in panes:
             text = pane.text
-            new = _REF.sub(swap, text)
+            new = pattern.sub(swap, text)
             if carry:
                 head = re.match(r"\d+", new)
                 if head:
-                    old = int(head.group(0))
-                    value = numbers.get(old, old)
-                    if len(str(value)) != len(str(old)):
-                        raise BcmaError(f"쪽 번호 {old} → {value}: 자릿수가 달라 줄 배치가 바뀐다")
-                    new = str(value) + new[head.end():]
+                    new = str(value(int(head.group(0)))) + new[head.end():]
             carry = new.rstrip("\n").endswith("→")
             if new != text:
+                if widen and len(new) != len(text):
+                    plain = new.replace("\n", "")
+                    natural = font.width(plain, pane.font_size)
+                    if natural + pane.char_space * (len(plain) - 1) > pane.width + 0.5:
+                        if natural > pane.width + 0.5 or len(plain) < 2:
+                            raise BcmaError(f"쪽 번호를 바꾼 줄이 글 상자 폭({pane.width:.0f})을 넘는다: {plain}")
+                        pane.char_space = max(0.0, (pane.width - natural) / (len(plain) - 1))
                 pane.text = new
                 changed.append(f"{text.strip()!r} → {new.strip()!r}")
     return changed
 
 
 def build_korean_manual(donor: bytes, korean_base: bytes, spec: dict, font: FontMetrics,
-                        pictures: dict[str, bytes] | None = None, donor_base: bytes | None = None) -> tuple[bytes, dict]:
+                        pictures: dict[str, bytes] | None = None, donor_base: bytes | None = None,
+                        *, text_only: bool = False) -> tuple[bytes, dict]:
     """다른 지역의 새 설명서(donor)와 정발 한국판 설명서(korean_base)로 한국어 설명서를 만든다.
 
     spec의 쪽 번호("001" 등)에 든 쪽은 donor의 틀에 한국어 글을 채우고, 나머지 쪽은 정발 한국판 쪽을 그대로 쓴다.
@@ -575,6 +616,19 @@ def build_korean_manual(donor: bytes, korean_base: bytes, spec: dict, font: Font
     out: dict[str, dict[str, bytes]] = {"BcmaInfo.arc": dict(base_arcs["BcmaInfo.arc"])}
     report = {"filled": {}, "kept": [], "problems": [], "textures": {}}
     used_textures: set[str] = set()
+    donor_textures, base_textures = arc(donor_arcs, "_texture.arc")[1], arc(base_arcs, "_texture.arc")[1]
+    donor_aliases: dict[str, str] = {}
+    original_art: dict[str, bytes] = {}
+    if text_only:
+        # 같은 이름의 그림이 지역마다 다르면 참조 이름만 바꿔 두 원본을 모두 사용한다.
+        for path in sorted(donor_textures.keys() & base_textures.keys()):
+            if donor_textures[path] == base_textures[path]:
+                continue
+            name = f"k3ee-jp-{len(donor_aliases):03d}.bclim"
+            if f"timg/{name}" in donor_textures or f"timg/{name}" in base_textures:
+                raise BcmaError(f"원본 그림과 경로가 겹친다: {name}")
+            donor_aliases[path.removeprefix("timg/")] = name
+            original_art[name] = donor_textures[path]
     splits: dict[str, list[int]] = {}
 
     page_map = {int(k): int(v) for k, v in spec["page_map"].items()} if "page_map" in spec else None
@@ -609,7 +663,7 @@ def build_korean_manual(donor: bytes, korean_base: bytes, spec: dict, font: Font
                 page_files = dict(source)
                 if any(old != new for old, new in display.items()):
                     page = Page(source, number, size)
-                    changes = renumber_refs(page, display, font)
+                    changes = renumber_refs(page, display, font, widen=bool(spec.get("renumber_widen")))
                     if changes:
                         page_files.update(page.to_files())
                         report["renumbered"] += [f"{key}({size}): {c}" for c in changes]
@@ -618,6 +672,10 @@ def build_korean_manual(donor: bytes, korean_base: bytes, spec: dict, font: Font
             if key in spec:
                 page = Page(source, number, size)
                 base_page = Page(base_files, mapping[number], size) if number in mapping else None
+                # 단계 번호 칸(좁은 _info 블록)에 단계 제목 첫 줄이 걸린 원본 짜임: 그 블록은 글 상자 폭까지를 블록으로 본다
+                for name in spec.get("wide_blocks", {}).get(key, []):
+                    block = page.block(name)
+                    block.width = max(p.x + p.width for row in block.rows for p in row.texts) - block.x
                 for name, text in spec[key].items():
                     if isinstance(text, dict):              # 큰 글자·작은 글자 쪽을 따로 적은 것
                         text = text[size]
@@ -627,7 +685,7 @@ def build_korean_manual(donor: bytes, korean_base: bytes, spec: dict, font: Font
                                 raise BcmaError(f"{name}: 짝인 정발 쪽이 없다")
                             copy_block(page.block(name), base_page.block(name))
                         elif isinstance(text, list):
-                            set_rows(page.block(name), text, font)
+                            set_rows(page.block(name), text, font, unhang=bool(spec.get("unhang_rows")))
                         elif spec.get("keep_latin_words"):
                             # 영문 낱말을 지키며 채워 보고, 줄이 모자라면 원래대로 돌려 글자 단위로 다시 채운다
                             saved = {n: [(m, bytes(raw)) for m, raw in layout.sections] for n, layout in page.layouts.items()}
@@ -651,7 +709,13 @@ def build_korean_manual(donor: bytes, korean_base: bytes, spec: dict, font: Font
             elif key not in report["kept"]:
                 report["kept"].append(key)
             for name, blob in page_files.items():
-                used_textures.update(Layout(blob).names("txl1"))
+                layout = Layout(blob)
+                page_textures = layout.names("txl1")
+                if key in spec and donor_aliases.keys() & set(page_textures):
+                    layout.rename_textures(donor_aliases)
+                    page_files[name] = layout.to_bytes()
+                    page_textures = layout.names("txl1")
+                used_textures.update(page_textures)
             files.update(page_files)
             splits[size].append(sum(1 for name in page_files if name[len(prefix):-6].isdigit()))
         out[f"{base_prefix}_{size}.arc"] = files
@@ -685,14 +749,19 @@ def build_korean_manual(donor: bytes, korean_base: bytes, spec: dict, font: Font
     index.set_user_ints(meta, "SplitNumS", splits["small"])
     out[index_name] = {"blyt/Index.bclyt": index.to_bytes()}
 
-    donor_textures, base_textures = arc(donor_arcs, "_texture.arc")[1], arc(base_arcs, "_texture.arc")[1]
     old_textures = arc(read_bcma(donor_base), "_texture.arc")[1] if donor_base else None
     allowed = set(spec.get("donor_pictures", []))
     textures: dict[str, bytes] = {}
     for name in sorted(used_textures):
         path = f"timg/{name}"
         changed = old_textures is not None and path in donor_textures and old_textures.get(path) != donor_textures[path]
-        if pictures and name in pictures:
+        if text_only and name in original_art:
+            textures[path], origin = original_art[name], "원본(일본판)"
+        elif text_only and path in base_textures:
+            textures[path], origin = base_textures[path], "정발 한국판"
+        elif text_only and path in donor_textures:
+            textures[path], origin = donor_textures[path], "원본(일본판)"
+        elif pictures and name in pictures:
             textures[path], origin = pictures[name], "새 그림"
         elif changed and path in base_textures:
             report["problems"].append(f"그림 {name}: 새 판에서 화면이 바뀌어 정발 한국판 그림을 쓸 수 없다(한국어 그림이 필요하다)")

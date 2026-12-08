@@ -1,0 +1,8 @@
+{
+  "0113Dlog_DiarysDelConfirmation1": "이 일기를 삭제하시겠습니까?",
+  "0113Dlog_DiarysDelConfirmation1_1": "이 일기와 답장을\n삭제하시겠습니까?",
+  "0104CommingNewLetter1": "새 일기가 도착했습니다!",
+  "0104CommingNewLetterReservation1": "새 일기가 도착했습니다!\n\n보내기를 기다리는 일기가\n한 통 있습니다.",
+  "0104CommingNewLetterReservation2": "새 일기가 %d통 도착했습니다!\n\n보내기를 기다리는 일기가\n한 통 있습니다.",
+  "1700Dlog_FriendStatusChangemes_U": "<0.3:FF7F00FF><0.2:6E00>단짝<0.2:6400><0.3:000000FF>이나 <0.3:1F6FFFFF><0.2:6E00>읽기 친구<0.2:6400><0.3:000000FF>가 되면\n이 친구의 일기를 마음껏 읽을 수 있습니다.\n\n보호자의 동의를 받으면 누구와도\n<0.3:1F6FFFFF><0.2:6E00>읽기 친구<0.2:6400><0.3:000000FF>가 될 수 있습니다."
+}

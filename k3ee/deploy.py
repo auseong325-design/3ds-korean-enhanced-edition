@@ -12,6 +12,11 @@
 - 공존 대상(companion, 예: k3ee.zone_compat.SatellaZone)이 SD에 설치돼 있으면 그에 맞춘 파일로 바꿔 쓴다. 그쪽 파일이
   우리 경로(`adopt`)에 있으면 충돌로 보지 않고 `<경로>.before-k3ee`로 보관한 뒤 병합본을 쓰며, 다시 설치·업데이트해
   덮이면 새 파일을 보관본으로 삼는다. 되돌리기는 code.ips와 같은 규칙으로 보관본을 돌려놓는다.
+- `romfs_needs_code`에 든 타이틀(순정 코드로는 Luma가 LayeredFS를 걸지 못해 우리 code.ips가 있어야 하는 것, 예: 전자 설명서 뷰어)은
+  `romfs` 폴더를 code.ips 없이 두지 않는다: code.ips를 넣지 못하면 RomFS 파일도 올리지 않고, 되돌릴 때 code.ips는 맨 나중에 빼며
+  romfs 폴더에 우리 것이 아닌 파일이 남으면 code.ips를 남긴다(그 상태로 앱을 열면 Luma 로더가 멈춘다. docs/TESTING.md T64).
+- 그 밖의 타이틀은 거꾸로: 교체 파일을 먼저 쓰고 code.ips를 나중에, 되돌릴 때는 code.ips를 먼저 뺀다. 코드가 우리 교체 파일을
+  읽는 앱(미버스·NNID 설정의 글꼴, 배지 뽑기 센터의 KRko)에 도중에 멈춰 코드만 남지 않게 한다(docs/TESTING.md T65).
 """
 
 from __future__ import annotations
@@ -55,7 +60,8 @@ class Deployer:
     """`dist_titles`(빌드의 luma/titles)를 `sd_titles`(SD의 luma/titles)에 반영한다."""
 
     def __init__(self, dist_titles: Path, sd_titles: Path, backup_dir: Path, originals: dict[str, Path],
-                 *, dry_run: bool = False, force: bool = False, companions: dict[str, list] | None = None):
+                 *, dry_run: bool = False, force: bool = False, companions: dict[str, list] | None = None,
+                 romfs_needs_code: set[str] | None = None):
         self.dist = dist_titles
         self.sd = sd_titles
         self.backup = backup_dir
@@ -64,6 +70,8 @@ class Deployer:
         self.force = force
         # 타이틀 ID → 공존 대상들. 각각 name, adopt(경로들), active(SD 타이틀 폴더), overrides(wanted, theirs)를 갖는다
         self.companions = companions or {}
+        # 우리 code.ips 없이는 romfs 폴더를 두면 안 되는 타이틀 ID(Luma 폴더 이름, 대문자)
+        self.romfs_needs_code = {tid.upper() for tid in romfs_needs_code or ()}
         self.report = Report()
 
     # ── 공통 ─────────────────────────────────────────────
@@ -158,6 +166,14 @@ class Deployer:
                     self.report.conflicts.append(f"{tid}/code.ips — {exc}")
                     del wanted["code.ips"]
 
+        # 우리 code.ips가 있어야 RomFS를 읽는 타이틀: code.ips를 넣지 못하면 RomFS 파일도 올리지 않는다(예전에 올린 것은 아래에서 지운다)
+        if tid.upper() in self.romfs_needs_code and "code.ips" not in wanted:
+            held = [rel for rel in wanted if rel.startswith("romfs/")]
+            for rel in held:
+                del wanted[rel]
+            if held:
+                self.report.conflicts.append(f"{tid}/romfs — 코드 패치를 넣지 못해 교체 파일 {len(held)}개도 올리지 않음(Luma 로더가 멈추지 않게)")
+
         # 공존 대상이 설치돼 있으면 그에 맞춘 파일로 바꾼다
         adopted = self._apply_companions(tid, dst, ours, wanted)
 
@@ -172,16 +188,18 @@ class Deployer:
                 self.report.conflicts.append(f"{tid}/{rel} — 우리 것이 아닌 파일이 있다(--force면 백업 후 덮어씀)")
                 del wanted[rel]
 
-        # 쓰기
-        for rel, data in wanted.items():
+        # 쓰기. 우리 code.ips가 있어야 RomFS를 읽는 타이틀은 code.ips를 먼저, 그 밖의 타이틀은 교체 파일을 먼저 쓴다
+        # (코드가 새 파일을 읽는 앱에 도중에 멈춰 코드만 남지 않게. 파일만 있는 상태는 순정 코드에서 무해하다)
+        code_first = tid.upper() in self.romfs_needs_code
+        for rel, data in sorted(wanted.items(), key=lambda item: ((item[0] == "code.ips") != code_first, item[0])):
             if self._write(dst / rel, data):
                 self.report.written.append(f"{tid}/{rel}")
             else:
                 self.report.unchanged.append(f"{tid}/{rel}")
             ours[rel] = _sha(data)
 
-        # 빌드에서 빠진 우리 파일 지우기
-        for rel in sorted(set(ours) - set(wanted)):
+        # 빌드에서 빠진 우리 파일 지우기(code.ips는 RomFS가 그것에 기대는 타이틀에서 맨 나중, 그 밖에는 맨 먼저)
+        for rel in sorted(set(ours) - set(wanted), key=lambda r: ((r == "code.ips") == code_first, r)):
             path = dst / rel
             if path.exists() and _sha(path.read_bytes()) == ours[rel]:
                 self._backup(path)
@@ -197,6 +215,14 @@ class Deployer:
         """공존 대상마다: 설치돼 있으면 그쪽 파일을 보관하고 바꿔 쓸 파일을 wanted에 넣는다. 보관한 경로들을 돌려준다."""
         adopted: set[str] = set()
         for comp in self.companions.get(tid, []):
+            # 양보하는 경로: 그쪽 파일이 있으면 그것을 쓰고 우리 파일은 올리지 않는다(없으면 우리 파일을 둔다)
+            for rel in getattr(comp, "yields", ()):
+                cur_path = dst / rel
+                if rel in wanted and comp.active(dst) and cur_path.is_file():
+                    cur = cur_path.read_bytes()
+                    if ours.get(rel) != _sha(cur) and cur != wanted[rel]:
+                        del wanted[rel]
+                        self.report.unchanged.append(f"{tid}/{rel} ({comp.name}의 파일을 그대로 씀)")
             rels = [rel for rel in comp.adopt if rel in wanted]
             if not comp.active(dst):
                 for rel in rels:   # 상대가 제거됐다. 우리 병합본이 그대로면 보관본은 낡은 것이라 치운다
@@ -245,22 +271,19 @@ class Deployer:
         based = ["code.ips"] + [rel for rel in sorted(files) if rel != "code.ips" and (dst / (rel + BASE_SUFFIX)).exists()]
         intact = {rel: bool(files.get(rel)) and (dst / rel).exists() and _sha((dst / rel).read_bytes()) == files[rel]
                   for rel in based}
-        for rel, digest in sorted(files.items()):
-            path = dst / rel
-            if path.exists():
-                if rel in intact and not intact[rel]:
-                    self.report.unchanged.append(f"{tid}/{rel} (다른 프로젝트가 새로 쓴 파일이라 그대로 둠)")
-                elif _sha(path.read_bytes()) == digest:
-                    self._backup(path)
-                    if not self.dry:
-                        path.unlink()
-                    self.report.removed.append(f"{tid}/{rel}")
-                else:
-                    self.report.conflicts.append(f"{tid}/{rel} — 올린 뒤 내용이 바뀌어 남겨 둠")
-        for rel in based:
+        yielded = {rel: comp.name for comp in self.companions.get(tid, []) if comp.active(dst) for rel in getattr(comp, "yields", ())}
+        # 우리 code.ips가 있어야 RomFS를 읽는 타이틀은 code.ips를 맨 나중에 뺀다: 도중에 멈춰도 romfs만 남지 않게. 그 타이틀은
+        # romfs 폴더에 우리가 지우지 않을 파일이 남으면 code.ips를 남긴다(빼면 그 앱을 열 때 Luma 로더가 멈춘다).
+        # 그 밖의 타이틀은 code.ips를 맨 먼저 빼고 보관본도 곧바로 되돌린다: 코드가 우리 교체 파일을 읽는 앱(미버스·NNID 설정의 글꼴,
+        # 배지 뽑기 센터의 KRko)에 코드만 남지 않게, 병합해 둔 다른 프로젝트의 code.ips가 빠진 채로 있는 틈도 줄이려고
+        code_first = tid.upper() not in self.romfs_needs_code
+        gone: set[str] = set()
+        hold = False
+
+        def restore(rel: str) -> None:
             base_path = dst / (rel + BASE_SUFFIX)
-            if not base_path.exists():
-                continue
+            if not base_path.exists() or (hold and rel == "code.ips"):
+                return
             if intact[rel] or not files.get(rel):
                 if not self.dry:
                     shutil.move(base_path, dst / rel)
@@ -270,7 +293,37 @@ class Deployer:
                 if not self.dry:
                     base_path.unlink()
                 self.report.removed.append(f"{tid}/{rel}{BASE_SUFFIX} (낡은 보관본)")
-        manifest["files"] = {}
+
+        if code_first and "code.ips" not in files:
+            restore("code.ips")
+        for rel, digest in sorted(files.items(), key=lambda item: ((item[0] == "code.ips") != code_first, item[0])):
+            path = dst / rel
+            if rel == "code.ips" and tid.upper() in self.romfs_needs_code and (dst / "romfs").is_dir():
+                left = [p for p in (dst / "romfs").rglob("*") if p.is_file() and p.relative_to(dst).as_posix() not in gone]
+                if left:
+                    hold = True
+                    self.report.conflicts.append(f"{tid}/code.ips — romfs 폴더에 이 도구가 올리지 않은 파일 {len(left)}개가 남아 남겨 둠"
+                                                 "(빼면 그 앱을 열 때 Luma가 멈춘다. 그 파일을 치운 뒤 다시 되돌리기)")
+                    continue
+            if path.exists():
+                if rel in intact and not intact[rel]:
+                    self.report.unchanged.append(f"{tid}/{rel} (다른 프로젝트가 새로 쓴 파일이라 그대로 둠)")
+                elif rel in yielded and _sha(path.read_bytes()) != digest:
+                    self.report.unchanged.append(f"{tid}/{rel} ({yielded[rel]}의 파일이라 그대로 둠)")
+                elif _sha(path.read_bytes()) == digest:
+                    self._backup(path)
+                    if not self.dry:
+                        path.unlink()
+                    gone.add(rel)
+                    self.report.removed.append(f"{tid}/{rel}")
+                else:
+                    self.report.conflicts.append(f"{tid}/{rel} — 올린 뒤 내용이 바뀌어 남겨 둠")
+            if code_first and rel == "code.ips":
+                restore(rel)
+        for rel in based:
+            if not (code_first and rel == "code.ips"):
+                restore(rel)
+        manifest["files"] = {"code.ips": files["code.ips"]} if hold else {}
         self._save_manifest(dst, manifest)
         if not self.dry:
             _prune_empty(dst)

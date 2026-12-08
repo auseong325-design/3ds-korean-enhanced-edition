@@ -157,7 +157,7 @@ def _etc1_encode_block(pixels) -> int:
     return best[1]
 
 
-def _encode_etc1(img: Image.Image, alpha: bool, original: bytes | None) -> bytes:
+def _encode_etc1(img: Image.Image, alpha: bool, original: bytes | None, reference: bytes | None) -> bytes:
     """이미 위아래를 뒤집은 그림을 ETC1(A4)으로. original을 주면 풀었을 때 화소가 그대로인 블록은 원래 바이트를 둔다."""
     width, height = img.size
     px = img.load()
@@ -181,17 +181,26 @@ def _encode_etc1(img: Image.Image, alpha: bool, original: bytes | None) -> bytes
                         continue
                 if alpha:
                     out += struct.pack("<Q", sum(((w[3] + 8) // 17) << (4 * k) for k, w in enumerate(want)))
+                if reference is not None:
+                    rgb = reference[pos + step - 8:pos + step]
+                    ref_rgb = _etc1_block(struct.unpack("<Q", rgb)[0])
+                    if all(w[:3] == r for w, r in zip(want, ref_rgb)):
+                        out += rgb
+                        pos += step
+                        continue
                 out += struct.pack("<Q", _etc1_encode_block([w[:3] for w in want]))
                 pos += step
     return bytes(out)
 
 
-def encode(img: Image.Image, fmt: str, original: bytes | None = None) -> bytes:
+def encode(img: Image.Image, fmt: str, original: bytes | None = None, *, reference: bytes | None = None) -> bytes:
     """모든 형식(HILO8 제외). ETC1·ETC1A4는 간단한 압축기를 쓰며, original(같은 크기의 원래 데이터)을 주면
-    바뀌지 않은 블록은 원래 바이트를 그대로 둔다."""
+    바뀌지 않은 블록은 원래 바이트를 그대로 둔다. 같은 배치의 reference를 주면 그쪽과 일치하는 RGB 블록도 그대로 쓴다."""
     img = img.convert("RGBA").transpose(Image.FLIP_TOP_BOTTOM)
     if fmt in ("ETC1", "ETC1A4"):
-        return _encode_etc1(img, fmt == "ETC1A4", original)
+        if reference is not None and len(reference) != img.width * img.height * BPP[fmt] // 8:
+            raise ValueError("참조 텍스처 크기가 다름")
+        return _encode_etc1(img, fmt == "ETC1A4", original, reference)
     width, height = img.size
     px = img.load()
     out = bytearray()

@@ -3,7 +3,7 @@ r"""닌텐도 존 뷰어 한국어 본편 CIA(배너 글자·HOME 이름·문구
     .venv\Scripts\python.exe scripts\build_zone_cia.py            workspace/build/zone/cia/nintendo-zone-kor.cia
     .venv\Scripts\python.exe scripts\build_zone_cia.py --sd D:\   + SD의 cias/k3ee-zone/에 복사
 
-바탕은 닌텐도 CDN의 일본판 v1034(workspace/dumps/nus에서 묶은 CIA). 같은 타이틀 ID·버전 1035로 다시 설치하는 꼴이다.
+바탕은 닌텐도 CDN의 일본판 v1034(workspace/dumps/nus에서 묶은 CIA). 같은 타이틀 ID에 v1037을 설치한다.
 만든 뒤 다시 풀어 .code·확장 헤더가 원본과 같은지, 배너·SMDH·RomFS 교체 파일이 들어갔는지 확인한다.
 """
 

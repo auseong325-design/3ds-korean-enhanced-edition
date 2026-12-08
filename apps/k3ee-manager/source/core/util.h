@@ -12,6 +12,8 @@ int k_read_file(const char *path, u8 **data, size_t *size, size_t max);   // *da
 int k_sha_file(const char *path, u8 sha[32], u64 *size);
 int k_write_file(const char *path, const void *data, size_t size);        // 폴더를 만들고, 쓴 뒤 다시 읽어 확인한다
 int k_copy_file(const char *src, const char *dst, const u8 *expect_sha);  // 덩어리 복사 + 다시 읽어 확인
+int k_copy_file_progress(const char *src, const char *dst, const u8 *expect_sha,
+                         int (*copied)(void *ctx, size_t size), void *ctx);
 int k_mkdirs(const char *dir);
 int k_mkdirs_for(const char *file);
 int k_remove_file(const char *path);                             // 없으면 성공

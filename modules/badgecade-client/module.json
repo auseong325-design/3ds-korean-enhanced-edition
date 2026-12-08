@@ -1,0 +1,8 @@
+{
+  "name": "badgecade-client",
+  "summary": "BadgeCade v2.0.13 메뉴 및 안내 한국어화",
+  "title_ref": ["BadgeCade", "other", "homebrew"],
+  "version": 2061,
+  "patch_format": "ips",
+  "prebuilt_ips": "code.ips"
+}

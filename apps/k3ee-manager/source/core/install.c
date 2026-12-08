@@ -269,12 +269,6 @@ int k_install_cdn(const KCdn *cdn, const KTitle *title, const KSink *sink, const
 // ── SD의 CIA 파일 ──
 static u8 g_block[K_IO_CHUNK];
 
-typedef struct {
-    u32 cert_len, tik_len, tmd_len;
-    u64 content_len;
-    u32 cert_off, tik_off, tmd_off, content_off;
-} CiaLayout;
-
 static int read_at(FILE *f, long offset, u8 *out, size_t size)
 {
     if (fseek(f, offset, SEEK_SET) != 0 || fread(out, 1, size, f) != size)
@@ -282,7 +276,7 @@ static int read_at(FILE *f, long offset, u8 *out, size_t size)
     return K_OK;
 }
 
-static int cia_layout(FILE *f, const char *path, CiaLayout *lay)
+int k_cia_layout(FILE *f, const char *path, KCiaLayout *lay)
 {
     u8 head[0x20];
     if (read_at(f, 0, head, sizeof(head)) != K_OK || le32(head) != CIA_HEADER) {
@@ -311,9 +305,9 @@ int k_cia_probe(const char *path, u64 *tid, u16 *version, u64 *size)
         k_set_error("파일을 열 수 없습니다: %s", path);
         return K_ERR;
     }
-    CiaLayout lay;
+    KCiaLayout lay;
     u8 part[0x1E0];
-    int result = cia_layout(f, path, &lay);
+    int result = k_cia_layout(f, path, &lay);
     if (result == K_OK && read_at(f, (long)lay.tmd_off, part, sizeof(part)) != K_OK) {
         k_set_error("CIA 파일이 잘렸습니다: %s", path);
         result = K_ERR;
@@ -365,7 +359,7 @@ static int pump(FILE *f, u64 size, const KSink *sink, const KWatch *watch, KSha2
 }
 
 // CIA 안의 티켓·TMD·인증서로 CDN 파일 형태(tmd+CP+CA, 티켓+XS+CA)를 다시 만들어 색인의 해시와 대조한다.
-static int check_pins(FILE *f, const char *path, const CiaLayout *lay, const KTitle *pins)
+static int check_pins(FILE *f, const char *path, const KCiaLayout *lay, const KTitle *pins)
 {
     if (lay->cert_len != CERT_CA + 2 * CERT_SMALL || lay->tik_len != TICKET_SIZE ||
         pins->cetk_size != TICKET_SIZE + CERT_SMALL + CERT_CA ||
@@ -408,7 +402,7 @@ static int check_pins(FILE *f, const char *path, const CiaLayout *lay, const KTi
 // - pins가 있으면: 콘텐츠마다 색인의 해시(CDN의 암호화된 바이트)와 대조
 // - 없으면: 암호화되지 않은 콘텐츠(이 프로젝트가 만든 CIA)는 TMD에 적힌 SHA-256과 대조
 // - whole_sha가 있으면: 파일 전체 해시와 대조
-static int verify_cia(FILE *f, const char *path, const CiaLayout *lay, u64 file_size, const KTitle *pins, const u8 *whole_sha,
+static int verify_cia(FILE *f, const char *path, const KCiaLayout *lay, u64 file_size, const KTitle *pins, const u8 *whole_sha,
                       u64 tid, const KWatch *watch, u64 *done, u64 total)
 {
     u8 *tmd = malloc(lay->tmd_len), *bits = malloc(0x2000);
@@ -490,8 +484,8 @@ int k_install_cia_file(const char *path, const KTitle *pins, const u8 *whole_sha
         k_set_error("파일을 열 수 없습니다: %s", path);
         return K_ERR;
     }
-    CiaLayout lay;
-    int result = cia_layout(f, path, &lay);
+    KCiaLayout lay;
+    int result = k_cia_layout(f, path, &lay);
     u64 file_size = 0, done = 0;
     if (result == K_OK) {
         fseek(f, 0, SEEK_END);
@@ -504,10 +498,11 @@ int k_install_cia_file(const char *path, const KTitle *pins, const u8 *whole_sha
     }
     if (result == K_OK && pins)
         result = check_pins(f, path, &lay, pins);
-    report(watch, 0, file_size * 2);
+    u64 total = sink ? file_size * 2 : file_size;
+    report(watch, 0, total);
     if (result == K_OK)
-        result = verify_cia(f, path, &lay, file_size, pins, whole_sha, tid, watch, &done, file_size * 2);
-    if (result != K_OK) {
+        result = verify_cia(f, path, &lay, file_size, pins, whole_sha, tid, watch, &done, total);
+    if (result != K_OK || !sink) {
         fclose(f);
         return result;
     }

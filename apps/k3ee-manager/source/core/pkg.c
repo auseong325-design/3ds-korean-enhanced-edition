@@ -129,6 +129,49 @@ static bool parse_line(KPackage *pkg, char *line, int *version, PendingRequire *
     KCiaFeature *cia = pkg->cia_count ? &pkg->cia[pkg->cia_count - 1] : NULL;
     u64 number;
     switch (kind) {
+    case '!':
+    case 'd': {
+        unsigned sy_done, sy_total, all_done, all_total;
+        char tail;
+        if (pkg->patch_only || pkg->manual_all || pkg->cia_count ||
+            sscanf(rest, "%u %u %u %u %c", &sy_done, &sy_total, &all_done, &all_total, &tail) != 4 ||
+            !sy_total || sy_total > all_total || all_total > 65535 ||
+            sy_done > sy_total || sy_done > all_done || all_done > all_total)
+            return false;
+        pkg->patch_only = kind == '!';
+        pkg->manual_system = (sy_done * 100u + sy_total / 2u) / sy_total;
+        pkg->manual_all = (all_done * 100u + all_total / 2u) / all_total;
+        return true;
+    }
+    case 'C': {
+        if (!pkg->patch_only || pkg->cia_count >= K_MAX_CIA_FEATURES ||
+            split(rest, f, 3) != 3 || strlen(f[1]) >= K_FRAG_NAME ||
+            (strcmp(f[0], "r") && strcmp(f[0], "-")))
+            return false;
+        KCiaFeature *a = &pkg->cia[pkg->cia_count++];
+        strcpy(a->id, f[1]);
+        copy_text(a->label, K_LABEL, f[2]);
+        a->required = !strcmp(f[0], "r");
+        a->patch_feature = -1;
+        *text_slot_summary = a->summary;
+        *text_slot_note = a->note;
+        return true;
+    }
+    case 'w': {
+        u64 target_version, alt;
+        if (!pkg->patch_only || !cia || cia->item_count >= K_MAX_CIA_ITEMS || split(rest, f, 5) != 5 ||
+            !parse_u64(f[2], 10, &target_version) || !target_version || target_version > 65535 ||
+            !parse_u64(f[3], 10, &alt) || alt > 65535)
+            return false;
+        KCiaItem *item = &cia->item[cia->item_count];
+        if (!parse_tid(f[0], &item->tid) || !parse_media(f[1], &item->media))
+            return false;
+        item->version = (u16)target_version;
+        item->alternate_version = (u16)alt;
+        copy_text(item->label, K_LABEL, f[4]);
+        cia->item_count++;
+        return true;
+    }
     case 'T': {
         if (pkg->title_count >= K_MAX_TITLES || split(rest, f, 5) != 5)
             return false;
@@ -198,6 +241,25 @@ static bool parse_line(KPackage *pkg, char *line, int *version, PendingRequire *
         module->file_count++;
         return true;
     }
+    case 'v':
+        if (!module || module->alternate_count >= K_MAX_TARGET_VERSIONS ||
+            !parse_u64(rest, 10, &number) || number > 0xFFFF)
+            return false;
+        module->alternate_version[module->alternate_count++] = (u16)number;
+        return true;
+    case 'l':
+        if (!module || module->compatible_locale[0] || strlen(rest) != 6 || rest[3] != ' ')
+            return false;
+        for (size_t i = 0; i < 6; i++)
+            if (i != 3 && (rest[i] < 'A' || rest[i] > 'Z'))
+                return false;
+        strcpy(module->compatible_locale, rest);
+        return true;
+    case 'S':
+        if (!module || strcmp(rest, "-"))
+            return false;
+        module->sysmodule = true;
+        return true;
     case 'G': {
         if (!module || module->frag_count >= K_MAX_FRAGS || split(rest, f, 3) != 3 || strlen(f[0]) >= K_FRAG_NAME)
             return false;
@@ -278,14 +340,24 @@ static bool parse_line(KPackage *pkg, char *line, int *version, PendingRequire *
         strcpy(pending[*pending_count].id, rest);
         ++*pending_count;
         return true;
-    case 'U':
-        return feature && split(rest, f, 2) == 2 && parse_tid(f[0], &feature->need_tid) && parse_media(f[1], &feature->need_media);
+    case 'U': {
+        int count = split(rest, f, 3);
+        if (!feature || count < 2 || !parse_tid(f[0], &feature->need_tid) || !parse_media(f[1], &feature->need_media))
+            return false;
+        if (count == 3) {
+            if (!parse_u64(f[2], 10, &number) || !number || number > 65535)
+                return false;
+            feature->need_version = (u16)number;
+        }
+        return true;
+    }
     case 'A': {
-        if (pkg->cia_count >= K_MAX_CIA_FEATURES || split(rest, f, 2) != 2 || strlen(f[0]) >= K_FRAG_NAME)
+        if (pkg->patch_only || pkg->cia_count >= K_MAX_CIA_FEATURES || split(rest, f, 2) != 2 || strlen(f[0]) >= K_FRAG_NAME)
             return false;
         KCiaFeature *a = &pkg->cia[pkg->cia_count];
         memset(a, 0, sizeof(*a));
         strcpy(a->id, f[0]);
+        a->patch_feature = -1;
         copy_text(a->label, sizeof(a->label), f[1]);
         pkg->cia_count++;
         *text_slot_summary = a->summary;
@@ -294,9 +366,29 @@ static bool parse_line(KPackage *pkg, char *line, int *version, PendingRequire *
     }
     case 'B':
         return cia && split(rest, f, 2) == 2 && parse_tid(f[0], &cia->base_tid) && parse_media(f[1], &cia->base_media);
+    case 'Q':
+        if (!cia || strcmp(rest, "-"))
+            return false;
+        cia->pinned = true;
+        return true;
+    case 'q':
+        if (!cia || cia->patch_feature >= 0)
+            return false;
+        for (int i = 0; i < pkg->feature_count; i++)
+            if (!strcmp(pkg->feature[i].id, rest)) {
+                cia->patch_feature = i;
+                return true;
+            }
+        return false;
+    case 'o':
+        if (!cia || cia->patch_feature < 0 || strcmp(rest, "-"))
+            return false;
+        cia->patch_optional = true;
+        return true;
     case 'J':
+    case 'j':
     case 'L': {
-        int want = kind == 'J' ? 4 : 5;
+        int want = kind == 'L' ? 5 : 4;
         if (!cia || cia->item_count >= K_MAX_CIA_ITEMS || split(rest, f, want) != want)
             return false;
         KCiaItem *item = &cia->item[cia->item_count];
@@ -304,6 +396,7 @@ static bool parse_line(KPackage *pkg, char *line, int *version, PendingRequire *
         if (!parse_tid(f[0], &item->tid) || !parse_media(f[1], &item->media))
             return false;
         int k = 2;
+        item->keep_current = kind == 'j';
         if (kind == 'L') {
             if (!parse_u64(f[k++], 10, &number) || number > 0xFFFF)
                 return false;
@@ -317,12 +410,13 @@ static bool parse_line(KPackage *pkg, char *line, int *version, PendingRequire *
         cia->item_count++;
         return true;
     }
-    case 'K': {
-        if (!cia || !cia->item_count || split(rest, f, 3) != 3)
+    case 'K': {                 // K <버전> <CIA 크기> <sha256> [<콘텐츠 크기 합: 정발과 버전이 같은 빌드만>]
+        int n = cia && cia->item_count ? split(rest, f, 4) : 0;
+        if (n != 3 && n != 4)
             return false;
         KCiaItem *item = &cia->item[cia->item_count - 1];
         if (!parse_u64(f[0], 10, &number) || number > 0xFFFF || !parse_u64(f[1], 10, &item->known_size) ||
-            !k_unhex(f[2], item->known_sha, 32))
+            !k_unhex(f[2], item->known_sha, 32) || (n == 4 && !parse_u64(f[3], 10, &item->known_content)))
             return false;
         item->known_version = (u16)number;
         item->has_known = true;
@@ -332,6 +426,16 @@ static bool parse_line(KPackage *pkg, char *line, int *version, PendingRequire *
         if (!cia || strcmp(rest, "-"))
             return false;
         cia->new3ds = true;
+        return true;
+    case 'H':                   // CIA 기능: 설치 보류 상태  H <짧은 상태>
+        if (!cia || !rest[0])
+            return false;
+        copy_text(cia->hold, sizeof(cia->hold), rest);
+        return true;
+    case 'h':                   // CIA 기능: 보류 근거
+        if (!cia || !cia->hold[0])
+            return false;
+        copy_text(cia->hold_note, K_TEXT, rest);
         return true;
     case 'm':                   // CIA 기능: 되돌리기 확인 문구
         if (!cia)
@@ -351,8 +455,13 @@ static bool parse_line(KPackage *pkg, char *line, int *version, PendingRequire *
         cia->item_count++;
         return true;
     }
-    case 'X':
-        return cia && cia->stale_count < K_MAX_STALE && parse_tid(rest, &cia->stale[cia->stale_count]) && ++cia->stale_count;
+    case 'X': {                 // X <TID> [k3ee]  k3ee: 우리 매니페스트가 있는 폴더만 예전 패치로 본다
+        int n = cia && cia->stale_count < K_MAX_STALE ? split(rest, f, 2) : 0;
+        if (n < 1 || (n == 2 && strcmp(f[1], "k3ee")) || !parse_tid(f[0], &cia->stale[cia->stale_count]))
+            return false;
+        cia->stale_ours[cia->stale_count++] = n == 2;
+        return true;
+    }
     case 'V': {                 // 실기에서 확인한 Luma 버전  V 13.5.0
         unsigned major, minor, build;
         char tail;
@@ -368,6 +477,47 @@ static bool parse_line(KPackage *pkg, char *line, int *version, PendingRequire *
         strcpy(pkg->other[pkg->other_count].path, f[0]);
         copy_text(pkg->other[pkg->other_count].label, K_LABEL, f[1]);
         pkg->other_count++;
+        return true;
+    }
+    case 'Z': {     // Z <id> <경로1>[,<경로2>] <이름>
+        if (pkg->companion_count >= K_MAX_COMPANIONS || split(rest, f, 3) != 3 || strlen(f[0]) >= K_FRAG_NAME)
+            return false;
+        KCompanion *c = &pkg->companion[pkg->companion_count];
+        memset(c, 0, sizeof(*c));
+        for (char *p = f[1], *next; p && *p; p = next) {
+            next = strchr(p, ',');
+            if (next)
+                *next++ = 0;
+            if (c->path_count >= K_COMPANION_PATHS || !*p || *p == '/' || strstr(p, "..") || strlen(p) >= sizeof(c->path[0]))
+                return false;
+            strcpy(c->path[c->path_count++], p);
+        }
+        if (!c->path_count)
+            return false;
+        strcpy(c->id, f[0]);
+        copy_text(c->label, K_LABEL, f[2]);
+        pkg->companion_count++;
+        return true;
+    }
+    case 'z': {     // z <SMDH 짧은 이름> — 바로 앞 Z 줄의 앱
+        if (!pkg->companion_count || !*rest)
+            return false;
+        copy_text(pkg->companion[pkg->companion_count - 1].title, K_LABEL, rest);
+        return true;
+    }
+    case 'Y': {     // Y <id> <title> <system_save 8자리 16진> <extdata 8자리 16진> <이름>
+        u64 save = 0, ext = 0;
+        if (pkg->save_count >= K_MAX_SAVES || split(rest, f, 5) != 5 || strlen(f[0]) >= K_FRAG_NAME || strlen(f[2]) != 8 ||
+            strlen(f[3]) != 8 || !parse_u64(f[2], 16, &save) || !parse_u64(f[3], 16, &ext) || (!save && !ext))
+            return false;
+        KSaveSet *set = &pkg->save[pkg->save_count];
+        if (!parse_tid(f[1], &set->title))
+            return false;
+        strcpy(set->id, f[0]);
+        set->system_save = (u32)save;
+        set->extdata = (u32)ext;
+        copy_text(set->label, K_LABEL, f[4]);
+        pkg->save_count++;
         return true;
     }
     default:
@@ -422,6 +572,12 @@ int k_pkg_load(const char *root, KPackage *pkg)
     }
     free(pending);
     free(text);
+    if (pkg->patch_only)
+        for (int i = 0; i < pkg->cia_count; i++)
+            ok = ok && pkg->cia[i].item_count > 0;
+#ifdef K3EE_RELEASE
+    ok = ok && pkg->patch_only;
+#endif
     if (!ok || version != 1) {
         k_pkg_free(pkg);
         k_set_error("패키지 색인을 읽을 수 없습니다(%d번째 줄)", line_number);

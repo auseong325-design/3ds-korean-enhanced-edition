@@ -8,6 +8,8 @@
 
 // ── 본체 쪽(plat_3ds.c) 또는 PC 시험 쪽(host)이 채우는 것 ──
 bool plat_title_version(char media, u64 tid, u16 *version);     // 설치돼 있으면 true
+bool plat_title_size(char media, u64 tid, u64 *size);           // 설치된 타이틀 크기(AM). 알 수 없으면 false
+bool plat_title_ticket(u64 tid);                                 // 이 본체(지금 켠 NAND)에 그 타이틀의 티켓이 있다(알 수 없으면 true)
 int plat_delete_title(char media, u64 tid);
 extern const KSink plat_sink;                                    // 설치 창구(본체: AM)
 int plat_install_ready(char media, u64 bytes);                  // 설치 전 확인(배터리·빈 공간). 안 되면 K_ERR + k_error()
@@ -33,8 +35,11 @@ typedef struct {
     u64 file_size[K_MAX_CIA_ITEMS];
     bool installed[K_MAX_CIA_ITEMS];
     u16 installed_version[K_MAX_CIA_ITEMS];
+    bool no_ticket;                         // SD에는 설치돼 있는데 이 본체에 티켓이 없는 타이틀이 있다(다른 NAND에서 설치한 것)
     bool stale[K_MAX_STALE];                // 남아 있으면 안 되는 luma/titles 폴더가 있다
     bool can_install, can_rollback;
+    bool held;                              // 설치 보류 항목(패키지의 H 줄): 설치는 막고, 이미 설치된 것만 되돌린다
+    bool held_present;                      // 보류 항목인데 업데이트가 본체에 설치돼 있다
     char reason[K_TEXT];
 } KCiaState;
 
@@ -61,10 +66,11 @@ int k_scan(KState *s, bool deep);
 int k_feature_enable(KState *s, int feature, const KWatch *watch, int *conflicts);
 // 기능을 끈다(이 기능에 기대는 기능 포함). delete_titles면 다른 켠 기능이 쓰지 않는 설치 타이틀도 지운다
 int k_feature_disable(KState *s, int feature, bool delete_titles, int *conflicts);
-u32 k_feature_dependents(const KState *s, int feature);          // 함께 꺼질 기능 비트(자기 포함)
-u32 k_feature_closure(const KState *s, int feature);             // 함께 켜질 기능 비트(자기 포함)
-u64 k_feature_download_size(const KState *s, u32 features);      // 새로 받아야 할 타이틀 크기 합
+KSet k_feature_dependents(const KState *s, int feature);          // 함께 꺼질 기능 비트(자기 포함)
+KSet k_feature_closure(const KState *s, int feature);             // 함께 켜질 기능 비트(자기 포함)
+u64 k_feature_download_size(const KState *s, KSet features);      // 새로 받아야 할 타이틀 크기 합
 int k_install_recommended(KState *s, const KWatch *watch, int *conflicts);
+bool k_feature_can_recommend(const KState *s, int feature);
 int k_repair(KState *s, const KWatch *watch, int *conflicts);
 int k_remove_all(KState *s, bool delete_titles, int *conflicts);
 int k_module_clear_hazards(KState *s, int module);               // 위험 파일을 백업 폴더로 치운다

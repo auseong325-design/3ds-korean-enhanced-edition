@@ -1,0 +1,10 @@
+{
+  "name": "pokedex",
+  "title_ref": ["Pokédex 3D Pro", "jpn", "eshop-app"],
+  "version": 1040,
+  "code_sha256": "b69ab501c37d63d4ccc716998c4126696857e3b070e567b38b5cff853c70673b",
+  "summary": "포켓몬 전국도감 Pro: 영문 메뉴, 이름, 도감과 제목을 한국어로 표시하고, 이름 찾기·건너뛰기를 한글 첫 자음으로 합니다.",
+  "code_patch": "patch/code.s",
+  "patch_format": "ips",
+  "generated": [{"builder": "k3ee.pokedex:romfs_files"}]
+}

@@ -7,6 +7,8 @@
 #include <string.h>
 #include <time.h>
 
+#include "core/runmode.h"
+#include "core/savebak.h"
 #include "core/util.h"
 
 #define SOC_BUFFER_SIZE 0x100000
@@ -108,8 +110,26 @@ void plat_init(PlatInfo *info)
     }
     info->game_patching = read_game_patching();
 
+    // Homebrew Launcher(3dsx)면 envIsHomebrew()가 참이다. 아니면 HOME 메뉴에서 연 설치형(CIA)이다.
+#ifdef K3EE_RELEASE
+    info->installed = false;  // 공개 빌드는 3dsx로만 만든다.
+#else
+    info->installed = !envIsHomebrew();
+#endif
+    k_set_installed(info->installed);
     g_am = R_SUCCEEDED(amInit());
     info->am = g_am;
+    info->am_read = g_am;
+    if (g_am && info->installed) {
+        // 설치형은 보통 응용 프로그램의 am:app만 선언한다. 설치된 타이틀 정보를 읽을 수 있는지 자기 타이틀로 시험한다
+        u64 self = 0;
+        AM_TitleInfo title;
+        Result rc = APT_GetProgramID(&self);
+        if (R_SUCCEEDED(rc))
+            rc = AM_GetTitleInfo(MEDIATYPE_SD, 1, &self, &title);
+        info->am_read = R_SUCCEEDED(rc) && title.titleID == self;
+        info->am_read_result = (u32)rc;
+    }
     g_ptmu = R_SUCCEEDED(ptmuInit());
     info->sd_ok = k_mkdirs("sdmc:/k3ee") == K_OK;
     plat_refresh_space(info);
@@ -150,13 +170,13 @@ void plat_reboot(void)
 
 // 타이틀 정보를 묻는다. 성공이라고 답해도 돌려준 정보의 타이틀 ID가 물은 것과 같을 때만 믿는다
 // (없는 타이틀에 성공을 돌려주며 정보를 채우지 않는 구현이 있다 — Azahar의 업데이트·추가 콘텐츠 조회에서 겪음).
-static bool query_title(Result (*query)(FS_MediaType, u64 *, AM_TitleInfo *), FS_MediaType type, u64 tid, u16 *version)
+static bool query_title(Result (*query)(FS_MediaType, u64 *, AM_TitleInfo *), FS_MediaType type, u64 tid, AM_TitleInfo *out)
 {
     AM_TitleInfo info;
     memset(&info, 0, sizeof(info));
     if (R_FAILED(query(type, &tid, &info)) || info.titleID != tid)
         return false;
-    *version = info.version;
+    *out = info;
     return true;
 }
 
@@ -175,24 +195,77 @@ static Result query_patch(FS_MediaType type, u64 *tid, AM_TitleInfo *info)
     return AMAPP_GetPatchTitleInfos(info, tid, 1, type);
 }
 
-bool plat_title_version(char media, u64 tid, u16 *version)
+static bool title_info(char media, u64 tid, AM_TitleInfo *info)
 {
     if (!g_am)
         return false;
     FS_MediaType type = media_type(media);
-    if (query_title(query_program, type, tid, version))
+    if (query_title(query_program, type, tid, info))
         return true;
     // 업데이트·추가 콘텐츠는 전용 조회만 받는 본체가 있을 수 있어 한 번 더 물어본다
     u32 high = (u32)(tid >> 32);
     if (high == 0x0004008C)
-        return query_title(query_dlc, type, tid, version);
+        return query_title(query_dlc, type, tid, info);
     if (high == 0x0004000E)
-        return query_title(query_patch, type, tid, version);
+        return query_title(query_patch, type, tid, info);
+    return false;
+}
+
+bool plat_title_version(char media, u64 tid, u16 *version)
+{
+    AM_TitleInfo info;
+    if (!title_info(media, tid, &info))
+        return false;
+    *version = info.version;
+    return true;
+}
+
+bool plat_title_size(char media, u64 tid, u64 *size)
+{
+    AM_TitleInfo info;
+    if (!title_info(media, tid, &info) || !info.size)
+        return false;
+    *size = info.size;
+    return true;
+}
+
+// 이 본체(지금 켠 NAND)의 티켓 목록. 티켓은 NAND에 있어서, 다른 NAND에서 설치한 SD 타이틀은 목록에는 보여도 티켓이 없다.
+static u64 *g_tickets;
+static u32 g_ticket_count;
+static bool g_tickets_known;
+
+bool plat_title_ticket(u64 tid)
+{
+    if (!g_am)
+        return true;
+    if (!g_tickets_known) {
+        free(g_tickets);
+        g_tickets = NULL;
+        g_ticket_count = 0;
+        u32 count = 0, read = 0;
+        if (R_FAILED(AM_GetTicketCount(&count)) || count == 0)
+            return true;                    // 알 수 없으면 막지 않는다
+        g_tickets = malloc(count * sizeof(u64));
+        if (!g_tickets)
+            return true;
+        if (R_FAILED(AM_GetTicketList(&read, count, 0, g_tickets)) || read == 0) {      // 비어 온 목록은 믿지 않는다
+            free(g_tickets);
+            g_tickets = NULL;
+            return true;
+        }
+        g_ticket_count = read;
+        g_tickets_known = true;
+    }
+    for (u32 i = 0; i < g_ticket_count; i++)
+        if (g_tickets[i] == tid)
+            return true;
     return false;
 }
 
 int plat_delete_title(char media, u64 tid)
 {
+    if (k_installed_refuse(K_LIMIT_INSTALL) != K_OK)
+        return K_ERR;
     if (!g_am || !g_region_ok) {
         k_set_error("이 본체에서는 타이틀을 지울 수 없습니다");
         return K_ERR;
@@ -203,11 +276,14 @@ int plat_delete_title(char media, u64 tid)
         return K_ERR;
     }
     AM_DeleteTicket(tid);       // 티켓이 없으면 실패해도 된다
+    g_tickets_known = false;
     return K_OK;
 }
 
 int plat_install_ready(char media, u64 bytes)
 {
+    if (k_installed_refuse(K_LIMIT_INSTALL) != K_OK)
+        return K_ERR;
     if (!g_am || !g_region_ok) {
         k_set_error("이 본체에서는 타이틀을 설치할 수 없습니다");
         return K_ERR;
@@ -232,8 +308,176 @@ int plat_install_ready(char media, u64 bytes)
     return K_OK;
 }
 
+// ── 세이브 백업(core/savebak.h): FS 아카이브를 읽기만 한다. 쓰기·지우기·커밋(FSUSER_ControlArchive)은 부르지 않는다 ──
+
+int plat_save_open(KSaveKind kind, u32 id, void **archive)
+{
+    if (k_installed_refuse(K_LIMIT_SAVE) != K_OK)
+        return K_ERR;
+    FS_Archive *handle = malloc(sizeof(*handle));
+    if (!handle) {
+        k_set_error("메모리가 모자랍니다");
+        return K_ERR;
+    }
+    Result rc;
+    const char *api;
+    if (kind == K_SAVE_SYSTEM) {    // 바이너리 경로 {미디어(NAND), 세이브 ID}
+        u32 path[2] = {MEDIATYPE_NAND, id};
+        api = "FSUSER_OpenArchive(ARCHIVE_SYSTEM_SAVEDATA, NAND)";
+        rc = FSUSER_OpenArchive(handle, ARCHIVE_SYSTEM_SAVEDATA, (FS_Path){PATH_BINARY, sizeof(path), path});
+    } else {                        // 바이너리 경로 {미디어(SD), ID 아래 32비트, 위 32비트}
+        u32 path[3] = {MEDIATYPE_SD, id, 0};
+        api = "FSUSER_OpenArchive(ARCHIVE_EXTDATA, SD)";
+        rc = FSUSER_OpenArchive(handle, ARCHIVE_EXTDATA, (FS_Path){PATH_BINARY, sizeof(path), path});
+    }
+    if (R_FAILED(rc)) {
+        free(handle);
+        k_set_error("%s ID %08lX 실패: 결과 0x%08lX(없거나 이 실행 환경에 읽기 권한이 없음)", api, (unsigned long)id, (unsigned long)rc);
+        return K_ERR;
+    }
+    *archive = handle;
+    return K_OK;
+}
+
+void plat_save_close(void *archive)
+{
+    FSUSER_CloseArchive(*(FS_Archive *)archive);
+    free(archive);
+}
+
+static FS_Path utf16_path(const char *path, u16 *buf, size_t cap)
+{
+    ssize_t n = utf8_to_utf16(buf, (const u8 *)path, cap - 1);
+    if (n < 0)
+        n = 0;
+    if ((size_t)n > cap - 1)
+        n = (ssize_t)(cap - 1);
+    buf[n] = 0;
+    return (FS_Path){PATH_UTF16, (u32)((n + 1) * 2), buf};
+}
+
+int plat_save_list(void *archive, const char *dir, KDirFn fn, void *ctx)
+{
+    static u16 wide[K_PATH_MAX];
+    Handle handle;
+    Result rc = FSUSER_OpenDirectory(&handle, *(FS_Archive *)archive, utf16_path(dir, wide, K_PATH_MAX));
+    if (R_FAILED(rc)) {
+        k_set_error("FSUSER_OpenDirectory(%s) 실패: 결과 0x%08lX", dir, (unsigned long)rc);
+        return K_ERR;
+    }
+    // 목록을 다 읽고 닫은 뒤 넘긴다(넘긴 쪽이 하위 폴더를 또 연다)
+    enum { MAX = 64 };
+    char (*names)[K_PATH_MAX] = malloc(sizeof(*names) * MAX);
+    bool *dirs = malloc(sizeof(bool) * MAX);
+    FS_DirectoryEntry *entry = malloc(sizeof(*entry));
+    int count = 0, result = K_OK;
+    if (!names || !dirs || !entry) {
+        k_set_error("메모리가 모자랍니다");
+        result = K_ERR;
+    }
+    while (result == K_OK) {
+        u32 got = 0;
+        rc = FSDIR_Read(handle, &got, 1, entry);
+        if (R_FAILED(rc)) {
+            k_set_error("FSDIR_Read(%s) 실패: 결과 0x%08lX", dir, (unsigned long)rc);
+            result = K_ERR;
+            break;
+        }
+        if (!got)
+            break;
+        if (count >= MAX) {
+            k_set_error("%s에 파일이 너무 많습니다", dir);
+            result = K_ERR;
+            break;
+        }
+        ssize_t n = utf16_to_utf8((u8 *)names[count], entry->name, K_PATH_MAX - 1);
+        names[count][n > 0 && n < K_PATH_MAX ? n : 0] = 0;
+        dirs[count] = (entry->attributes & FS_ATTRIBUTE_DIRECTORY) != 0;
+        if (names[count][0])
+            count++;
+    }
+    FSDIR_Close(handle);
+    for (int i = 0; result == K_OK && i < count; i++)
+        fn(ctx, names[i], dirs[i]);
+    free(names);
+    free(dirs);
+    free(entry);
+    return result;
+}
+
+int plat_save_read(void *archive, const char *path, int (*fn)(void *ctx, const u8 *data, size_t size), void *ctx)
+{
+    static u16 wide[K_PATH_MAX];
+    Handle file;
+    Result rc = FSUSER_OpenFile(&file, *(FS_Archive *)archive, utf16_path(path, wide, K_PATH_MAX), FS_OPEN_READ, 0);
+    if (R_FAILED(rc)) {
+        k_set_error("FSUSER_OpenFile(%s, 읽기) 실패: 결과 0x%08lX", path, (unsigned long)rc);
+        return K_ERR;
+    }
+    u64 size = 0;
+    rc = FSFILE_GetSize(file, &size);
+    u8 *buf = R_SUCCEEDED(rc) ? malloc(K_IO_CHUNK) : NULL;
+    int result = K_OK;
+    if (R_FAILED(rc)) {
+        k_set_error("FSFILE_GetSize(%s) 실패: 결과 0x%08lX", path, (unsigned long)rc);
+        result = K_ERR;
+    } else if (!buf) {
+        k_set_error("메모리가 모자랍니다");
+        result = K_ERR;
+    }
+    for (u64 offset = 0; result == K_OK && offset < size;) {
+        u32 want = size - offset < K_IO_CHUNK ? (u32)(size - offset) : K_IO_CHUNK, got = 0;
+        rc = FSFILE_Read(file, &got, offset, buf, want);
+        if (R_FAILED(rc) || got == 0) {
+            k_set_error("FSFILE_Read(%s, %llu) 실패: 결과 0x%08lX", path, (unsigned long long)offset, (unsigned long)rc);
+            result = K_ERR;
+            break;
+        }
+        if (fn(ctx, buf, got) != K_OK)
+            result = K_ERR;
+        offset += got;
+    }
+    free(buf);
+    FSFILE_Close(file);
+    return result;
+}
+
+bool plat_title_running(u64 tid)
+{
+    // 응용 프로그램 칸에 그 타이틀이 올라 있고(일시 정지 포함) 이 앱 자신이 아니면 실행 중으로 본다
+    u64 app = 0, self = 0;
+    u8 media = 0;
+    bool registered = false, loaded = false;
+    APT_AppletAttr attr = 0;
+    if (R_FAILED(APT_GetAppletInfo(APPID_APPLICATION, &app, &media, &registered, &loaded, &attr)) || !registered)
+        return false;
+    if (R_SUCCEEDED(APT_GetProgramID(&self)) && self == tid)
+        return false;
+    return app == tid;
+}
+
+int plat_sd_ready(u64 bytes)
+{
+    FS_ArchiveResource resource;
+    Result rc = FSUSER_GetArchiveResource(&resource, SYSTEM_MEDIATYPE_SD);
+    if (R_FAILED(rc)) {
+        k_set_error("SD 카드 빈 공간을 알 수 없습니다: FSUSER_GetArchiveResource 결과 0x%08lX", (unsigned long)rc);
+        return K_ERR;
+    }
+    u64 free_bytes = (u64)resource.clusterSize * resource.freeClusters;
+    u64 need = bytes + 1024 * 1024;
+    if (free_bytes < need) {
+        k_set_error("SD 카드 빈 공간이 모자랍니다(필요 %llu KB, 남음 %llu KB). 기존 백업은 그대로입니다",
+                    (unsigned long long)(need / 1024), (unsigned long long)(free_bytes / 1024));
+        return K_ERR;
+    }
+    return K_OK;
+}
+
 int plat_net_ready(void)
 {
+    if (k_installed_refuse(K_LIMIT_NETWORK) != K_OK)
+        return K_ERR;
     if (!g_ac)
         g_ac = R_SUCCEEDED(acInit());
     u32 wifi = 0;
@@ -265,19 +509,22 @@ static bool g_cia_open;
 
 static int sink_begin(void *ctx, char media, u64 tid)
 {
-    (void)ctx;
+    if (k_installed_refuse(K_LIMIT_INSTALL) != K_OK)
+        return K_ERR;
     if (!g_am || !g_region_ok || g_cia_open) {
         k_set_error("설치를 시작할 수 없습니다");
         return K_ERR;
     }
+    (void)ctx;
     FS_MediaType type = media_type(media);
     u16 version;
-    if (plat_title_version(media, tid, &version)) {
+    // FBI와 같은 순서: 타이틀과 티켓을 지우고 설치한다. 목록(title.db)에 없어도 예전 티켓이 남아 있을 수 있어 티켓은 늘 지운다.
+    if (plat_title_version(media, tid, &version))
         AM_DeleteTitle(type, tid);
-        AM_DeleteTicket(tid);
-        if (type == MEDIATYPE_SD)
-            AM_QueryAvailableExternalTitleDatabase(NULL);
-    }
+    AM_DeleteTicket(tid);
+    g_tickets_known = false;
+    if (type == MEDIATYPE_SD)
+        AM_QueryAvailableExternalTitleDatabase(NULL);
     Result result = AM_StartCiaInstall(type, &g_cia);
     if (R_FAILED(result)) {
         k_set_error("설치를 시작하지 못했습니다(%08lX)", (unsigned long)result);
@@ -314,6 +561,7 @@ static int sink_finish(void *ctx)
     (void)ctx;
     Result result = AM_FinishCiaInstall(g_cia);
     g_cia_open = false;
+    g_tickets_known = false;
     if (R_FAILED(result)) {
         k_set_error("설치를 마치지 못했습니다(%08lX). Luma3DS의 서명 패치가 켜져 있는지 확인하십시오", (unsigned long)result);
         return K_ERR;

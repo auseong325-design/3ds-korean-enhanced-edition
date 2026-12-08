@@ -1,7 +1,7 @@
 {
   "name": "nnid-settings",
   "summary": "닌텐도 네트워크 ID 설정(미국판 타이틀을 원본 그대로 설치): 한국 본체에서 필요한 message/KR_Hangeul/cave.msbt 제공",
-  "status": "실기 확인(2026-11-26): 실행, 키보드, PNID 연결, 글꼴, 본문·틀 한국어",
+  "status": "실기 확인(2026-11-26): 실행, 키보드, PNID 연결, 글꼴, 본문·틀 한국어. 에러 창 문구(N8·N9)·한국어 안내 그림은 실기 미검증(T69, 에뮬레이터 확인)",
   "title_id": "000400100002C000",
   "version": 3072,
   "code_sha256": "608963179b1b148f724d833b3c03a335727d3b03ecd6885a8a190bf2bf18cb84",
@@ -13,6 +13,10 @@
   "no_locale_txt": "locale.txt를 두면 오류 문구 아카이브를 타 지역 ID로 찾다 죽는다 (docs/ANALYSIS.md 4절)",
   "code_patch": "patch/code.s",
   "patch_format": "ips",
+  "code_needs_files": "코드가 글꼴을 rom:/font/Hud.bcfnt·nintendo.ttf에서, 에러 문구를 rom:/<무리>.bin·KR_Hangeul/에서 읽는다(순정 romfs에 없음, 에러 문구 사본이 없으면 에러 표시 때 멈춘다). 도구가 켤 때 파일을 먼저 올린다",
+  "launch_files": [
+    "message/KR_Hangeul/cave.msbt"
+  ],
   "files": [
     {
       "file": "font/nintendo.ttf",
@@ -46,5 +50,10 @@
       "new_from": "message/US_English/cave.msbt",
       "source": "../_shared/cave.json"
     }
+  ],
+  "generated_note": "에러 문구 사본(N8·N9, 실기 미검증): 한국판 에러 문구 자료의 빈 문구 78개(022-2613 등)를 채워 RomFS 바로 아래 <무리>.bin·KR_Hangeul/에 둔다. 에러 표시는 이 문구를 에러 애플릿에 넘긴다. 안내 그림 둘(ndnsetup01·02)은 한국어 본체 설정 화면으로 바꾼다",
+  "generated": [
+    {"builder": "k3ee.errmsg:romfs_files"},
+    {"builder": "k3ee.nnid_pics:romfs_files"}
   ]
 }

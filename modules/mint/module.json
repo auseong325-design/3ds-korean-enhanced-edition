@@ -1,0 +1,15 @@
+{
+  "name": "mint",
+  "summary": "e숍 애플릿: 닌텐도 네트워크 ID 로그인·메일 확인·이용 약관 화면의 빈 한국어 문구를 코드에 넣는다(LayeredFS 사용 불가)",
+  "status": "실기 미검증(2026-12-07 T69). 정발 한국판 mint의 빈 문구 26개를 채운다",
+  "title_ref": ["eShop applet (mint)", "kor", "applet"],
+  "version": 22530,
+  "code_sha256": "3968a6fb1af36187b02b586781e7aad27c34761341713967521c6a87881341d5",
+  "code_patch": "patch/code.s",
+  "patch_format": "ips",
+  "layeredfs": false,
+  "code_includes": [
+    {"name": "mint-table.s", "builder": "k3ee.mint_text:table_assembly"},
+    {"name": "mint-texts.s", "builder": "k3ee.mint_text:text_assembly"}
+  ]
+}

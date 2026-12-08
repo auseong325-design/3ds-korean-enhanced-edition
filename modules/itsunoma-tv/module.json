@@ -1,0 +1,20 @@
+{
+  "name": "itsunoma-tv",
+  "summary": "어느새 TV(いつの間にテレビ, 일본판 v3072, 사용자가 가진 원본을 설치): 앱 문구(message/JP/JapanOnly.msbt)와 시작 로고(logo.arc의 logo)를 한국어로 바꾼다. 코드 패치 없음",
+  "status": "문구·로고 완료, 에뮬레이터 확인 전, 실기 미검증. 영상 서비스(SpotPass)는 2012년에 끝나 목록은 비어 있다(docs/ITSUNOMA_TV.md)",
+  "title_id": "0004000000034700",
+  "version": 3072,
+  "code_sha256": "40427af2ba7fda6784e5f470212ebffb29bf34814c285a59134e8888e1d91309",
+  "no_code_patch": "이 판은 본체 언어와 상관없이 rom:/message/JP/JapanOnly.msbt 하나만 읽고(코드의 문구 경로 문자열이 그것뿐), 글자는 본체 공유 글꼴로 그린다. 그래서 그 파일과 로고 그림만 바꾼다(docs/ITSUNOMA_TV.md 7절)",
+  "strings": [
+    {
+      "file": "message/JP/JapanOnly.msbt",
+      "source": "strings/JapanOnly.json"
+    }
+  ],
+  "generated": [
+    {
+      "builder": "k3ee.itsunoma_tv:romfs_files"
+    }
+  ]
+}

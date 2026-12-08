@@ -1,0 +1,1990 @@
+{
+  "rows": [
+    {
+      "label": "DontTouch_006",
+      "size": 40,
+      "fingerprint": "ab72fae8",
+      "ko": "안녕하세요!<2.0:181F1FCD><2.2>"
+    },
+    {
+      "label": "DontTouch_007",
+      "size": 74,
+      "fingerprint": "43b72d50",
+      "ko": "BadgeCade에 다시 오신 걸 환영해요!<2.0:171D1DCD><2.2>"
+    },
+    {
+      "label": "DontTouch_041",
+      "size": 124,
+      "fingerprint": "a341cd81",
+      "ko": "어머, <0.3:FF0000FF><4.0><0.3:000000FF> 님!\nBadgeCade에 다시 오신 걸 환영해요!<2.0:171D1DCD><2.2>"
+    },
+    {
+      "label": "DontTouch_008",
+      "size": 112,
+      "fingerprint": "d612b973",
+      "ko": "즐거운 추수감사절이에요!\n좋은 시간 보내세요!<2.0:002C2CCD>"
+    },
+    {
+      "label": "DontTouch_185",
+      "size": 160,
+      "fingerprint": "270dc7a9",
+      "ko": "마침 딱 좋을 때 오셨어요!\n<0.3:0000FFFF>무료 플레이<0.3:000000FF>를 드릴게요!<2.0:001818CD>"
+    },
+    {
+      "label": "DontTouch_009",
+      "size": 158,
+      "fingerprint": "c62f7e77",
+      "ko": "오늘 들어온 배지들, 정말\n멋진 것 같아요! 마음껏 즐기세요!<2.0:040606CD>"
+    },
+    {
+      "label": "BossText_274",
+      "size": 200,
+      "fingerprint": "60a05739",
+      "ko": "<0.3:FF0000FF>BadgeCade 디스코드<0.3:000000FF>에도 놀러 오세요!\ndiscord.gg/NsnTNAR46u<2.0:161A1ACD><2.1:0A0000CD><2.2><2.5><2.3:2D000000>"
+    },
+    {
+      "label": "DontTouch_000",
+      "size": 74,
+      "fingerprint": "f514bf6d",
+      "ko": "즐겁게 플레이하고 계세요?!<2.0:001C1CCD><2.2><2.5>"
+    },
+    {
+      "label": "DontTouch_012",
+      "size": 128,
+      "fingerprint": "f2431bb2",
+      "ko": "<0.3:0000FFFF><4.9><0.3:000000FF>부터는\n플레이하실 수 없어요!<2.0:000303CD><2.2><2.5>"
+    },
+    {
+      "label": "DontTouch_117",
+      "size": 176,
+      "fingerprint": "dabb9d7c",
+      "ko": "점검 시간이에요! 잠시\n<0.3:0000FFFF>플레이를 멈춰 주셔야 해요<0.3:000000FF>.<2.0:000303CD><2.2><2.5>"
+    },
+    {
+      "label": "DontTouch_154",
+      "size": 204,
+      "fingerprint": "b5299c85",
+      "ko": "<0.3:009B00FF>Miiverse 갤러리<0.3:000000FF>에 들러\n<0.2:6100>명예의 전당 게시물을 구경하세요!<0.2:6400><2.0:001C1CCD><2.2><2.5><2.3:2D000000>"
+    },
+    {
+      "label": "DontTouch_004",
+      "size": 156,
+      "fingerprint": "69163c5d",
+      "ko": "지금 <0.3:FF0000FF>감사 배지<0.3:000000FF>를\n드리고 있어요!<2.0:171D1DCD><2.2><2.5><2.3:2D000000>"
+    },
+    {
+      "label": "DontTouch_001",
+      "size": 186,
+      "fingerprint": "9ab22750",
+      "ko": "<0.3:FF0000FF><4.2:01CD><0.3:000000FF> 결제하실 때마다\n<0.3:FF0000FF>①부터 ④까지<0.3:000000FF> 배지를 하나씩 드려요!<2.0:000A0ACD><2.2><2.5><2.3:2D000000>"
+    },
+    {
+      "label": "DontTouch_002",
+      "size": 192,
+      "fingerprint": "f497d75d",
+      "ko": "<0.3:FF0000FF><4.2:01CD><0.3:000000FF> 결제하실 때마다 배지를\n드려요. 다음은 <0.3:FF0000FF><4.5:02CD><0.3:000000FF>!<2.0:000A0ACD><2.2><2.5><2.3:2D000000>"
+    },
+    {
+      "label": "DontTouch_003",
+      "size": 150,
+      "fingerprint": "6b0a5eef",
+      "ko": "<0.3:0000FFFF><4.5:00CD> <4.8:00000000><0.3:000000FF>까지\n받으실 수 있어요!<2.0:1D2727CD><2.2><2.5><2.3:2D000000>"
+    },
+    {
+      "label": "DontTouch_043",
+      "size": 178,
+      "fingerprint": "04544074",
+      "ko": "멋져요! <0.3:FF0000FF>지금 있는 감사 배지를\n모두 모으셨어요<0.3:000000FF>!<2.0:001818CD><2.2><2.5><2.3:2D000000>"
+    },
+    {
+      "label": "DontTouch_079",
+      "size": 158,
+      "fingerprint": "25611e07",
+      "ko": "<0.3:009B00FF>유료 플레이를 <4.2:02CD> 구입하시면<0.3:000000FF>\n테마를 받으실 수 있어요!<2.0:002A2ACD><2.2><2.5><2.3:2D000000>"
+    },
+    {
+      "label": "DontTouch_081",
+      "size": 158,
+      "fingerprint": "a3072131",
+      "ko": "<0.3:FF0000FF>유료 플레이를 <4.2:02CD> 구입하시면<0.3:000000FF>\n테마를 받으실 수 있어요!<2.0:002A2ACD><2.2><2.5><2.3:2D000000>"
+    },
+    {
+      "label": "DontTouch_082",
+      "size": 186,
+      "fingerprint": "817ddc90",
+      "ko": "<0.3:0000FFFF>평소보다 저렴하게<0.3:000000FF> 받으실 수 있으니\n지금이 기회예요!<2.0:002C2CCD><2.2><2.5><2.3:2D000000>"
+    },
+    {
+      "label": "DontTouch_022",
+      "size": 168,
+      "fingerprint": "3dd7dc87",
+      "ko": "음, 이번 행사의 보너스 테마는\n이미 받으신 것 같아요.<2.0:001717CD><2.2><2.5><2.3:2D000000>"
+    },
+    {
+      "label": "DontTouch_215",
+      "size": 154,
+      "fingerprint": "9a103f6e",
+      "ko": "나만의 <0.3:FF0000FF>마리오브라더스<0.3:000000FF>\n코스를 만들 수 있어요!<2.0:030505CD><2.2><2.5><2.3:2D000000>"
+    },
+    {
+      "label": "DontTouch_056",
+      "size": 124,
+      "fingerprint": "3c26abe7",
+      "ko": "배지로 나만의 마을을\n만들 수 있어요!<2.0:030505CD><2.2><2.5><2.3:2D000000>"
+    },
+    {
+      "label": "DontTouch_230",
+      "size": 162,
+      "fingerprint": "d3dd0f6c",
+      "ko": "<0.3:FF0000FF>마리오 카트 8 <0.3:000000FF>레이스로\n신나게 꾸밀 수 있어요!<2.0:002A2ACD><2.2><2.5><2.3:2D000000>"
+    },
+    {
+      "label": "DontTouch_231",
+      "size": 194,
+      "fingerprint": "30081045",
+      "ko": "<0.3:0000FFFF>쿠파<0.3:000000FF>와 <0.3:0000FFFF>마리오<0.3:000000FF>로 꾸미니\n정말 멋져요!<2.0:003937CD><2.2><2.5><2.3:2D000000>"
+    },
+    {
+      "label": "DontTouch_174",
+      "size": 152,
+      "fingerprint": "5ad63691",
+      "ko": "<0.3:009B00FF>연말연시<0.3:000000FF>에 딱 맞춰 왔어요!\n축제 분위기가 나네요!<2.0:1E2A2ACD><2.2><2.5><2.3:2D000000>"
+    },
+    {
+      "label": "DontTouch_171",
+      "size": 190,
+      "fingerprint": "2320545c",
+      "ko": "눈 내린 <0.3:009B00FF><0.3:000000FF><0.3:FF0000FF>슈퍼 마리오브라더스<0.3:000000FF>\n세트와 잘 어울려요!<2.0:253331CD><2.2><2.5><2.3:2D000000>"
+    },
+    {
+      "label": "DontTouch_177",
+      "size": 178,
+      "fingerprint": "c1a56d19",
+      "ko": "<0.3:0000FFFF>일본 설날<0.3:000000FF> 분위기의\n<0.3:FF0000FF>슈퍼 마리오브라더스<0.3:000000FF> 테마예요!<2.0:001B1BCD><2.2><2.5><2.3:2D000000>"
+    },
+    {
+      "label": "DontTouch_058",
+      "size": 128,
+      "fingerprint": "4aeff1c3",
+      "ko": "젤다의 전설 팬을 위한\n테마예요!<2.0:171D1DCD><2.2><2.5><2.3:2D000000>"
+    },
+    {
+      "label": "DontTouch_168",
+      "size": 166,
+      "fingerprint": "a45d8ce8",
+      "ko": "위 화면에는 <0.3:0000FFFF>마스터 소드<0.3:000000FF>까지!\n멋지죠!<2.0:1D2727CD><2.2><2.5><2.3:2D000000>"
+    },
+    {
+      "label": "DontTouch_180",
+      "size": 160,
+      "fingerprint": "ddcb7629",
+      "ko": "맛있어 보이는 <0.3:FF0000FF>튀어나와요 동물의 숲\n<0.3:000000FF>테마예요! 멋져요!<2.0:002C2CCD><2.2><2.5><2.3:2D000000>"
+    },
+    {
+      "label": "DontTouch_076",
+      "size": 158,
+      "fingerprint": "204f389d",
+      "ko": "<0.3:0000FFFF>토관<0.3:000000FF>을 타고 내려가면\n추억의 테마가 나와요!<2.0:001C1CCD><2.2><2.5><2.3:2D000000>"
+    },
+    {
+      "label": "DontTouch_278",
+      "size": 136,
+      "fingerprint": "6449dd01",
+      "ko": "위 화면은 지상 코스예요!\n멋지죠!<2.0:002C2CCD><2.2><2.5><2.3:2D000000>"
+    },
+    {
+      "label": "DontTouch_055",
+      "size": 150,
+      "fingerprint": "8d54f93d",
+      "ko": "나만의 <0.3:FF0000FF>마리오 파티 10<0.3:000000FF>\n보드를 꾸며 보세요!<2.0:030505CD><2.2><2.5><2.3:3C000000>"
+    },
+    {
+      "label": "DontTouch_062",
+      "size": 178,
+      "fingerprint": "0fbd4cf2",
+      "ko": "화사한 <0.3:FF0000FF>슈퍼 마리오브라더스\n<0.3:000000FF>봄 벚꽃 테마예요!<2.0:030505CD><2.2><2.5><2.3:2D000000>"
+    },
+    {
+      "label": "DontTouch_054",
+      "size": 146,
+      "fingerprint": "cd667d9c",
+      "ko": "<0.3:FF0000FF>피크민<0.3:000000FF>의 세계에 딱 맞는\n테마예요! 재미있겠죠!<2.2><2.5><2.3:2D000000>"
+    },
+    {
+      "label": "DontTouch_300",
+      "size": 172,
+      "fingerprint": "bd2e6878",
+      "ko": "위 화면에는 멋진\n<0.3:0000FFFF>피크민<0.3:000000FF> 실루엣이 있어요!<2.0:020404CD><2.2><2.5><2.3:2D000000>"
+    },
+    {
+      "label": "DontTouch_301",
+      "size": 166,
+      "fingerprint": "80bbe6f1",
+      "ko": "<0.3:FF0000FF>리듬 세상 <0.3:000000FF>테마와 함께\n리듬을 타 보세요!<2.0:171D1DCD><2.2><2.5><2.3:2D000000>"
+    },
+    {
+      "label": "DontTouch_329",
+      "size": 194,
+      "fingerprint": "d32640df",
+      "ko": "<0.3:FF0000FF>동물의 숲 <0.3:000000FF>낙원이\n<0.3:FF0000FF>HOME<0.3:000000FF>에 한층 가까워졌어요!<2.0:171D1DCD><2.2><2.5><2.3:2D000000>"
+    },
+    {
+      "label": "DontTouch_331",
+      "size": 172,
+      "fingerprint": "c601b3a6",
+      "ko": "위 화면에는 아주 익숙한\n<0.3:0000FFFF>촌장님의 섬<0.3:000000FF>이 있어요!<2.0:001C1CCD><2.2><2.5><2.3:2D000000>"
+    },
+    {
+      "label": "DontTouch_078",
+      "size": 120,
+      "fingerprint": "222e567e",
+      "ko": "추억의 물속 코스를\n좋아하는 분께 딱이에요!<2.0:171D1DCD><2.2><2.5><2.3:2D000000>"
+    },
+    {
+      "label": "DontTouch_281",
+      "size": 172,
+      "fingerprint": "832dcedc",
+      "ko": "좋아하는 <0.3:0000FFFF>슈퍼 마리오브라더스<0.3:000000FF>\n배지로 꾸며 보세요!<2.0:00302ECD><2.2><2.5><2.3:2D000000>"
+    },
+    {
+      "label": "DontTouch_307",
+      "size": 170,
+      "fingerprint": "77f5127d",
+      "ko": "이 테마는 <0.3:FF0000FF>동물의 숲<0.3:000000FF>\n배지와 잘 어울려요!<2.0:003937CD><2.2><2.5><2.3:2D000000>"
+    },
+    {
+      "label": "DontTouch_175",
+      "size": 164,
+      "fingerprint": "8f2539d9",
+      "ko": "우와! 나만의 <0.3:FF0000FF>배지 뽑기 센터<0.3:000000FF>를\n꾸밀 수 있어요! 멋져요!<2.0:1D2727CD><2.2><2.5><2.3:2D000000>"
+    },
+    {
+      "label": "DontTouch_176",
+      "size": 174,
+      "fingerprint": "db2489f5",
+      "ko": "<0.3:FF0000FF>위 화면<0.3:000000FF>에는 저희 가게의\n예쁜 모습이 보여요<0.2:6100>!<0.2:6400><2.0:020404CD><2.2><2.5><2.3:2D000000>"
+    },
+    {
+      "label": "BossText_000",
+      "size": 68,
+      "fingerprint": "fb40a67b",
+      "ko": "즐겁게 플레이하세요!<2.0:001C1CCD><2.2><2.5>"
+    },
+    {
+      "label": "BossText_012",
+      "size": 128,
+      "fingerprint": "f2431bb2",
+      "ko": "<0.3:0000FFFF><4.9><0.3:000000FF>부터는\n플레이하실 수 없어요!<2.0:000303CD><2.2><2.5>"
+    },
+    {
+      "label": "BossText_117",
+      "size": 176,
+      "fingerprint": "dabb9d7c",
+      "ko": "점검 시간이에요! 잠시\n<0.3:0000FFFF>플레이를 멈춰 주셔야 해요<0.3:000000FF>.<2.0:000303CD><2.2><2.5>"
+    },
+    {
+      "label": "AdText_000",
+      "size": 136,
+      "fingerprint": "4e406d07",
+      "ko": "이번 주에는 새 배지를\n잔뜩 들여놨어요. 바로…<2.0:002C2CCD><2.5><2.3:3C000000><2.2>"
+    },
+    {
+      "label": "AdText_001",
+      "size": 118,
+      "fingerprint": "f24fc58d",
+      "ko": "…<0.3:FF0000FF>마리오&루이지 RPG\n페이퍼 마리오 MIX<0.3:000000FF>예요!<2.0:171D1DCD><2.5><2.3:3C000000><2.2>"
+    },
+    {
+      "label": "AdText_002",
+      "size": 126,
+      "fingerprint": "75d408fb",
+      "ko": "일주일 내내 있으니까\n마음껏 도전해 보세요!<2.0:001B1BCD><2.5><2.3:3C000000><2.2>"
+    },
+    {
+      "label": "AdText_003",
+      "size": 176,
+      "fingerprint": "fdd6fc10",
+      "ko": "<0.3:FF0000FF>마리오&루이지 RPG 페이퍼 마리오\nMIX <0.3:000000FF>배지가 이번 주 새 배지예요!<2.0:1E2A2ACD><2.5><2.3:3C000000><2.2>"
+    },
+    {
+      "label": "AdText_004",
+      "size": 140,
+      "fingerprint": "be67bf22",
+      "ko": "종이로 된 캐릭터들이\n정말 좋아요!<2.0:003A38CD><2.2><2.5><2.3:3C000000>"
+    },
+    {
+      "label": "AdText_005",
+      "size": 136,
+      "fingerprint": "265edc6d",
+      "ko": "오늘은 이 배지들의\n마지막 날이에요. 바로…<2.0:020404CD><2.5><2.3:3C000000><2.2>"
+    },
+    {
+      "label": "AdText_006",
+      "size": 118,
+      "fingerprint": "7f539ddd",
+      "ko": "…<0.3:FF0000FF>마리오&루이지 RPG\n페이퍼 마리오 MIX<0.3:000000FF>예요!<2.5><2.3:3C000000><2.2><2.0:0D1010CD>"
+    },
+    {
+      "label": "AdText_007",
+      "size": 118,
+      "fingerprint": "e4b9f7f2",
+      "ko": "다음엔 언제 다시\n만날 수 있을까요?<2.5><2.3:3C000000><2.2><2.0:002828CD>"
+    },
+    {
+      "label": "AdText_008",
+      "size": 168,
+      "fingerprint": "09c8f2c4",
+      "ko": "<0.3:FF0000FF>동물의 숲 <0.3:000000FF>실행 배지도\n새로 들어왔어요!<2.0:1D2727CD><2.5><2.3:3C000000><2.2>"
+    },
+    {
+      "label": "AdText_009",
+      "size": 192,
+      "fingerprint": "716594d1",
+      "ko": "<0.3:FF0000FF>요시 울리 월드<0.3:000000FF> 배지가\n<0.3:FF0000FF>센터<0.3:000000FF>에 돌아왔어요!<2.0:171D1DCD><2.5><2.3:3C000000><2.2>"
+    },
+    {
+      "label": "AdText_010",
+      "size": 140,
+      "fingerprint": "84c9a8ce",
+      "ko": "오늘이 <0.3:FF0000FF>포켓몬<0.3:000000FF> 배지의\n마지막 날이에요!<2.5><2.3:3C000000><2.2><2.0:1E2A2ACD>"
+    },
+    {
+      "label": "AdText_011",
+      "size": 124,
+      "fingerprint": "e2b4e658",
+      "ko": "노리던 배지는\n뽑으셨나요?!<2.5><2.3:3C000000><2.2><2.0:040606CD>"
+    },
+    {
+      "label": "AdText_012",
+      "size": 170,
+      "fingerprint": "d19d8704",
+      "ko": "<0.3:FF0000FF>요시 울리 월드 <0.3:000000FF>배지는\n오늘까지만 있어요!<2.5><2.3:3C000000><2.2><2.0:0D1010CD>"
+    },
+    {
+      "label": "AdText_013",
+      "size": 166,
+      "fingerprint": "fe39b270",
+      "ko": "<0.3:FF0000FF>센터<0.3:000000FF>에 멋진 새 배지를\n들여놨어요!<2.5><2.3:3C000000><2.2><2.0:131616CD>"
+    },
+    {
+      "label": "AdText_014",
+      "size": 174,
+      "fingerprint": "c85f339b",
+      "ko": "오늘은 <0.3:FF0000FF>NES 리믹스 <0.3:000000FF>배지 중\n인기 있는 것들을 들여놨어요!<2.5><2.3:3C000000><2.2><2.0:161A1ACD><2.1:0A0000CD>"
+    },
+    {
+      "label": "AdText_015",
+      "size": 164,
+      "fingerprint": "9756c933",
+      "ko": "<0.3:FF0000FF>젤다의 전설 <0.3:000000FF>배지를\n더 많이 들여놨어요!<2.5><2.3:3C000000><2.2><2.0:131616CD>"
+    },
+    {
+      "label": "AdText_016",
+      "size": 162,
+      "fingerprint": "707c3e9a",
+      "ko": "오늘이<0.3:FF0000FF> NES 리믹스 <0.3:000000FF>배지의\n마지막 날이에요! 아쉬워라…<2.5><2.3:3C000000><2.2><2.0:0D1010CD>"
+    },
+    {
+      "label": "AdText_017",
+      "size": 162,
+      "fingerprint": "883f86bb",
+      "ko": "<0.3:009B00FF>Miiverse 갤러리<0.3:000000FF>에 들러서\n새 소식을 확인해 보세요!<2.5><2.3:3C000000><2.2><2.0:002C2CCD>"
+    },
+    {
+      "label": "AdText_018",
+      "size": 172,
+      "fingerprint": "83dd5f45",
+      "ko": "지금 특별한 <0.3:FF0000FF>감사 배지<0.3:000000FF>를\n드리고 있어요!<2.0:171D1DCD><2.5><2.3:3C000000><2.2>"
+    },
+    {
+      "label": "AdText_019",
+      "size": 162,
+      "fingerprint": "052aa442",
+      "ko": "이 행사는\n<0.3:FF0000FF><4.5:00CD> <4.8:00000000><0.3:000000FF>까지 진행해요.<2.0:002A2ACD><2.5><2.3:3C000000><2.2>"
+    },
+    {
+      "label": "AdText_020",
+      "size": 162,
+      "fingerprint": "7f15c377",
+      "ko": "<0.3:FF0000FF>동물의 숲<0.3:000000FF> 테마도\n준비되어 있어요!<2.5><2.3:3C000000><2.2><2.0:1D2727CD>"
+    },
+    {
+      "label": "AdText_021",
+      "size": 154,
+      "fingerprint": "1fe49915",
+      "ko": "자세한 내용은\n<0.3:FF3F00FF>테마숍<0.3:000000FF>에서 확인해 주세요!<2.5><2.3:3C000000><2.2><2.0:1E2A2ACD>"
+    },
+    {
+      "label": "AdText_022",
+      "size": 162,
+      "fingerprint": "0045b652",
+      "ko": "이 행사는\n<0.3:FF0000FF><4.4:01CD> <4.8:00000000><0.3:000000FF>까지 진행해요.<2.0:002A2ACD><2.5><2.3:3C000000><2.2>"
+    },
+    {
+      "label": "BossText_006",
+      "size": 24,
+      "fingerprint": "72d3656c",
+      "ko": "안녕하세요!<2.0:181F1FCD>"
+    },
+    {
+      "label": "BossText_007",
+      "size": 58,
+      "fingerprint": "76f3cd5d",
+      "ko": "또 만나서 반가워요!<2.0:001B1BCD>"
+    },
+    {
+      "label": "BossText_008",
+      "size": 72,
+      "fingerprint": "10638563",
+      "ko": "즐거운 시간 보내세요!<2.0:002C2CCD>"
+    },
+    {
+      "label": "BossText_010",
+      "size": 90,
+      "fingerprint": "d1ccea95",
+      "ko": "어머, <0.3:FF0000FF><4.0><0.3:000000FF> 님!\n다시 오셨네요!<2.0:001B1BCD>"
+    },
+    {
+      "label": "BossText_028",
+      "size": 160,
+      "fingerprint": "60777723",
+      "ko": "마침 딱 좋을 때 오셨어요!\n<0.3:0000FFFF>무료 플레이<0.3:000000FF>를 드릴게요!<2.0:001B1BCD>"
+    },
+    {
+      "label": "DontTouch_042",
+      "size": 182,
+      "fingerprint": "09c8e9fd",
+      "ko": "플레이를 사 주셔서 고마워요!\n여기, <0.3:FF0000FF>감사 배지<0.3:000000FF>를 받으세요!<2.0:171D1DCD><2.2>"
+    },
+    {
+      "label": "DontTouch_044",
+      "size": 178,
+      "fingerprint": "dadcbf8f",
+      "ko": "이번 구입으로 첫 번째\n<0.3:FF0000FF><0.3:FF0000FF>감사 배지<0.3:FF0000FF><0.3:000000FF>를 받으셨어요!<2.0:001818CD><2.2>"
+    },
+    {
+      "label": "DontTouch_104",
+      "size": 150,
+      "fingerprint": "5ead307f",
+      "ko": "두 번째 <0.3:FF0000FF>감사 배지<0.3:000000FF>도 드려요!\n다시 한번 고마워요!<2.0:001818CD><2.2>"
+    },
+    {
+      "label": "DontTouch_105",
+      "size": 170,
+      "fingerprint": "ee1cdb59",
+      "ko": "…세 번째 <0.3:FF0000FF>감사 배지<0.3:000000FF>도요!\n전부 모으실 생각이군요?!<2.0:001919CD><2.2>"
+    },
+    {
+      "label": "DontTouch_098",
+      "size": 196,
+      "fingerprint": "f41ce2f4",
+      "ko": "네 번째 <0.3:FF0000FF>감사 배지<0.3:000000FF>예요!\n정말 최고의 배지죠?<2.0:161A1ACD><2.1:0A0000CD><2.2>"
+    },
+    {
+      "label": "DontTouch_102",
+      "size": 180,
+      "fingerprint": "5e629189",
+      "ko": "이번 구입으로 두 번째\n<0.3:FF0000FF><0.3:FF0000FF>감사 배지<0.3:FF0000FF><0.3:000000FF>를 받으셨어요!<2.0:001818CD><2.2>"
+    },
+    {
+      "label": "DontTouch_103",
+      "size": 178,
+      "fingerprint": "8e86795a",
+      "ko": "이번 구입으로 세 번째\n<0.3:FF0000FF><0.3:FF0000FF>감사 배지<0.3:FF0000FF><0.3:000000FF>를 받으셨어요!<2.0:001818CD><2.2>"
+    },
+    {
+      "label": "DontTouch_099",
+      "size": 192,
+      "fingerprint": "56127dfd",
+      "ko": "이번 구입으로 네 번째\n<0.3:FF0000FF><0.3:FF0000FF>감사 배지<0.3:FF0000FF><0.3:000000FF>를 받으셨어요!<2.0:161A1ACD><2.1:0A0000CD><2.2>"
+    },
+    {
+      "label": "DontTouch_100",
+      "size": 172,
+      "fingerprint": "ca9e26b5",
+      "ko": "원하시면 아직 받으실 수 있는\n<0.3:FF0000FF>감사 배지<0.3:000000FF>가 남아 있어요!<2.0:020404CD><2.2>"
+    },
+    {
+      "label": "DontTouch_110",
+      "size": 182,
+      "fingerprint": "f4d611df",
+      "ko": "좋아요! 지금 있는 <0.3:FF0000FF>감사 배지<0.3:000000FF>를\n전부 받으셨어요!<2.0:001818CD>"
+    },
+    {
+      "label": "DontTouch_109",
+      "size": 158,
+      "fingerprint": "eeb653e0",
+      "ko": "다음 <0.3:FF0000FF>감사 배지<0.3:000000FF> 행사 때도\n꼭 들러 주세요!<2.0:072525CD><2.2>"
+    },
+    {
+      "label": "BossText_001",
+      "size": 42,
+      "fingerprint": "745cf37d",
+      "ko": "앗! 저, 안녕하세요!<2.0:181F1FCD>"
+    },
+    {
+      "label": "BossText_002",
+      "size": 150,
+      "fingerprint": "bfa5902d",
+      "ko": "저기... 지금 조금\n문제가 생긴 것 같아요...<2.0:000808CD>"
+    },
+    {
+      "label": "BossText_003",
+      "size": 128,
+      "fingerprint": "20a14387",
+      "ko": "정리하는 데 시간이\n조금 걸릴 것 같아요.<2.0:0D1010CD>"
+    },
+    {
+      "label": "BossText_004",
+      "size": 142,
+      "fingerprint": "b9e4729b",
+      "ko": "즐거우신데 죄송하지만,\n잠깐 쉬어 주셔야 해요!<2.0:000303CD>"
+    },
+    {
+      "label": "BossText_005",
+      "size": 94,
+      "fingerprint": "f085fcb0",
+      "ko": "조금만 기다리셨다가\n나중에 다시 와 주세요!<2.0:003735CD>"
+    },
+    {
+      "label": "BossText_020",
+      "size": 142,
+      "fingerprint": "33526b54",
+      "ko": "음, 지금은 받으실 수 있는\n보너스 테마가 없는 것 같아요.<2.0:001717CD>"
+    },
+    {
+      "label": "BossText_021",
+      "size": 150,
+      "fingerprint": "188ff7f8",
+      "ko": "그래도 언젠가 또\n특별 행사를 할 거예요!<2.0:020404CD>"
+    },
+    {
+      "label": "BossText_022",
+      "size": 144,
+      "fingerprint": "98a230fa",
+      "ko": "음, 이번 행사의 보너스 테마는\n이미 받으신 것 같아요.<2.0:001717CD>"
+    },
+    {
+      "label": "BossText_025",
+      "size": 76,
+      "fingerprint": "de9f60d4",
+      "ko": "그래도 들러 주셔서 고마워요!<2.0:072525CD>"
+    },
+    {
+      "label": "BossText_011",
+      "size": 158,
+      "fingerprint": "88a7dcef",
+      "ko": "지금 보너스 테마를 드리는\n<0.3:FF0000FF>특별 행사 <0.3:000000FF>중이에요!<2.0:171D1DCD>"
+    },
+    {
+      "label": "BossText_027",
+      "size": 166,
+      "fingerprint": "7709e752",
+      "ko": "<0.3:009B00FF>플레이를 <4.4:02CD>번 더 사시면<0.3:000000FF>\n그 테마를 선물로 드려요!<2.0:030505CD>"
+    },
+    {
+      "label": "BossText_085",
+      "size": 168,
+      "fingerprint": "d08983e5",
+      "ko": "참고로 <0.3:009B00FF><4.4:02CD>번 플레이<0.3:000000FF>는\n<0.3:009B00FF><4.4:03CD><0.3:000000FF>만 내시면 돼요.<2.0:000A0ACD>"
+    },
+    {
+      "label": "BossText_013",
+      "size": 180,
+      "fingerprint": "ccbede59",
+      "ko": "참고로 이 행사는\n<0.3:FF0000FF><0.3:FF0000FF><4.4:01CD> <4.8:00000000><0.3:FF0000FF><0.3:000000FF>까지만 해요.<2.0:003735CD>"
+    },
+    {
+      "label": "BossText_014",
+      "size": 152,
+      "fingerprint": "874f22af",
+      "ko": "어머, 보너스 테마를 받으실 만큼\n플레이를 사셨네요!<2.0:001818CD>"
+    },
+    {
+      "label": "BossText_015",
+      "size": 152,
+      "fingerprint": "b7a3256a",
+      "ko": "지금 <0.3:FF3F00FF>테마숍<0.3:000000FF>에 가서\n받으시겠어요?<2.0:030505CD><2.4>"
+    },
+    {
+      "label": "BossText_024",
+      "size": 124,
+      "fingerprint": "97935098",
+      "ko": "좋아요! 엘리베이터를\n불러 드릴게요. 즐거운 시간 되세요!<2.0:003735CD>"
+    },
+    {
+      "label": "BossText_016",
+      "size": 20,
+      "fingerprint": "53a4a67d",
+      "ko": "갈래요!"
+    },
+    {
+      "label": "BossText_017",
+      "size": 26,
+      "fingerprint": "9d01f4a7",
+      "ko": "나중에 할게요."
+    },
+    {
+      "label": "BossText_018",
+      "size": 110,
+      "fingerprint": "80eb3653",
+      "ko": "아, 지금은 내키지 않으세요?\n알겠어요. <2.0:003634CD>"
+    },
+    {
+      "label": "BossText_019",
+      "size": 152,
+      "fingerprint": "40af5d34",
+      "ko": "잊지 마세요! 받으실 수 있는 건\n<0.3:FF0000FF><4.4:01CD> <4.8:00000000>까지뿐이에요<0.3:000000FF>!<2.0:001515CD>"
+    },
+    {
+      "label": "BossText_026",
+      "size": 140,
+      "fingerprint": "076f513c",
+      "ko": "그때까지 테마를 받지 않으면\n사라져요. 잊지 마세요!<2.0:020404CD>"
+    },
+    {
+      "label": "BossText_031",
+      "size": 32,
+      "fingerprint": "01659cc6",
+      "ko": "안녕하세요!<2.0:181F1FCD>"
+    },
+    {
+      "label": "BossText_032",
+      "size": 98,
+      "fingerprint": "479df262",
+      "ko": "꼭 알려 드리고 싶은 게\n있었어요...<2.0:111313CD>"
+    },
+    {
+      "label": "BossText_033",
+      "size": 162,
+      "fingerprint": "34ba4968",
+      "ko": "<0.3:0000FFFF>특별 행사 때는 그때만 받을 수\n있는 테마가 나오기도 해요!<0.3:000000FF><2.0:060707CD>"
+    },
+    {
+      "label": "BossText_034",
+      "size": 120,
+      "fingerprint": "8b05e0b1",
+      "ko": "잠깐만요... 테마에 대해서\n말씀드린 적 있던가요?<2.0:001717CD>"
+    },
+    {
+      "label": "BossText_035",
+      "size": 178,
+      "fingerprint": "262b4f25",
+      "ko": "아직이라면 센터에서 <0.3:FF0000FF>엘리베이터를\n타고 테마숍<0.3:000000FF>에 가 보세요.<2.0:000A0ACD>"
+    },
+    {
+      "label": "BossText_036",
+      "size": 130,
+      "fingerprint": "67f5bb7e",
+      "ko": "테마가 있으면 배지를\n멋지게 꾸밀 수 있거든요!<2.0:001C1CCD>"
+    },
+    {
+      "label": "BossText_129",
+      "size": 22,
+      "fingerprint": "aa227fdf",
+      "ko": "저기요!<2.0:001C1CCD>"
+    },
+    {
+      "label": "BossText_130",
+      "size": 126,
+      "fingerprint": "ec493492",
+      "ko": "<0.3:FF0000FF>구입하신 플레이는\n즐겁게 하고 계세요<0.3:000000FF>?<2.0:001B1BCD>"
+    },
+    {
+      "label": "BossText_131",
+      "size": 156,
+      "fingerprint": "7da09678",
+      "ko": "사실 배지 뽑기가 마음에\n안 드실까 봐 조금 걱정했어요...<2.0:001B1BCD>"
+    },
+    {
+      "label": "BossText_132",
+      "size": 172,
+      "fingerprint": "f945207e",
+      "ko": "그런데 정말 즐거워 보이시네요!\n그래서... <0.3:FF0000FF>유용한 팁<0.3:000000FF>을 알려 드릴게요.<2.0:001A1ACD>"
+    },
+    {
+      "label": "BossText_133",
+      "size": 164,
+      "fingerprint": "e53d14cb",
+      "ko": "플레이하시는 동안 저는 <0.3:0000FFFF>여기\n아래 화면<0.3:000000FF>에 있잖아요?<2.0:000A0ACD>"
+    },
+    {
+      "label": "BossText_134",
+      "size": 158,
+      "fingerprint": "31b2e8e2",
+      "ko": "도움이 필요하시면 언제든\n<0.3:FF0000FF>저를 터치<0.3:000000FF>해 주세요!<2.0:1F2B2BCD>"
+    },
+    {
+      "label": "BossText_135",
+      "size": 188,
+      "fingerprint": "61325d49",
+      "ko": "<0.3:0000FFFF>배지가 잘 안 잡히면<0.3:000000FF>\n<0.3:FF0000FF>배지를 다시 채워<0.3:000000FF> 드릴게요.<2.0:030505CD>"
+    },
+    {
+      "label": "BossText_136",
+      "size": 116,
+      "fingerprint": "98b7ec91",
+      "ko": "이미 알고 계셨나요? 뭐,\n아무튼 그렇다는 거예요.<2.0:020404CD>"
+    },
+    {
+      "label": "BossText_143",
+      "size": 32,
+      "fingerprint": "01659cc6",
+      "ko": "안녕하세요!<2.0:181F1FCD>"
+    },
+    {
+      "label": "BossText_214",
+      "size": 158,
+      "fingerprint": "7b532045",
+      "ko": "<0.3:FF0000FF>HOME 메뉴의 폴더<0.3:000000FF>에도\n배지를 장식할 수 있는 거 아셨어요?<2.0:171D1DCD>"
+    },
+    {
+      "label": "BossText_352",
+      "size": 134,
+      "fingerprint": "ce2bfdec",
+      "ko": "<0.3:FF0000FF>어떻게 하냐고요<0.3:000000FF>?\n금방 알려 드릴게요!<2.0:1F2B2BCD>"
+    },
+    {
+      "label": "BossText_353",
+      "size": 136,
+      "fingerprint": "663949c6",
+      "ko": "먼저 HOME 메뉴에서\n<0.3:FF0000FF>배지 케이스 <0.3:000000FF>를 열어 주세요.<2.0:002A2ACD>"
+    },
+    {
+      "label": "BossText_191",
+      "size": 118,
+      "fingerprint": "d4f7cc50",
+      "ko": "오른쪽 위에 있는\n<0.3:FF0000FF>이 아이콘<0.3:000000FF>을 터치하세요.<2.0:1E2A2ACD>"
+    },
+    {
+      "label": "BossText_354",
+      "size": 108,
+      "fingerprint": "9c184132",
+      "ko": "그다음 <0.3:FF0000FF>｢배지를 폴더 위에\n장식하기｣<0.3:000000FF>를 고르세요.<2.0:1D2727CD>"
+    },
+    {
+      "label": "BossText_355",
+      "size": 94,
+      "fingerprint": "2004d762",
+      "ko": "그리고 배지 케이스를\n다시 열어서...<2.0:000A0ACD>"
+    },
+    {
+      "label": "BossText_356",
+      "size": 158,
+      "fingerprint": "11cbc156",
+      "ko": "...장식하고 싶은 배지를\n<0.3:FF0000FF>폴더 위로<0.3:000000FF> <0.3:FF0000FF>슬라이드<0.3:000000FF>하세요!<2.0:1D2727CD>"
+    },
+    {
+      "label": "BossText_358",
+      "size": 140,
+      "fingerprint": "be140315",
+      "ko": "빛나는 <0.3:FF0000FF>폴더<0.3:000000FF> 위에서\n배지를 놓으면 돼요.<2.0:030505CD>"
+    },
+    {
+      "label": "BossText_359",
+      "size": 130,
+      "fingerprint": "d0fe01a0",
+      "ko": "이렇게 하면 <0.3:FF0000FF>폴더에\n배지를 장식할 수 있어요<0.3:000000FF>!<2.0:001818CD>"
+    },
+    {
+      "label": "BossText_361",
+      "size": 114,
+      "fingerprint": "dd7ee6ef",
+      "ko": "한마디로, <0.3:FF0000FF>이 아이콘<0.3:000000FF>만\n터치하면 돼요! 쉽죠!<2.0:1D2727CD>"
+    },
+    {
+      "label": "BossText_363",
+      "size": 110,
+      "fingerprint": "39dfa413",
+      "ko": "자, 제 얘기는 여기까지예요.\n그럼 즐겁게 하세요!<2.0:072525CD>"
+    },
+    {
+      "label": "DontTouch_204",
+      "size": 228,
+      "fingerprint": "6fe8e21b",
+      "ko": "와, 멋진<0.3:FF0000FF> HOME 메뉴<0.3:000000FF> 디자인이에요!\n<0.2:5500><0.3:FF0000FF><0.3:000000FF> 또는 <0.3:FF0000FF><0.3:000000FF>로 하나씩 넘겨 보세요!<0.2:6400><2.0:000707CD>"
+    },
+    {
+      "label": "DontTouch_201",
+      "size": 242,
+      "fingerprint": "c24c92f1",
+      "ko": "<0.3:009B00FF>Miiverse 게시물<0.3:000000FF> 명예의 전당이에요!\n<0.2:5500><0.3:FF0000FF><0.3:000000FF> 또는 <0.3:FF0000FF><0.3:000000FF>로 하나씩 넘겨 보세요!<0.2:6400><2.0:000707CD>"
+    },
+    {
+      "label": "DontTouch_205",
+      "size": 130,
+      "fingerprint": "e2bca6a1",
+      "ko": "<0.3:FF0000FF>BadgeCade 플레이어<0.3:000000FF>들의\nHOME 메뉴를 보여 드릴게요!<2.0:1F2B2BCD>"
+    },
+    {
+      "label": "DontTouch_206",
+      "size": 120,
+      "fingerprint": "ac4b988c",
+      "ko": "스크린숏은\n<0.3:FF0000FF>badgecade.com<0.3:000000FF>으로 보내 주세요!<2.0:072525CD>"
+    },
+    {
+      "label": "DontTouch_207",
+      "size": 176,
+      "fingerprint": "c299fc66",
+      "ko": "여러분이 올려 주신 <0.3:FF0000FF>수천 개<0.3:000000FF>의\n디자인, 정말 고마워요!<2.0:121414CD>"
+    },
+    {
+      "label": "DontTouch_208",
+      "size": 136,
+      "fingerprint": "46723f78",
+      "ko": "제가 가장 좋아하는 게시물들을\n함께 구경해 봐요!<2.0:171D1DCD>"
+    },
+    {
+      "label": "BossText_009",
+      "size": 172,
+      "fingerprint": "deb2fb4c",
+      "ko": "오늘은 재치 있는 말이 안 떠오르지만,\n<0.3:FF0000FF>정말 잘하셨어요<0.3:000000FF>!<2.0:001C1CCD>"
+    },
+    {
+      "label": "PostText_019",
+      "size": 136,
+      "fingerprint": "2dba9b8d",
+      "ko": "이번에 소개할 작품은\n<3.0:08004E0061006D00650014005700570057005700570057005700570057005700> 님의 걸작이에요!<2.0:002A2ACD>"
+    },
+    {
+      "label": "PostText_016",
+      "size": 168,
+      "fingerprint": "2929a6ef",
+      "ko": "<0.3:FF0000FF>슈퍼 마리오브라더스<0.3:000000FF>의\n맨 첫 코스를 재현해 봤어요!<2.0:171D1DCD>"
+    },
+    {
+      "label": "PostText_017",
+      "size": 132,
+      "fingerprint": "f29e1c82",
+      "ko": "이런 걸 꾸며서 올릴 수 있어요!\n멋지죠?<2.0:002C2CCD>"
+    },
+    {
+      "label": "PostText_011",
+      "size": 134,
+      "fingerprint": "24e3a69b",
+      "ko": "마리오 카트 8 배지로\n제 HOME 메뉴를 꾸며 봤어요!<2.0:002A2ACD>"
+    },
+    {
+      "label": "PostText_012",
+      "size": 60,
+      "fingerprint": "b412d2f8",
+      "ko": "어때요? 괜찮나요?<2.0:001B1BCD>"
+    },
+    {
+      "label": "PostText_013",
+      "size": 128,
+      "fingerprint": "941fd9cb",
+      "ko": "사장님이 \"<0.3:0000FFFF>나쁘지 않네<0.3:000000FF>\"라고 하셨어요.\n그 정도면 됐죠!<2.0:001717CD>"
+    },
+    {
+      "label": "PostText_018",
+      "size": 144,
+      "fingerprint": "2e3687d4",
+      "ko": "동물의 숲 배지로\n작은 마을을 만들어 봤어요.<2.0:002A2ACD>"
+    },
+    {
+      "label": "PostText_014",
+      "size": 134,
+      "fingerprint": "74226f88",
+      "ko": "저기 서 있는 <0.3:FF0000FF>너굴<0.3:000000FF>을 보니\n생각나는 게 있어요...<2.0:003432CD>"
+    },
+    {
+      "label": "PostText_015",
+      "size": 160,
+      "fingerprint": "83f0d5db",
+      "ko": "<0.3:0000FFFF>게임에서도 현실에서도\n돈은 조심해서 써야 해요!<0.3:000000FF><2.0:050B0BCD>"
+    },
+    {
+      "label": "PostText_021",
+      "size": 80,
+      "fingerprint": "bfc4640a",
+      "ko": "사장님이 늘 하시는 말씀이에요.<2.0:002C2CCD>"
+    },
+    {
+      "label": "PostText_022",
+      "size": 120,
+      "fingerprint": "314da44b",
+      "ko": "이 게시물은\n<3.0:08004E0061006D00650014005700570057005700570057005700570057005700> 님이 보내 주셨어요!<2.0:1E2A2ACD>"
+    },
+    {
+      "label": "PostText_023",
+      "size": 144,
+      "fingerprint": "5c7ab533",
+      "ko": "<0.3:0000FFFF>와리오<0.3:000000FF>와 <0.3:0000FFFF>와루이지<0.3:000000FF>의\n열렬한 팬이시군요!<2.0:002020CD>"
+    },
+    {
+      "label": "PostText_024",
+      "size": 42,
+      "fingerprint": "983774ba",
+      "ko": "<0.2:7800>와아!<0.2:6400><2.0:111313CD>"
+    },
+    {
+      "label": "PostText_025",
+      "size": 104,
+      "fingerprint": "6f91a535",
+      "ko": "다음 게시물은\n<3.0:08004E0061006D00650014005700570057005700570057005700570057005700> 님의 디자인이에요!<2.0:002A2ACD>"
+    },
+    {
+      "label": "PostText_026",
+      "size": 166,
+      "fingerprint": "2e815669",
+      "ko": "점심시간인가 봐요.\n<0.3:0000FFFF>포켓몬<0.3:000000FF>들이 먹을 준비를 했네요!<2.0:003937CD>"
+    },
+    {
+      "label": "PostText_027",
+      "size": 180,
+      "fingerprint": "6022e5ce",
+      "ko": "그러고 보니 <0.3:FF0000FF>카레<0.3:000000FF>가 엄청 많네요!\n저도 좀 먹어도 될까요?!<2.0:003A38CD>"
+    },
+    {
+      "label": "PostText_028",
+      "size": 110,
+      "fingerprint": "76a25c17",
+      "ko": "이 게시물은\n<3.0:08004E0061006D00650014005700570057005700570057005700570057005700> 님이 보내 주셨어요!<2.0:1E2A2ACD>"
+    },
+    {
+      "label": "PostText_029",
+      "size": 154,
+      "fingerprint": "9abdd3b0",
+      "ko": "<0.3:0000FFFF>캐이시<0.3:000000FF>가 공원 벤치에서\n쉬고 있나 봐요!<2.0:002020CD>"
+    },
+    {
+      "label": "PostText_030",
+      "size": 160,
+      "fingerprint": "2ea136c7",
+      "ko": "마치 이 <0.3:0000FFFF>캐이시<0.3:000000FF> 배지를 위해\n만든 테마 같아요!<2.0:192121CD>"
+    },
+    {
+      "label": "PostText_031",
+      "size": 72,
+      "fingerprint": "19188384",
+      "ko": "\"모두에게는 비밀이야.\"<2.0:000A0ACD>"
+    },
+    {
+      "label": "PostText_032",
+      "size": 134,
+      "fingerprint": "625ece6f",
+      "ko": "이 장면에 <0.3:0000FFFF>굼바<0.3:000000FF>가\n있었던가요…<2.0:003432CD>"
+    },
+    {
+      "label": "PostText_033",
+      "size": 102,
+      "fingerprint": "478395c5",
+      "ko": "<3.0:08004E0061006D00650014005700570057005700570057005700570057005700> 님, 멋진 오마주 고마워요!<2.0:001818CD>"
+    },
+    {
+      "label": "PostText_034",
+      "size": 82,
+      "fingerprint": "b5d2975f",
+      "ko": "lostkiddo 님의\nHOME 메뉴예요!<2.0:1E2A2ACD>"
+    },
+    {
+      "label": "PostText_035",
+      "size": 38,
+      "fingerprint": "155a0bde",
+      "ko": "“플라워 맨”<2.0:181F1FCD>"
+    },
+    {
+      "label": "PostText_036",
+      "size": 76,
+      "fingerprint": "752ed158",
+      "ko": "lostkiddo 님,\n올려 주셔서 고마워요!<2.0:030505CD>"
+    },
+    {
+      "label": "PostText_037",
+      "size": 74,
+      "fingerprint": "716864de",
+      "ko": "dbbdx 님의\nHOME 메뉴예요!<2.0:1E2A2ACD>"
+    },
+    {
+      "label": "PostText_038",
+      "size": 110,
+      "fingerprint": "c8e086ef",
+      "ko": "배지가 정말 많네요!\n이게 바로 꾸미기죠!<2.0:00302ECD>"
+    },
+    {
+      "label": "PostText_039",
+      "size": 68,
+      "fingerprint": "e6afc804",
+      "ko": "dbbdx 님, 올려 주셔서 고마워요!<2.0:020404CD>"
+    },
+    {
+      "label": "PostText_043",
+      "size": 132,
+      "fingerprint": "ffabd80b",
+      "ko": "오늘 <0.3:0000FFFF>여울<0.3:000000FF>이는 무슨 생각을\n하고 있을까요?<2.0:003937CD>"
+    },
+    {
+      "label": "PostText_044",
+      "size": 154,
+      "fingerprint": "01e86712",
+      "ko": "아! 자기가 모은 <0.3:FF0000FF>게임보이 <0.3:000000FF>게임을\n생각하고 있네요!<2.0:020404CD>"
+    },
+    {
+      "label": "PostText_045",
+      "size": 154,
+      "fingerprint": "d067d558",
+      "ko": "가장 좋아하는 게임은 뭘까요?\n<3.0:08004E0061006D00650014005700570057005700570057005700570057005700> 님은 아세요?<2.0:000505CD>"
+    },
+    {
+      "label": "PostText_046",
+      "size": 76,
+      "fingerprint": "11e139fa",
+      "ko": "olliko 님의\nHOME 메뉴예요!<2.0:002020CD>"
+    },
+    {
+      "label": "PostText_047",
+      "size": 48,
+      "fingerprint": "ca1d99c1",
+      "ko": "“나의 HOME 메뉴...”<2.0:001818CD>"
+    },
+    {
+      "label": "PostText_048",
+      "size": 70,
+      "fingerprint": "2b2e9774",
+      "ko": "olliko 님,\n올려 주셔서 고마워요!<2.0:020404CD>"
+    },
+    {
+      "label": "PostText_049",
+      "size": 74,
+      "fingerprint": "3b93b369",
+      "ko": "crisp 님의\nHOME 메뉴예요!<2.0:1E2A2ACD>"
+    },
+    {
+      "label": "PostText_050",
+      "size": 78,
+      "fingerprint": "90336166",
+      "ko": "“끝내주는 기본 HOME 메뉴\n타입 비트”<2.0:001818CD>"
+    },
+    {
+      "label": "PostText_051",
+      "size": 68,
+      "fingerprint": "521b7837",
+      "ko": "crisp 님, 올려 주셔서 고마워요!<2.0:020404CD>"
+    },
+    {
+      "label": "PostText_052",
+      "size": 134,
+      "fingerprint": "3f8c0e59",
+      "ko": "우와, <3.0:08004E0061006D00650014005700570057005700570057005700570057005700> 님의\n<0.3:FF0000FF>HOME 메뉴<0.3:000000FF>를 보세요!<2.0:202F2DCD>"
+    },
+    {
+      "label": "PostText_053",
+      "size": 168,
+      "fingerprint": "eca31203",
+      "ko": "거울을 보는 것 같아요…\n제가 <0.3:0000FFFF>큐비<0.3:000000FF>처럼 보이는 거울이요…<2.0:000909CD>"
+    },
+    {
+      "label": "PostText_054",
+      "size": 132,
+      "fingerprint": "7248546d",
+      "ko": "멋진 아이디어예요! 세세한 부분까지\n신경 쓴 게 좋네요. 잘했어요!<2.0:001818CD>"
+    },
+    {
+      "label": "PostText_055",
+      "size": 142,
+      "fingerprint": "77bc2976",
+      "ko": "다음<0.3:FF0000FF> HOME 메뉴<0.3:000000FF>는\n<3.0:08004E0061006D00650014005700570057005700570057005700570057005700> 님의 작품이에요!<2.0:1E2A2ACD>"
+    },
+    {
+      "label": "PostText_056",
+      "size": 218,
+      "fingerprint": "3da592e5",
+      "ko": "<0.3:0000FFFF>루이지 카트 8<0.3:000000FF>! <0.3:FF0000FF>마리오 카트 8<0.3:000000FF>인데\n전부 <0.3:0000FFFF>루이지<0.3:000000FF>뿐이에요!<2.0:192121CD>"
+    },
+    {
+      "label": "PostText_057",
+      "size": 110,
+      "fingerprint": "0224292e",
+      "ko": "진짜 게임이라면\n꼭 해 보고 싶어요!<2.0:002020CD>"
+    },
+    {
+      "label": "PostText_058",
+      "size": 110,
+      "fingerprint": "c54930a7",
+      "ko": "이 게시물은\n<3.0:08004E0061006D00650014005700570057005700570057005700570057005700> 님이 보내 주셨어요!<2.0:1E2A2ACD>"
+    },
+    {
+      "label": "PostText_059",
+      "size": 104,
+      "fingerprint": "d68a5965",
+      "ko": "와아! <0.3:0000FFFF>코마상<0.3:000000FF>이 고구마를\n들고 있어요!<2.0:003A38CD>"
+    },
+    {
+      "label": "PostText_060",
+      "size": 110,
+      "fingerprint": "c9491eff",
+      "ko": "단순하지만 정말 귀여워요!\n올려 주셔서 고마워요!<2.0:001919CD>"
+    },
+    {
+      "label": "PostText_064",
+      "size": 152,
+      "fingerprint": "94aa52a7",
+      "ko": "어머어머! <0.3:0000FFFF>애슐리<0.3:000000FF>의 집이\n아주 근사해졌네요?<2.0:002727CD>"
+    },
+    {
+      "label": "PostText_065",
+      "size": 116,
+      "fingerprint": "fb0a55ed",
+      "ko": "살기에도 꽤\n편안해 보여요!<2.0:003937CD>"
+    },
+    {
+      "label": "PostText_066",
+      "size": 132,
+      "fingerprint": "da1e54a0",
+      "ko": "물론 창문으로 들여다보는\n수상한 녀석만 빼면요…<2.0:001717CD>"
+    },
+    {
+      "label": "PostText_067",
+      "size": 82,
+      "fingerprint": "988e59a9",
+      "ko": "starblipp 님의\nHOME 메뉴예요!<2.0:1E2A2ACD>"
+    },
+    {
+      "label": "PostText_068",
+      "size": 38,
+      "fingerprint": "d907875e",
+      "ko": "“마리오 카트”<2.0:171D1DCD>"
+    },
+    {
+      "label": "PostText_069",
+      "size": 76,
+      "fingerprint": "bf4f6885",
+      "ko": "starblipp 님,\n올려 주셔서 고마워요!<2.0:003432CD>"
+    },
+    {
+      "label": "PostText_076",
+      "size": 84,
+      "fingerprint": "c88480eb",
+      "ko": "raisu_kunn 님의\nHOME 메뉴예요!<2.0:1E2A2ACD>"
+    },
+    {
+      "label": "PostText_077",
+      "size": 110,
+      "fingerprint": "6e9555bd",
+      "ko": "배지가 정말 많네요!\n이게 바로 꾸미기죠!<2.0:003937CD>"
+    },
+    {
+      "label": "PostText_078",
+      "size": 78,
+      "fingerprint": "94ad4097",
+      "ko": "raisu_kunn 님,\n올려 주셔서 고마워요!<2.0:001B1BCD>"
+    },
+    {
+      "label": "PostText_079",
+      "size": 78,
+      "fingerprint": "d70fc8fd",
+      "ko": "zamayor 님의\nHOME 메뉴예요!<2.0:00302ECD>"
+    },
+    {
+      "label": "PostText_080",
+      "size": 110,
+      "fingerprint": "2e2dc16b",
+      "ko": "배지가 정말 많네요!\n이게 바로 꾸미기죠!<2.0:020404CD>"
+    },
+    {
+      "label": "PostText_081",
+      "size": 72,
+      "fingerprint": "4614db0f",
+      "ko": "zamayor 님,\n올려 주셔서 고마워요!<2.0:000000CD>"
+    },
+    {
+      "label": "PostText_082",
+      "size": 74,
+      "fingerprint": "a6e3d2da",
+      "ko": "smube 님의\nHOME 메뉴예요!<2.0:1E2A2ACD>"
+    },
+    {
+      "label": "PostText_083",
+      "size": 110,
+      "fingerprint": "6e9555bd",
+      "ko": "배지가 정말 많네요!\n이게 바로 꾸미기죠!<2.0:003937CD>"
+    },
+    {
+      "label": "PostText_084",
+      "size": 68,
+      "fingerprint": "192f1c8e",
+      "ko": "smube 님, 올려 주셔서 고마워요!<2.0:001818CD>"
+    },
+    {
+      "label": "PostText_085",
+      "size": 76,
+      "fingerprint": "befe53f1",
+      "ko": "mozaik 님의\nHOME 메뉴예요!<2.0:1E2A2ACD>"
+    },
+    {
+      "label": "PostText_086",
+      "size": 52,
+      "fingerprint": "73079e81",
+      "ko": "“지하 테마”<2.0:001B1BCD>"
+    },
+    {
+      "label": "PostText_087",
+      "size": 70,
+      "fingerprint": "0b9bad9f",
+      "ko": "mozaik 님,\n올려 주셔서 고마워요!<2.0:002020CD>"
+    },
+    {
+      "label": "PostText_091",
+      "size": 76,
+      "fingerprint": "ed67b600",
+      "ko": "soharo 님의\nHOME 메뉴예요!<2.0:003937CD>"
+    },
+    {
+      "label": "PostText_092",
+      "size": 110,
+      "fingerprint": "6e9555bd",
+      "ko": "배지가 정말 많네요!\n이게 바로 꾸미기죠!<2.0:003937CD>"
+    },
+    {
+      "label": "PostText_093",
+      "size": 70,
+      "fingerprint": "b5a3b2cc",
+      "ko": "soharo 님,\n올려 주셔서 고마워요!<2.0:002020CD>"
+    },
+    {
+      "label": "PostText_094",
+      "size": 154,
+      "fingerprint": "cf59dfb6",
+      "ko": "이번엔 <0.3:0000FFFF>쿠파<0.3:000000FF>가 사람을\n잘못 데려간 것 같네요!<2.0:000404CD>"
+    },
+    {
+      "label": "PostText_095",
+      "size": 160,
+      "fingerprint": "eee4ceae",
+      "ko": "<0.3:0000FFFF>잉클링<0.3:000000FF> 셋과 맞붙게 될 줄은\n몰랐겠죠!<2.0:111313CD>"
+    },
+    {
+      "label": "PostText_096",
+      "size": 156,
+      "fingerprint": "202fba63",
+      "ko": "금방 해치워 버릴 거예요!\n그렇죠, <3.0:08004E0061006D00650014005700570057005700570057005700570057005700> 님?<2.0:000000CD>"
+    },
+    {
+      "label": "PostText_122",
+      "size": 156,
+      "fingerprint": "497a36be",
+      "ko": "조심해요, <0.3:0000FFFF>닥<0.3:000000FF>! <0.3:0000FFFF>달<0.3:000000FF>이\n바로 다가오고 있어요!<2.0:00302ECD>"
+    },
+    {
+      "label": "PostText_123",
+      "size": 166,
+      "fingerprint": "163d4578",
+      "ko": "<0.3:0000FFFF>자전거<0.3:000000FF>로는 도망치지\n못할 것 같은 느낌이 드네요…<2.0:002020CD>"
+    },
+    {
+      "label": "PostText_124",
+      "size": 172,
+      "fingerprint": "5e548f63",
+      "ko": "본인도 알고 있는 것 같아요!\n<3.0:08004E0061006D00650014005700570057005700570057005700570057005700> 님은 어떻게 생각하세요?<2.0:192121CD>"
+    },
+    {
+      "label": "PostText_125",
+      "size": 84,
+      "fingerprint": "c88480eb",
+      "ko": "raisu_kunn 님의\nHOME 메뉴예요!<2.0:1E2A2ACD>"
+    },
+    {
+      "label": "PostText_126",
+      "size": 110,
+      "fingerprint": "1f2d598d",
+      "ko": "배지가 정말 많네요!\n이게 바로 꾸미기죠!<2.0:001818CD>"
+    },
+    {
+      "label": "PostText_127",
+      "size": 78,
+      "fingerprint": "12791ddd",
+      "ko": "raisu_kunn 님,\n올려 주셔서 고마워요!<2.0:000000CD>"
+    },
+    {
+      "label": "PostText_134",
+      "size": 112,
+      "fingerprint": "29944eaa",
+      "ko": "<3.0:08004E0061006D00650014005700570057005700570057005700570057005700> 님의 게시물을 보고\n정말 웃었어요!<2.0:002020CD>"
+    },
+    {
+      "label": "PostText_135",
+      "size": 102,
+      "fingerprint": "58a16903",
+      "ko": "<0.3:0000FFFF>야돈<0.3:000000FF>이 초밥을 먹고 있어요!<2.0:002020CD>"
+    },
+    {
+      "label": "PostText_136",
+      "size": 142,
+      "fingerprint": "069f0d3e",
+      "ko": "보아하니 먹는 것도\n아주 느긋하게 먹는 것 같네요!<2.0:192121CD>"
+    },
+    {
+      "label": "PostText_137",
+      "size": 82,
+      "fingerprint": "52472f72",
+      "ko": "lostkiddo 님의\nHOME 메뉴예요!<2.0:1D2727CD>"
+    },
+    {
+      "label": "PostText_138",
+      "size": 110,
+      "fingerprint": "6da56c1b",
+      "ko": "“꽃의 꿈보다\n강한 것은 없다”<2.0:002828CD>"
+    },
+    {
+      "label": "PostText_139",
+      "size": 76,
+      "fingerprint": "f46bc419",
+      "ko": "lostkiddo 님,\n올려 주셔서 고마워요!<2.0:002828CD>"
+    },
+    {
+      "label": "PostText_140",
+      "size": 140,
+      "fingerprint": "d5c450ce",
+      "ko": "이 <0.3:FF0000FF>HOME 메뉴 <0.3:000000FF>는\n<3.0:08004E0061006D00650014005700570057005700570057005700570057005700> 님이 만들었어요!<2.0:1E2A2ACD>"
+    },
+    {
+      "label": "PostText_141",
+      "size": 190,
+      "fingerprint": "e3b5215f",
+      "ko": "<0.3:0000FFFF>니키 <0.3:000000FF>가 <0.3:FF0000FF>고어 마가라<0.3:000000FF>를\n사냥하나 봐요! 멋진 조합이네요!<2.0:111313CD>"
+    },
+    {
+      "label": "PostText_142",
+      "size": 156,
+      "fingerprint": "06b9831c",
+      "ko": "그런데 동료 <0.3:0000FFFF>아이루<0.3:000000FF>들은\n별로 달가워하지 않는 것 같아요!<2.0:002020CD>"
+    },
+    {
+      "label": "PostText_143",
+      "size": 142,
+      "fingerprint": "2e698bfa",
+      "ko": "다음 <0.3:FF0000FF>HOME 메뉴<0.3:000000FF>는\n<3.0:08004E0061006D00650014005700570057005700570057005700570057005700> 님의 작품이에요!<2.0:1E2A2ACD>"
+    },
+    {
+      "label": "PostText_144",
+      "size": 128,
+      "fingerprint": "204b30fc",
+      "ko": "정말 멋진 배지 컬렉션이에요!\n훌륭하지 않나요?<2.0:00312FCD>"
+    },
+    {
+      "label": "PostText_145",
+      "size": 186,
+      "fingerprint": "58d1cd1f",
+      "ko": "게다가 <0.3:0000FFFF>안농<0.3:000000FF>으로 쓴 글자가\n\"<0.3:FF0000FF>Badge Arcade<0.3:000000FF>\"예요! 멋져요!<2.0:001818CD>"
+    },
+    {
+      "label": "PostText_146",
+      "size": 212,
+      "fingerprint": "824591cf",
+      "ko": "<0.3:FF0000FF>배지 로봇<0.3:000000FF>은 많이 봤지만\n<0.3:0000FFFF>헬리콥터<0.3:000000FF>는 처음이에요!<2.0:002020CD>"
+    },
+    {
+      "label": "PostText_147",
+      "size": 144,
+      "fingerprint": "73e06648",
+      "ko": "유도 기능이 있는 초록 등껍질까지\n달려 있네요! 멋져요!<2.0:1D2727CD>"
+    },
+    {
+      "label": "PostText_148",
+      "size": 152,
+      "fingerprint": "c69a6eec",
+      "ko": "<3.0:08004E0061006D00650014005700570057005700570057005700570057005700> 님, 이 멋진 기체의\n이름은 뭔가요?!<2.0:020404CD>"
+    },
+    {
+      "label": "PostText_152",
+      "size": 76,
+      "fingerprint": "6373bd02",
+      "ko": "yollew 님의\nHOME 메뉴예요!<2.0:00302ECD>"
+    },
+    {
+      "label": "PostText_153",
+      "size": 110,
+      "fingerprint": "b91f93fd",
+      "ko": "배지가 정말 많네요!\n이게 바로 꾸미기죠!<2.0:002020CD>"
+    },
+    {
+      "label": "PostText_154",
+      "size": 70,
+      "fingerprint": "1f592108",
+      "ko": "yollew 님,\n올려 주셔서 고마워요!<2.0:000000CD>"
+    },
+    {
+      "label": "PostText_155",
+      "size": 84,
+      "fingerprint": "7f43816d",
+      "ko": "stueatslas 님의\nHOME 메뉴예요!<2.0:1E2A2ACD>"
+    },
+    {
+      "label": "PostText_156",
+      "size": 110,
+      "fingerprint": "c82cd2de",
+      "ko": "배지가 정말 많네요!\n이게 바로 꾸미기죠!<2.0:1D2727CD>"
+    },
+    {
+      "label": "PostText_157",
+      "size": 78,
+      "fingerprint": "137097c0",
+      "ko": "stueatslas 님,\n올려 주셔서 고마워요!<2.0:111313CD>"
+    },
+    {
+      "label": "PostText_158",
+      "size": 154,
+      "fingerprint": "f74b8415",
+      "ko": "이런! <0.3:0000FFFF>쿠파<0.3:000000FF>가 또 마을을\n질주하고 있어요…시끄러워라!<2.0:000101CD>"
+    },
+    {
+      "label": "PostText_159",
+      "size": 192,
+      "fingerprint": "4e8b80e9",
+      "ko": "참다못한<0.3:0000FFFF> 링크 <0.3:000000FF>가 결국\n<0.3:FF0000FF>파란 등껍질<0.3:000000FF>을 던졌나 봐요!<2.0:002020CD>"
+    },
+    {
+      "label": "PostText_160",
+      "size": 202,
+      "fingerprint": "d615e789",
+      "ko": "…그런데 <0.3:0000FFFF>쿠파<0.3:000000FF>가 1등이 아니라면…\n그래도 통할까요, <3.0:08004E0061006D00650014005700570057005700570057005700570057005700> 님?<2.0:003432CD>"
+    },
+    {
+      "label": "PostText_161",
+      "size": 120,
+      "fingerprint": "41e008d9",
+      "ko": "이 멋진 게시물은\n<3.0:08004E0061006D00650014005700570057005700570057005700570057005700> 님이 보내 주셨어요!<2.0:1E2A2ACD>"
+    },
+    {
+      "label": "PostText_162",
+      "size": 160,
+      "fingerprint": "c626ec7c",
+      "ko": "와아! <0.3:FF0000FF>동물의 숲 <0.3:000000FF>주민들이\n정원을 가꾸고 있어요!<2.0:060707CD>"
+    },
+    {
+      "label": "PostText_163",
+      "size": 158,
+      "fingerprint": "1fcb94d7",
+      "ko": "<0.3:0000FFFF>테마<0.3:000000FF>와 여러 배지를\n정말 잘 어울리게 썼네요!<2.0:001818CD>"
+    },
+    {
+      "label": "PostText_164",
+      "size": 148,
+      "fingerprint": "f9360c56",
+      "ko": "이 멋진<0.3:FF0000FF> HOME 메뉴<0.3:000000FF>는\n<3.0:08004E0061006D00650014005700570057005700570057005700570057005700> 님의 작품이에요!<2.0:1E2A2ACD>"
+    },
+    {
+      "label": "PostText_165",
+      "size": 124,
+      "fingerprint": "39a021c1",
+      "ko": "<0.3:0000FFFF>사무스<0.3:000000FF>가 큰 전투를\n앞두고 있나 봐요!<2.0:1D2727CD>"
+    },
+    {
+      "label": "PostText_166",
+      "size": 192,
+      "fingerprint": "eb407ba8",
+      "ko": "<0.3:0000FFFF>리들리<0.3:000000FF>에 <0.3:0000FFFF>크레이드<0.3:000000FF>까지!? <0.3:FF0000FF>미사일<0.3:000000FF>을\n넉넉히 챙겼으면 좋겠네요!<2.0:002020CD>"
+    },
+    {
+      "label": "PostText_167",
+      "size": 120,
+      "fingerprint": "6fb43eee",
+      "ko": "오호! 이거야말로 진짜\n<0.3:FF0000FF>HOME 메뉴<0.3:000000FF>죠!<2.0:232424CD>"
+    },
+    {
+      "label": "PostText_168",
+      "size": 118,
+      "fingerprint": "282221f0",
+      "ko": "근육이 곧 인생!\n힘주고, 돌고!<2.0:002323CD>"
+    },
+    {
+      "label": "PostText_169",
+      "size": 124,
+      "fingerprint": "431ec584",
+      "ko": "이렇게 근육질이면 힘들죠,\n<3.0:08004E0061006D00650014005700570057005700570057005700570057005700> 님?!<2.0:002424CD>"
+    },
+    {
+      "label": "PostText_170",
+      "size": 40,
+      "fingerprint": "851664e4",
+      "ko": "이 게시물은…<2.0:202F2DCD>"
+    },
+    {
+      "label": "PostText_171",
+      "size": 26,
+      "fingerprint": "675fb31c",
+      "ko": "…그러니까…<2.0:002F2DCD>"
+    },
+    {
+      "label": "PostText_172",
+      "size": 126,
+      "fingerprint": "e2336905",
+      "ko": "…좀 으스스하네요.\n<3.0:08004E0061006D00650014005700570057005700570057005700570057005700> 님, 올려 주셔서 고마워요!<2.0:00302ECD>"
+    },
+    {
+      "label": "PostText_173",
+      "size": 128,
+      "fingerprint": "5d38e21b",
+      "ko": "이 귀여운 게시물은\n<3.0:08004E0061006D00650014005700570057005700570057005700570057005700> 님이 보내 주셨어요!<2.0:003937CD>"
+    },
+    {
+      "label": "PostText_174",
+      "size": 162,
+      "fingerprint": "94007874",
+      "ko": "와아, <0.3:0000FFFF>아이루<0.3:000000FF>들이\n<0.3:FF0000FF>요구르트<0.3:000000FF>를 노리고 있어요!<2.0:002020CD>"
+    },
+    {
+      "label": "PostText_175",
+      "size": 102,
+      "fingerprint": "f8f9c113",
+      "ko": "잠깐…고양이가 요구르트를\n좋아하던가요…?<2.0:003432CD>"
+    },
+    {
+      "label": "PostText_176",
+      "size": 142,
+      "fingerprint": "60046072",
+      "ko": "이 굉장한 <0.3:FF0000FF>HOME 메뉴<0.3:000000FF>는\n<3.0:08004E0061006D00650014005700570057005700570057005700570057005700> 님의 작품이에요!<2.0:1E2A2ACD>"
+    },
+    {
+      "label": "PostText_177",
+      "size": 166,
+      "fingerprint": "4dc0f9cb",
+      "ko": "폴더 안에 <0.3:FF0000FF>젤다의 전설<0.3:000000FF>의\n명장면을 숨겨 뒀어요!<2.0:131616CD>"
+    },
+    {
+      "label": "PostText_178",
+      "size": 74,
+      "fingerprint": "695cc9f2",
+      "ko": "\"모두에게는 비밀이야.\"!<2.0:192121CD>"
+    },
+    {
+      "label": "PostText_182",
+      "size": 98,
+      "fingerprint": "be763bbe",
+      "ko": "이건 <3.0:08004E0061006D00650014005700570057005700570057005700570057005700> 님이 만들었어요!<2.0:1E2A2ACD>"
+    },
+    {
+      "label": "PostText_183",
+      "size": 196,
+      "fingerprint": "c9012107",
+      "ko": "무슨 일인지 잘 모르겠지만\n<0.3:0000FFFF>찌리리공<0.3:000000FF>이 비처럼 쏟아지네요…<2.0:002828CD>"
+    },
+    {
+      "label": "PostText_184",
+      "size": 144,
+      "fingerprint": "494695cd",
+      "ko": "<0.3:0000FFFF>니키<0.3:000000FF>, 그 우산으로는\n별 소용없을 것 같아요…<2.0:002020CD>"
+    },
+    {
+      "label": "PostText_188",
+      "size": 120,
+      "fingerprint": "45c22891",
+      "ko": "이 팬심 가득한 벽화는\n<3.0:08004E0061006D00650014005700570057005700570057005700570057005700> 님의 작품이에요!<2.0:002020CD>"
+    },
+    {
+      "label": "PostText_189",
+      "size": 156,
+      "fingerprint": "ee9e7d92",
+      "ko": "굉장한 <0.3:0000FFFF>쿠파\n<0.3:000000FF>배지 컬렉션! 테마까지 있네요!<2.0:001818CD>"
+    },
+    {
+      "label": "PostText_190",
+      "size": 54,
+      "fingerprint": "044a122e",
+      "ko": "올려 주셔서 고마워요!<2.0:002C2CCD>"
+    },
+    {
+      "label": "PostText_191",
+      "size": 44,
+      "fingerprint": "bd6068cd",
+      "ko": "이게 대체 뭐죠?!<2.0:202F2DCD>"
+    },
+    {
+      "label": "PostText_192",
+      "size": 136,
+      "fingerprint": "1a499eee",
+      "ko": "<0.3:0000FFFF>큐비<0.3:000000FF>가 거대한 <0.3:0000FFFF>큐비<0.3:000000FF>\n로봇을 조종하고 있어요!?<2.0:00312FCD>"
+    },
+    {
+      "label": "PostText_193",
+      "size": 118,
+      "fingerprint": "09b72234",
+      "ko": "<3.0:08004E0061006D00650014005700570057005700570057005700570057005700> 님, 이 로봇도\n상자를 만들 수 있을까요?<2.0:002020CD>"
+    },
+    {
+      "label": "PostText_194",
+      "size": 110,
+      "fingerprint": "c54930a7",
+      "ko": "이 게시물은\n<3.0:08004E0061006D00650014005700570057005700570057005700570057005700> 님이 보내 주셨어요!<2.0:1E2A2ACD>"
+    },
+    {
+      "label": "PostText_195",
+      "size": 124,
+      "fingerprint": "7dc2a1b7",
+      "ko": "우리 중에 <0.3:FF0000FF>임포스터<0.3:000000FF>가\n있는 것 같아요!<2.0:002626CD>"
+    },
+    {
+      "label": "PostText_196",
+      "size": 182,
+      "fingerprint": "9445934a",
+      "ko": "진짜 <0.3:0000FFFF>포포<0.3:000000FF>는 누굴까요? <0.3:0000FFFF>나나<0.3:000000FF>도\n모르는 것 같아요. 아시겠어요!?<2.0:002C2CCD>"
+    },
+    {
+      "label": "PostText_222",
+      "size": 164,
+      "fingerprint": "7cb0138d",
+      "ko": "<0.3:0000FFFF>페스<0.3:000000FF>에 딱 맞는 멋진 <0.3:FF0000FF>HOME 메뉴\n<0.3:000000FF>디자인이에요!<2.0:001818CD>"
+    },
+    {
+      "label": "PostText_223",
+      "size": 240,
+      "fingerprint": "67ce2636",
+      "ko": "<0.3:FF0000FF>아오리<0.3:000000FF>와 <0.3:0000FFFF>호타루<0.3:000000FF>를 응원하는\n<0.3:0000FFFF>잉클링<0.3:000000FF>들이 곧 한가운데서 맞붙어요!<2.0:1D2727CD>"
+    },
+    {
+      "label": "PostText_224",
+      "size": 110,
+      "fingerprint": "e666108e",
+      "ko": "<3.0:08004E0061006D00650014005700570057005700570057005700570057005700> 님은 누가\n이길 것 같아요?<2.0:030505CD>"
+    },
+    {
+      "label": "PostText_225",
+      "size": 152,
+      "fingerprint": "9ceec4e6",
+      "ko": "세상에! <0.3:FF0000FF>리듬 세상 메가믹스<0.3:000000FF>\n배지가 이렇게나 많아요!<2.0:21302ECD>"
+    },
+    {
+      "label": "PostText_226",
+      "size": 124,
+      "fingerprint": "547e29a7",
+      "ko": "<3.0:08004E0061006D00650014005700570057005700570057005700570057005700> 님은 이 게임의\n열렬한 팬인가 봐요!<2.0:00302ECD>"
+    },
+    {
+      "label": "PostText_227",
+      "size": 144,
+      "fingerprint": "3c2b5675",
+      "ko": "그럴 만해요. <0.3:FF0000FF>리듬 세상\n메가믹스<0.3:000000FF>는 정말 최고거든요!<2.0:171D1DCD>"
+    },
+    {
+      "label": "PostText_228",
+      "size": 74,
+      "fingerprint": "0bcf529e",
+      "ko": "kaori 님의\nHOME 메뉴예요!<2.0:003937CD>"
+    },
+    {
+      "label": "PostText_229",
+      "size": 110,
+      "fingerprint": "2e2dc16b",
+      "ko": "배지가 정말 많네요!\n이게 바로 꾸미기죠!<2.0:020404CD>"
+    },
+    {
+      "label": "PostText_230",
+      "size": 68,
+      "fingerprint": "e042b060",
+      "ko": "kaori 님, 올려 주셔서 고마워요!<2.0:002020CD>"
+    },
+    {
+      "label": "PostText_234",
+      "size": 190,
+      "fingerprint": "3945568f",
+      "ko": "<3.0:08004E0061006D00650014005700570057005700570057005700570057005700> 님의 <0.3:FF0000FF>HOME 메뉴<0.3:000000FF>는\n누구나 아는 그 기분을 담고 있어요…<2.0:1D2727CD>"
+    },
+    {
+      "label": "PostText_235",
+      "size": 162,
+      "fingerprint": "e70ae05d",
+      "ko": "<0.3:FF0000FF>마리오 카트 8<0.3:000000FF>에서 1등으로\n승리를 눈앞에 둔 그때…<2.0:000000CD>"
+    },
+    {
+      "label": "PostText_236",
+      "size": 162,
+      "fingerprint": "09a61080",
+      "ko": "나타나는 거죠…<0.3:0000FFFF>파란 등껍질<0.3:000000FF>이…\n빙글빙글…그리고 슬픔이…<2.0:000C0CCD>"
+    },
+    {
+      "label": "PostText_237",
+      "size": 118,
+      "fingerprint": "594e85d5",
+      "ko": "이 게시물은\n<3.0:08004E0061006D00650014005700570057005700570057005700570057005700> 님이 보내 주셨어요!<2.0:1E2A2ACD>"
+    },
+    {
+      "label": "PostText_238",
+      "size": 88,
+      "fingerprint": "2c926089",
+      "ko": "와아... 도트 새들이\n사랑에 빠졌어요!<2.0:003A38CD>"
+    },
+    {
+      "label": "PostText_239",
+      "size": 108,
+      "fingerprint": "967bb0d7",
+      "ko": "<0.3:0000FFFF>밸런타인데이<0.3:000000FF>에 딱 맞는 게시물이에요!<2.0:002C2CCD>"
+    },
+    {
+      "label": "PostText_240",
+      "size": 182,
+      "fingerprint": "b20fe87c",
+      "ko": "<3.0:08004E0061006D00650014005700570057005700570057005700570057005700> 님이 <0.3:FF0000FF>록맨 2<0.3:000000FF>의\n보스 선택 화면을 재현했어요!<2.0:131616CD>"
+    },
+    {
+      "label": "PostText_241",
+      "size": 140,
+      "fingerprint": "95a0eb96",
+      "ko": "<0.3:0000FFFF>재치 있는 추가 요소<0.3:000000FF>도\n몇 개 보이네요!<2.0:002020CD>"
+    },
+    {
+      "label": "PostText_242",
+      "size": 94,
+      "fingerprint": "f22ca5bf",
+      "ko": "올려 주셔서 고마워요.\n앞으로도 기대할게요!<2.0:171D1DCD>"
+    },
+    {
+      "label": "PostText_246",
+      "size": 162,
+      "fingerprint": "ec0d95e3",
+      "ko": "이 <0.3:FF0000FF>HOME 메뉴 <0.3:000000FF>는 제 친구\n<3.0:08004E0061006D00650014005700570057005700570057005700570057005700> 님이 디자인했어요!<2.0:1E2A2ACD>"
+    },
+    {
+      "label": "PostText_247",
+      "size": 196,
+      "fingerprint": "25b23a57",
+      "ko": "<0.3:0000FFFF>콩돌이<0.3:000000FF>와 <0.3:0000FFFF>밤돌이<0.3:000000FF>가 사이좋게\n<0.3:FF0000FF>포켓몬 배틀<0.3:000000FF>을 즐기고 있어요!<2.0:001818CD>"
+    },
+    {
+      "label": "PostText_248",
+      "size": 84,
+      "fingerprint": "0bd37c2f",
+      "ko": "누구 팀이 더\n강할까요?<2.0:003432CD>"
+    },
+    {
+      "label": "PostText_249",
+      "size": 190,
+      "fingerprint": "98d41702",
+      "ko": "<0.3:FF0000FF>포켓몬<0.3:000000FF> 교환을 하고 있네요.\n<0.3:0000FFFF>“링크” 케이블<0.3:000000FF>까지 있어요!<2.0:111313CD>"
+    },
+    {
+      "label": "PostText_250",
+      "size": 42,
+      "fingerprint": "079f4b71",
+      "ko": "잠깐만요…<2.0:192121CD>"
+    },
+    {
+      "label": "PostText_251",
+      "size": 110,
+      "fingerprint": "4f3bd68b",
+      "ko": "한 방 먹었네요…\n정말 기발해요, <3.0:08004E0061006D00650014005700570057005700570057005700570057005700> 님!<2.0:002C2CCD>"
+    },
+    {
+      "label": "PostText_252",
+      "size": 102,
+      "fingerprint": "be1e2f5f",
+      "ko": "<3.0:08004E0061006D00650014005700570057005700570057005700570057005700> 님의 게시물을 보고\n생각에 잠겼어요…<2.0:003432CD>"
+    },
+    {
+      "label": "PostText_253",
+      "size": 124,
+      "fingerprint": "fa17546f",
+      "ko": "이 <0.3:FF0000FF>HOME 메뉴<0.3:000000FF>에는\n깊은 뜻이 담겨 있는 걸까요…?<2.0:003432CD>"
+    },
+    {
+      "label": "PostText_254",
+      "size": 136,
+      "fingerprint": "d0bca48c",
+      "ko": "아니면 <0.3:0000FFFF>링크<0.3:000000FF>가 그냥\n<0.3:FF0000FF>토마토<0.3:000000FF>를 싫어하는 걸까요?<2.0:192121CD>"
+    },
+    {
+      "label": "PostText_255",
+      "size": 112,
+      "fingerprint": "0c3fc2f9",
+      "ko": "<3.0:08004E0061006D00650014005700570057005700570057005700570057005700> 님의 게시물이\n정말 눈길을 끌었어요!<2.0:000000CD>"
+    },
+    {
+      "label": "PostText_256",
+      "size": 140,
+      "fingerprint": "baedfe60",
+      "ko": "햄버거랑 핫도그예요!\n케첩과 머스터드를 듬뿍 뿌렸어요!<2.0:131616CD>"
+    },
+    {
+      "label": "PostText_257",
+      "size": 120,
+      "fingerprint": "f958fdd9",
+      "ko": "어느 편이세요!?\n케첩 편? 머스터드 편?<2.0:030505CD>"
+    },
+    {
+      "label": "PostText_258",
+      "size": 120,
+      "fingerprint": "b257d51e",
+      "ko": "이 우주적인 게시물은\n<3.0:08004E0061006D00650014005700570057005700570057005700570057005700> 님이 만들었어요!<2.0:1E2A2ACD>"
+    },
+    {
+      "label": "PostText_259",
+      "size": 160,
+      "fingerprint": "b8699fc4",
+      "ko": "여러 가지 외계인 배지를 보세요!\n물론 우주 테마예요!<2.0:001B1BCD>"
+    },
+    {
+      "label": "PostText_260",
+      "size": 212,
+      "fingerprint": "937a446a",
+      "ko": "흐음…<0.3:0000FFFF>잉클링<0.3:000000FF>은 <0.3:FF0000FF>오징어<0.3:000000FF>였나…\n<0.3:FF0000FF>아이<0.3:000000FF>였나…아니면 외계인?!<2.0:002020CD>"
+    },
+    {
+      "label": "PostText_261",
+      "size": 74,
+      "fingerprint": "c11b4ae2",
+      "ko": "wetto 님의\nHOME 메뉴예요!<2.0:111313CD>"
+    },
+    {
+      "label": "PostText_262",
+      "size": 66,
+      "fingerprint": "ecf42a15",
+      "ko": "“폼폼 & 핑크 친구들 :3”<2.0:002020CD>"
+    },
+    {
+      "label": "PostText_263",
+      "size": 68,
+      "fingerprint": "807101d6",
+      "ko": "wetto 님, 올려 주셔서 고마워요!<2.0:030505CD>"
+    },
+    {
+      "label": "PostText_264",
+      "size": 78,
+      "fingerprint": "2a8bca45",
+      "ko": "ellinor 님의\nHOME 메뉴예요!<2.0:1E2A2ACD>"
+    },
+    {
+      "label": "PostText_265",
+      "size": 110,
+      "fingerprint": "2500d776",
+      "ko": "배지가 정말 많네요!\n이게 바로 꾸미기죠!<2.0:131616CD>"
+    },
+    {
+      "label": "PostText_266",
+      "size": 72,
+      "fingerprint": "1b41583b",
+      "ko": "ellinor 님,\n올려 주셔서 고마워요!<2.0:001818CD>"
+    },
+    {
+      "label": "PostText_267",
+      "size": 78,
+      "fingerprint": "79c9c4ad",
+      "ko": "swolexe 님의\nHOME 메뉴예요!<2.0:1E2A2ACD>"
+    },
+    {
+      "label": "PostText_268",
+      "size": 110,
+      "fingerprint": "6e9555bd",
+      "ko": "배지가 정말 많네요!\n이게 바로 꾸미기죠!<2.0:003937CD>"
+    },
+    {
+      "label": "PostText_269",
+      "size": 72,
+      "fingerprint": "958e3593",
+      "ko": "swolexe 님,\n올려 주셔서 고마워요!<2.0:000000CD>"
+    },
+    {
+      "label": "PostText_270",
+      "size": 80,
+      "fingerprint": "2518fc26",
+      "ko": "sonicfan 님의\nHOME 메뉴예요!<2.0:21302ECD>"
+    },
+    {
+      "label": "PostText_271",
+      "size": 54,
+      "fingerprint": "835d1508",
+      "ko": "“친구가 큰일 났다.”<2.0:002828CD>"
+    },
+    {
+      "label": "PostText_272",
+      "size": 74,
+      "fingerprint": "7f780e8a",
+      "ko": "sonicfan 님,\n올려 주셔서 고마워요!<2.0:192121CD>"
+    },
+    {
+      "label": "PostText_276",
+      "size": 52,
+      "fingerprint": "d2ce3269",
+      "ko": "우와! 이것 좀 보세요!<2.0:111313CD>"
+    },
+    {
+      "label": "PostText_277",
+      "size": 186,
+      "fingerprint": "83e287f8",
+      "ko": "<0.3:0000FFFF>종점<0.3:000000FF>에서 <0.3:FF0000FF>8인<0.3:000000FF> <0.3:FF0000FF>대난투 <0.3:000000FF>!\n정신없어 보여요!<2.0:000000CD>"
+    },
+    {
+      "label": "PostText_278",
+      "size": 130,
+      "fingerprint": "cbcf4025",
+      "ko": "<3.0:08004E0061006D00650014005700570057005700570057005700570057005700> 님은 누가\n승리할 것 같아요?<2.0:030505CD>"
+    },
+    {
+      "label": "PostText_279",
+      "size": 76,
+      "fingerprint": "2a8b3ef9",
+      "ko": "mozaik 님의\nHOME 메뉴예요!<2.0:121414CD>"
+    },
+    {
+      "label": "PostText_280",
+      "size": 70,
+      "fingerprint": "a11ed03c",
+      "ko": "“첫 테마 (내 생각엔\n별로임)”<2.0:192121CD>"
+    },
+    {
+      "label": "PostText_281",
+      "size": 70,
+      "fingerprint": "0b9bad9f",
+      "ko": "mozaik 님,\n올려 주셔서 고마워요!<2.0:002020CD>"
+    },
+    {
+      "label": "PostText_282",
+      "size": 128,
+      "fingerprint": "b31c52f3",
+      "ko": "이 멋진 메카는\n<3.0:08004E0061006D00650014005700570057005700570057005700570057005700> 님이 만들었어요!<2.0:00302ECD>"
+    },
+    {
+      "label": "PostText_283",
+      "size": 170,
+      "fingerprint": "f7cea260",
+      "ko": "우와…볼거리가 정말 많네요.\n심장이 <0.3:FF0000FF>게임보이<0.3:000000FF>? 굉장해요!<2.0:1D2727CD>"
+    },
+    {
+      "label": "PostText_284",
+      "size": 160,
+      "fingerprint": "ea2637f2",
+      "ko": "그리고 머리에는…<0.3:0000FFFF>저<0.3:000000FF>!? 와…\n뭐라 해야 할지…고마워요?!<2.0:00302ECD>"
+    },
+    {
+      "label": "PostText_285",
+      "size": 110,
+      "fingerprint": "e18d123c",
+      "ko": "이 게시물은\n<3.0:08004E0061006D00650014005700570057005700570057005700570057005700> 님이 보내 주셨어요.<2.0:1E2A2ACD>"
+    },
+    {
+      "label": "PostText_286",
+      "size": 126,
+      "fingerprint": "eae19e0b",
+      "ko": "<0.3:0000FFFF>쿠파<0.3:000000FF>가 애완동물 때문에\n좀 곤란한가 봐요…<2.0:002020CD>"
+    },
+    {
+      "label": "PostText_287",
+      "size": 130,
+      "fingerprint": "b5045898",
+      "ko": "표정을 보니\n저만큼이나 놀란 것 같네요!<2.0:192121CD>"
+    },
+    {
+      "label": "PostText_294",
+      "size": 76,
+      "fingerprint": "1fb1d082",
+      "ko": "<3.0:08004E0061006D00650014005700570057005700570057005700570057005700> 님의 게시물은…<2.0:1E2A2ECD>"
+    },
+    {
+      "label": "PostText_295",
+      "size": 16,
+      "fingerprint": "958e5326",
+      "ko": "…<2.0:00302ECD>"
+    },
+    {
+      "label": "PostText_296",
+      "size": 16,
+      "fingerprint": "958e5326",
+      "ko": "…<2.0:00302ECD>"
+    },
+    {
+      "label": "PostText_297",
+      "size": 44,
+      "fingerprint": "5dd6aeeb",
+      "ko": "…저를 보고 있어요…<2.0:002F2DCD>"
+    }
+  ]
+}

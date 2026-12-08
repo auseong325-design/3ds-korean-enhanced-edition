@@ -1,0 +1,29 @@
+{
+  "_comment": "닌텐도 애니메이션 채널 설명서 그림(k3ee.manual_pics). 묶음 src = 원본 EUR_en·공통 그림, app = 격리 Azahar 한국어 앱 화면을 그림 크기로 줄인 것(workspace/build/group2-manual/anime-channel/app-shots). 불러오기 화면은 통째로, 서버 목록·영상이 든 화면(목록·재생·설정)은 앱이 그리는 글자(이어 보기·에피소드·e숍 안내 띠·음성·제한 되돌리기)만 앱 한국어 문구로 바꾼다. 시리즈 이름과 영상 그림은 서버 콘텐츠라 그대로 둔다. HOME 메뉴 화면은 정발 한국판 HOME 문구(본체 설정·설명서·시작).",
+  "05_02": {"base": "src", "ops": [{"copy": "app", "box": [0, 0, 160, 120]}]},
+  "04_01": {"base": "src", "ops": [
+    {"erase": [25, 16, 59, 22]},
+    {"text": "본체 설정", "at": [42, 15.5], "cell": 5.5, "color": "dark", "align": "center"},
+    {"erase": [5, 58, 24, 64]},
+    {"text": "설명서", "at": [14, 58], "cell": 5.5, "color": "dark", "align": "center"},
+    {"erase": [48, 58, 64, 64]},
+    {"text": "시작", "at": [56, 58], "cell": 5.5, "color": "dark", "align": "center"}
+  ]},
+  "07_02": {"base": "src", "ops": [
+    {"erase": [126, 1, 157, 9], "margin": 1},
+    {"text": "이어 보기", "at": [141.5, 1], "cell": 7.5, "color": [240, 240, 240], "weight": 2, "align": "center"}
+  ]},
+  "08_02": {"base": "src", "ops": [
+    {"erase": [62, 22, 98, 30], "margin": 1},
+    {"text": "에피소드 1", "at": [80, 21.5], "cell": 8, "color": [205, 225, 245], "weight": 1, "align": "center"},
+    {"erase": [5, 92, 93, 97], "sample": [5, 97, 93, 98], "order": 0},
+    {"text": "이 게임의 자세한 정보는", "at": [92, 90.5], "cell": 7.5, "color": [20, 20, 20], "weight": 1, "align": "right", "fit": 86}
+  ]},
+  "09_01": {"base": "src", "ops": [
+    {"erase": [73, 23, 100, 33], "margin": 1},
+    {"text": "음성", "at": [74, 22.5], "cell": 10, "color": "light", "weight": 2},
+    {"erase": [40, 64, 120, 88], "margin": 1},
+    {"text": "청소년 보호 기능", "at": [80, 64.5], "cell": 10, "color": "light", "weight": 2, "align": "center"},
+    {"text": "제한 되돌리기", "at": [80, 75.5], "cell": 10, "color": "light", "weight": 2, "align": "center"}
+  ]}
+}

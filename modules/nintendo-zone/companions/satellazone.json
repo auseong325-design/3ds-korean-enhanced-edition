@@ -13,5 +13,18 @@
     "App_ERR_SD_GeneralReadError": {
       "8c98a6eaa6ed3cc6": "죄송합니다. 이 SatellaZone은\n동영상이 없는 라이트판이라\n동영상을 볼 수 없습니다.\n\n동영상을 보려면 GitHub에서\n동영상이 든 판을 받아 주십시오."
     }
+  },
+  "_variants": "본체 도구(apps/k3ee-rs)용 판별 표: 그쪽 messages/US_English/mars.msbt 파일 전체의 SHA-256 → 레이블별 판단(k3ee.zone_compat.decide의 결과, key:<위 messages의 키> 또는 para:<원문 앞 문단 수>). 패키지 빌드가 이 표로 판마다 한국어 병합본을 미리 만들고, 도구는 SD의 그쪽 파일 해시로 고른다. 모르는 판은 그쪽 파일을 그대로 둔다. 표는 tests/test_zone_compat.py가 받아 둔 실제 판과 대조한다.",
+  "variants": {
+    "74f5a3c075da336c41601a58ca702be6ebd4a03efb20a47c4e3d817ab189b1a8": {
+      "release": "2.2.1 라이트(SatellaZone.zip)",
+      "labels": {"App_ERR_Comm_WirelessDisconnect": "key:33c95139aecfed1c", "App_ERR_SD_GeneralReadError": "key:8c98a6eaa6ed3cc6",
+                 "App_ERR_Comm_WirelessSwitchOff": "para:1", "App_ERR_Comm_Wired": "para:1"}
+    },
+    "0b0614badb5147b6f44b72fe6cf142a94819e42317ccc91ebd2395bf88a20ee3": {
+      "release": "2.2.1 Local·LocalHQ(LocalSatellaZone.zip·LocalSatellaZoneHQ.zip)",
+      "labels": {"App_ERR_Comm_WirelessDisconnect": "key:8454beef6deb4aee",
+                 "App_ERR_Comm_WirelessSwitchOff": "para:1", "App_ERR_Comm_Wired": "para:1"}
+    }
   }
 }

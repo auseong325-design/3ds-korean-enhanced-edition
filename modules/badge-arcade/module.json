@@ -12,6 +12,14 @@
   ],
   "code_patch": "patch/code.s",
   "patch_format": "ips",
+  "code_needs_files": "코드가 언어를 늘 KRko로 돌려 message/rom/KRko/를 읽는다(순정 romfs에 없음, 없으면 널 포인터로 멈춘다: patch/code.s 35줄)",
+  "code_includes": [
+    {"name": "badge-dialogue.s", "builder": "k3ee.badge_installed:runtime_assembly"},
+    {"name": "catalog-data.s", "builder": "k3ee.badge_installed:catalogue_assembly"},
+    {"name": "boss_020.bin", "source": "strings/boss/boss/default/BossText.json", "text_label": "BossText_020"},
+    {"name": "boss_352.bin", "source": "strings/boss/boss/default/BossText.json", "text_label": "BossText_352"},
+    {"name": "boss_358.bin", "source": "strings/boss/boss/default/BossText.json", "text_label": "BossText_358"}
+  ],
   "sarc": [
     {
       "file": "message/rom/KRko/Center.sarc",
@@ -24,7 +32,7 @@
       "strings_dir": "strings/layout"
     },
     {
-      "file": "message/boss_USA/KRko/Center_DefaultRomfs.sarc",
+      "file": "message/boss_USA/USen/Center_DefaultRomfs.sarc",
       "from_extracted": "usa/0004000E00153500_v5136/romfs/message/boss_USA/USen/Center_DefaultRomfs.sarc",
       "strings_dir": "strings/boss"
     }

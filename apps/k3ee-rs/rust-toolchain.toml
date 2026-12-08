@@ -1,0 +1,6 @@
+# 본체 도구는 3DS용 표준 라이브러리를 소스에서 빌드한다(-Z build-std): 야간 빌드 날짜를 고정한다.
+# 바꿀 때는 configs/tools.lock.json의 rust-3ds도 같이 바꾼다.
+[toolchain]
+channel = "nightly-2026-12-04"
+components = ["rust-src"]
+profile = "minimal"

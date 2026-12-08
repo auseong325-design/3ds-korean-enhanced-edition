@@ -8,6 +8,10 @@
   "installs": [
     "0004003000008302"
   ],
+  "launch_files": [
+    "message/KR_Hangeul/message.msbt.lz",
+    "message/KR_Hangeul/RI.mstl.lz"
+  ],
   "files": [
     {
       "file": "message/KR_Hangeul/RI.mstl.lz",

@@ -1,0 +1,44 @@
+{
+  "_comment": "어느새 TV 설명서 그림(k3ee.manual_pics). 묶음 src = 원본 JPN_ja 그림, app = 격리 Azahar 한국어 앱 화면을 그림 크기로 줄인 것(workspace/build/group2-manual/itsunoma-tv/app-shots, workspace/build/group2-survey/make_app_shots.py). 앱 화면과 같은 장면은 통째로, 받은 콘텐츠가 든 장면(재생 화면·목록·광고 갤러리)은 글자 부분만 바꾼다. HOME 메뉴 화면은 정발 한국판 HOME 문구(본체 설정·설명서·시작)로 쓴다. 광고 갤러리 아래 막대 오른쪽(쪽 표시)은 글자가 없어 그대로 둔다.",
+  "05_01": {"base": "src", "ops": [{"copy": "app", "box": [0, 0, 107, 64]}]},
+  "05_02": {"base": "src", "ops": [{"copy": "app", "box": [0, 0, 85, 64]}]},
+  "11_01": {"base": "src", "ops": [{"copy": "app", "box": [0, 0, 85, 64]}]},
+  "11_02": {"base": "src", "ops": [{"copy": "app", "box": [0, 0, 85, 64]}]},
+  "11_03": {"base": "src", "ops": [{"copy": "app", "box": [0, 0, 85, 64]}]},
+  "09_02": {"base": "src", "ops": [
+    {"erase": [5, 115, 43, 127], "order": 1},
+    {"text": "메뉴", "at": [24, 115], "cell": 11, "color": [236, 236, 236], "weight": 2, "align": "center"},
+    {"erase": [61, 115, 168, 127], "order": 1},
+    {"text": "인터넷 브라우저", "at": [63, 115], "cell": 11, "color": [236, 236, 236], "weight": 2, "fit": 102}
+  ]},
+  "03_02": {"base": "src", "ops": [
+    {"erase": [2, 56, 21, 63], "order": 1},
+    {"text": "메뉴", "at": [11, 56.5], "cell": 5.75, "color": [236, 236, 236], "weight": 2, "align": "center"},
+    {"erase": [31, 56, 82, 63], "order": 1},
+    {"text": "인터넷 브라우저", "at": [33, 56.5], "cell": 5.75, "color": [236, 236, 236], "weight": 2, "fit": 46}
+  ]},
+  "03_03": {"base": "src", "ops": [
+    {"erase": [33, 16, 53, 21]},
+    {"text": "본체 설정", "at": [43, 15.5], "cell": 5.5, "color": "dark", "align": "center"},
+    {"erase": [6, 57, 22, 63]},
+    {"text": "설명서", "at": [14, 57], "cell": 5.5, "color": "dark", "align": "center"},
+    {"erase": [46, 57, 67, 63]},
+    {"text": "시작", "at": [56, 57], "cell": 5.5, "color": "dark", "align": "center"}
+  ]},
+  "07_03": {"base": "src", "ops": [
+    {"erase": [5, 58, 22, 63], "margin": 1, "order": 1},
+    {"text": "뒤로", "at": [13, 57], "cell": 5.5, "color": [236, 236, 236], "weight": 2, "align": "center"}
+  ]},
+  "10_01": {"base": "src", "ops": [
+    {"erase": [5, 58, 22, 63], "margin": 1, "order": 1},
+    {"text": "뒤로", "at": [13, 57], "cell": 5.5, "color": [236, 236, 236], "weight": 2, "align": "center"}
+  ]},
+  "08_01": {"base": "src", "ops": [
+    {"erase": [50, 45, 79, 51], "margin": 1},
+    {"text": "통신 체크", "at": [64.5, 45], "cell": 5.5, "color": "dark", "align": "center"},
+    {"erase": [10, 58, 43, 63], "margin": 1, "order": 1},
+    {"text": "광고 갤러리", "at": [27, 57], "cell": 5.5, "color": [236, 236, 236], "weight": 2, "align": "center"},
+    {"erase": [61, 58, 77, 63], "margin": 1, "order": 1},
+    {"text": "설정", "at": [69, 57], "cell": 5.5, "color": [236, 236, 236], "weight": 2, "align": "center"}
+  ]}
+}

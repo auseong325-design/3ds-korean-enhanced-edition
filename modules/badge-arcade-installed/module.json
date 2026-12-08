@@ -1,0 +1,22 @@
+{
+  "name": "badge-arcade-installed",
+  "summary": "설치된 미국판 배지 뽑기 센터 v5136의 화면과 BadgeCade 안내",
+  "title_ref": ["Nintendo Badge Arcade", "usa", "eshop-update"],
+  "luma_title_ref": ["Nintendo Badge Arcade", "usa", "eshop-app"],
+  "version": 5136,
+  "code_sha256": "54ba1b54386eaa2d95726294819fa9d095f01f95c054b415c25fd3d1cbb4aacb",
+  "code_patch": "../badge-arcade/patch/code.s",
+  "code_defines": {"OPT_INSTALLED": 1},
+  "patch_format": "ips",
+  "luma_code": "bps",
+  "compatible_locale": "USA EN",
+  "code_includes": [
+    {"name": "badge-dialogue.s", "builder": "k3ee.badge_installed:runtime_assembly"},
+    {"name": "catalog-data.s", "builder": "k3ee.badge_installed:catalogue_assembly"},
+    {"name": "boss_020.bin", "source": "../badge-arcade/strings/boss/boss/default/BossText.json", "text_label": "BossText_020"},
+    {"name": "boss_352.bin", "source": "../badge-arcade/strings/boss/boss/default/BossText.json", "text_label": "BossText_352"},
+    {"name": "boss_358.bin", "source": "../badge-arcade/strings/boss/boss/default/BossText.json", "text_label": "BossText_358"}
+  ],
+  "generated": [{"builder": "k3ee.badge_installed:romfs_files"}],
+  "companions": [{"handler": "k3ee.badge_compat:StudioStamp", "note": "BadgeCade의 studio-stamp가 받는 모델 파일에 양보한다(docs/TESTING.md T63 7번)"}]
+}

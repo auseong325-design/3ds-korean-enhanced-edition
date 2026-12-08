@@ -141,6 +141,61 @@ def test_merge_with_real_satellazone(variant, expected):
 
 
 @pytest.mark.parametrize("variant", sorted(VARIANTS))
+def test_variant_table_matches_the_real_release(variant):
+    """본체 도구용 판별 표(설정 파일 variants)가 실제 판에서 뽑은 판단과 같고, 그 표로 만든 병합본이 배포 도구(PC)의 병합본과 바이트까지 같다."""
+    import hashlib
+
+    from k3ee.zone_compat import apply_decisions, decide, merge_messages
+
+    theirs_path = VARIANTS[variant] / "messages" / "US_English" / "mars.msbt"
+    if not theirs_path.exists():
+        pytest.skip(f"SatellaZone {variant} 판을 받아 두지 않음")
+    cfg = json.loads(CONFIG.read_text(encoding="utf-8"))
+    theirs = theirs_path.read_bytes()
+    originals = [(ZONE / "romfs" / "messages" / f / "mars.msbt").read_bytes() for f in ("US_English", "EU_English")]
+    korean = _korean_msbt()
+    decisions, kept = decide(korean, theirs, originals, cfg["messages"])
+    entry = cfg["variants"][hashlib.sha256(theirs).hexdigest()]
+    assert kept == {} and entry["labels"] == decisions
+    assert apply_decisions(korean, entry["labels"], cfg["messages"]) == merge_messages(korean, theirs, originals, cfg["messages"])[0]
+
+
+def test_tool_package_carries_prebuilt_companion_files(tool_package, release_package):
+    """본체 도구 패키지: 닌텐도 존 모듈에 SatellaZone 감지(x)와 바꿔 쓸 파일(a)이 있고, 파일은 이 프로젝트의 것만으로 만든다.
+    판마다 문구 병합본, 입구 페이지 두 파일. C 관리 앱용 패키지에는 이 줄이 없다(그 앱은 모르는 줄을 거부한다)."""
+    import hashlib
+
+    from k3ee.zone_compat import SatellaZone, apply_decisions
+
+    cfg = json.loads(CONFIG.read_text(encoding="utf-8"))
+    lines = (tool_package / "index.txt").read_text(encoding="utf-8").splitlines()
+    start = lines.index(next(line for line in lines if line.startswith("M nintendo-zone ")))
+    block = []
+    for line in lines[start + 1:]:
+        if line[0] in "MEC":
+            break
+        block.append(line)
+    assert f"x {cfg['detect']} SatellaZone" in block
+    alts = [line.split(" ", 4) for line in block if line.startswith("a ")]
+    files = {line.split(" ", 3)[3]: line.split(" ")[2] for line in block if line.startswith("F ")}
+    assert sorted((a[1], a[4]) for a in alts) == sorted(
+        [("-", KO + "offline_mode.gif"), ("-", KO + "offline_mode.html")] + [(digest, MSG) for digest in cfg["variants"]])
+    for _, _, size, digest, rel in alts:
+        data = (tool_package / "alt" / "nintendo-zone" / digest).read_bytes()
+        assert len(data) == int(size) and hashlib.sha256(data).hexdigest() == digest and rel in files
+    korean = (tool_package / "files" / "nintendo-zone" / MSG).read_bytes()
+    for _, theirs, _, digest, rel in alts:
+        if theirs != "-":
+            want = apply_decisions(korean, cfg["variants"][theirs]["labels"], cfg["messages"])
+            assert hashlib.sha256(want).hexdigest() == digest
+    entry = SatellaZone(ZONE / "romfs").entry_page()
+    for rel, data in entry.items():
+        assert any(a[4] == rel and a[1] == "-" and a[3] == hashlib.sha256(data).hexdigest() for a in alts)
+    release = (release_package / "index.txt").read_text(encoding="utf-8").splitlines()
+    assert not any(line.startswith(("x ", "a ")) for line in release)
+
+
+@pytest.mark.parametrize("variant", sorted(VARIANTS))
 def test_real_satellazone_overlaps_only_the_message_file(variant):
     """그쪽 판이 이 모듈과 겹치는 경로는 US_English 문구 하나뿐이고, 동영상 링크는 모두 지역과 무관한 rom:/www/SatellaZone/ 아래다."""
     root = VARIANTS[variant]

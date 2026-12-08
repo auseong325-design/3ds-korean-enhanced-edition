@@ -1,0 +1,11 @@
+{
+  "name": "manual-viewer",
+  "summary": "한국 정발 전자 설명서 뷰어",
+  "status": "한국 정발 뷰어 v6144 전용.",
+  "title_id": "000400300000AC02",
+  "version": 6144,
+  "code_sha256": "a17784a68ddbb3852e804f9ecb321cef15ff216f79ce45ad99ddba6ff38ecc62",
+  "code_patch": "patch/code.s",
+  "patch_format": "ips",
+  "generated": [{"builder": "k3ee.manual_library:build_files"}]
+}

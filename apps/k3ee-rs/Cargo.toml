@@ -1,0 +1,20 @@
+[package]
+name = "k3ee"
+version = "0.1.0"
+edition = "2021"
+publish = false
+build = "build.rs"
+
+[dependencies]
+miniz_oxide = { version = "0.8", default-features = false, features = ["with-alloc"] }
+
+[profile.release]
+panic = "abort"
+opt-level = 3
+lto = true
+codegen-units = 1
+debug = false
+
+# PC 시험(cargo test)은 풀어 가며 실패를 잡는다
+[profile.test]
+opt-level = 1

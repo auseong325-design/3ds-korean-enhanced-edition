@@ -1,6 +1,43 @@
 {
-  "_comment": "CIA 기능의 sd_dir은 SD에서 CIA를 찾을 폴더다: 관리 앱이 그 폴더의 .cia를 읽어 타이틀 ID가 같은 것 중 버전이 가장 높은 것(rollback은 version이 같은 것)을 고른다. build_path(workspace/build 아래)가 있으면 그 파일의 버전·크기·해시를 ｢알려진 빌드｣로 색인에 적는다. 관리 앱(apps/k3ee-manager)이 보여 주는 기능 목록. k3ee/package.py가 읽어 패키지 색인(pkg/index.txt)을 만든다. parts의 fragments는 modules/<이름>/module.json의 fragments 이름이고, fragments가 없는 part는 그 모듈의 코드 패치 전체와 설치 타이틀(installs)을 뜻한다. 모듈의 RomFS 교체 파일은 그 모듈을 쓰는 기능이 하나라도 켜지면 올라간다.",
+  "_comment": "CIA 기능의 sd_dir은 SD에서 CIA를 찾을 폴더다: 관리 앱이 그 폴더의 .cia를 읽어 타이틀 ID가 같은 것 중 버전이 가장 높은 것(rollback은 version이 같은 것)을 고른다. build_path(workspace/build 아래)가 있으면 그 파일의 버전·크기·해시를 ｢알려진 빌드｣로 색인에 적는다. 관리 앱(apps/k3ee-manager)이 보여 주는 기능 목록. k3ee/package.py가 읽어 패키지 색인(pkg/index.txt)을 만든다. parts의 fragments는 modules/<이름>/module.json의 fragments 이름이고, fragments가 없는 part는 그 모듈의 코드 패치 전체와 설치 타이틀(installs)을 뜻한다. 모듈의 RomFS 교체 파일은 그 모듈을 쓰는 기능이 하나라도 켜지면 올라간다. same_version_as_official(CIA 항목)는 정발과 버전이 같은 빌드에 붙인다: 관리 앱이 설치된 크기로 정발과 우리 빌드를 가른다. stale_luma_ours는 stale_luma와 같되 우리 매니페스트가 있는 폴더만 치우고 그 안에서도 우리 파일만 옮긴다(같은 폴더를 다른 프로젝트가 쓸 때).",
+  "module_targets": {
+    "mset": {"versions": [7169]},
+    "olv": {"versions": [4097]},
+    "solv3": {"versions": [7]},
+    "nnid-settings": {"versions": [3073]},
+    "mcopy": {"versions": [2050]},
+    "flipnote": {"media": "sd", "versions": [2129]},
+    "flipnote-jpn": {"media": "sd", "versions": [7201]},
+    "badge-arcade-jpn": {"media": "sd", "versions": [5201]},
+    "swapdoodle": {"media": "sd"},
+    "mario-photo": {"media": "sd"},
+    "nintendo-video": {"media": "sd"},
+    "itsunoma-tv": {"media": "sd"},
+    "anime-channel": {"media": "sd"},
+    "swapdoodle-usa": {"media": "sd", "versions": [4161]},
+    "mario-photo-jpn": {"media": "sd", "versions": [1]},
+    "animal-photo": {"media": "sd"},
+    "pikmin-photo": {"media": "sd"},
+    "pokedex": {"media": "sd"},
+    "nintendo-video-usa": {"media": "sd", "versions": [1]},
+    "nintendo-zone-usa": {"media": "nand", "versions": [1035]},
+    "badge-arcade-installed": {"media": "sd"}
+  },
   "features": [
+    {
+      "id": "manual", "label": "전자 설명서 한글화",
+      "summary": "시스템과 지원 앱의 설명서 본문과 목차를 한국어로 표시합니다.",
+      "note": "HOME 메뉴 설명서는 New 3DS 계열에서 엽니다. 전환 후 설명서를 닫았다가 다시 여십시오.",
+      "parts": [{"module": "manual-viewer"}]
+    },
+    {
+      "id": "mset-home-banner",
+      "label": "본체 설정 HOME 배너",
+      "summary": "일본판·미국판의 다섯 아이콘 배치에 정발 한글 제목과 소리를 사용합니다.",
+      "note": "정발 본체 설정 v7168에서 사용합니다. 바뀐 배너를 내장한 이전 시험본 v7169는 먼저 원복하십시오.",
+      "needs_title": {"ref": ["System Settings (mset)", "kor", "app"], "media": "nand", "version": 7168},
+      "parts": [{"module": "home-menu", "fragments": ["mset-banner"]}]
+    },
     {
       "id": "nnid",
       "label": "닌텐도 네트워크 ID 설정",
@@ -9,18 +46,20 @@
       "recommended": true,
       "parts": [
         {"module": "mset", "fragments": ["nnid"]},
-        {"module": "nnid-settings"}
+        {"module": "nnid-settings"},
+        {"module": "mint"}
       ]
     },
     {
       "id": "miiverse",
       "label": "미버스",
-      "summary": "HOME 메뉴에 미버스 버튼을 되살리고, 미버스·손글씨 입력·게시 애플릿을 한국어로 띄웁니다.",
+      "summary": "HOME 메뉴의 미버스와 본체 설정의 Miiverse 사용 제한을 되살리고, 관련 애플릿을 한국어로 띄웁니다.",
       "note": "접속에는 Nimbus와 연결된 PNID가 필요합니다. Nimbus의 미버스 패치와는 자동으로 병합합니다.",
       "recommended": true,
       "requires": ["nnid"],
       "parts": [
         {"module": "home-menu", "fragments": ["miiverse"]},
+        {"module": "mset", "fragments": ["miiverse-parental"]},
         {"module": "olv"},
         {"module": "memolib"},
         {"module": "solv3"}
@@ -61,15 +100,85 @@
       ]
     },
     {
+      "id": "raku-raku",
+      "label": "라쿠라쿠 무선 스타트",
+      "summary": "인터넷 접속 설정에서 라쿠라쿠 무선 스타트를 사용할 수 있게 합니다.",
+      "note": "라쿠라쿠 무선 스타트를 지원하는 무선 액세스 포인트가 필요합니다.",
+      "recommended": true,
+      "parts": [
+        {"module": "mset", "fragments": ["raku-raku"]}
+      ]
+    },
+    {
       "id": "badge-link",
       "label": "배지 뽑기 센터 연결(미국판)",
-      "summary": "HOME 메뉴가 배지 뽑기 센터를 찾을 때 미국판(직접 설치)을 쓰게 합니다.",
-      "note": "미국판 배지 뽑기 센터를 직접 설치한 경우에만 뜻이 있습니다.",
-      "recommended": false,
-      "needs_title": {"id": "0004000000153500", "media": "sd"},
+      "summary": "HOME 메뉴에서 설치된 미국판 배지 뽑기 센터를 엽니다.",
+      "development_only": true,
+      "needs_title": {"ref": ["Nintendo Badge Arcade", "usa", "eshop-app"], "media": "sd"},
       "parts": [
         {"module": "home-menu", "fragments": ["badge-arcade"]}
       ]
+    },
+    {
+      "id": "title-media",
+      "label": "해외 앱 HOME 배너·이름",
+      "summary": "지원 앱의 HOME 배너와 HOME 메뉴·데이터 관리·발자취 수첩의 한국어 이름을 적용합니다.",
+      "note": "설치된 앱에 적용됩니다. 전환 후 본체를 다시 시작하십시오.",
+      "parts": [
+        {"module": "home-menu", "fragments": ["title-media"]},
+        {"module": "mset", "fragments": ["title-media"]},
+        {"module": "activity-log"}
+      ]
+    },
+    {
+      "id": "flipnote-patch", "label": "플립노트 3D (미국판)",
+      "summary": "미국판 앱의 문구와 시작 로고를 한국어로 바꿉니다.",
+      "requires": ["title-media"],
+      "parts": [{"module": "flipnote"}]
+    },
+    {
+      "id": "swapdoodle-patch", "label": "일러스트 교환 일기 (일본판)",
+      "summary": "일본판 앱의 문구와 튜토리얼을 한국어로 바꿉니다.",
+      "requires": ["title-media"],
+      "parts": [{"module": "swapdoodle"}]
+    },
+    {
+      "id": "mario-photo-patch", "label": "마리오와 함께 사진 (미국판)",
+      "summary": "미국판 앱의 문구와 시작 화면을 한국어로 바꿉니다.",
+      "requires": ["title-media"],
+      "parts": [{"module": "mario-photo"}]
+    },
+    {
+      "id": "video-patch", "label": "닌텐도 비디오 (일본판)",
+      "summary": "일본판 앱의 문구와 시작 로고를 한국어로 바꿉니다.",
+      "requires": ["title-media"],
+      "parts": [{"module": "nintendo-video"}]
+    },
+    {
+      "id": "itsunoma-patch", "label": "어느새 TV 앱 한국어",
+      "summary": "일본판 앱의 문구와 시작 로고를 한국어로 바꿉니다.",
+      "requires": ["title-media"],
+      "parts": [{"module": "itsunoma-tv"}]
+    },
+    {
+      "id": "anime-patch", "label": "닌텐도 애니메이션 채널 앱 한국어",
+      "summary": "유럽판 앱의 문구와 글꼴, 안내 띠를 한국어로 바꿉니다.",
+      "development_only": true,
+      "parts": [{"module": "anime-channel"}]
+    },
+    {
+      "id": "act-language", "label": "새 PNID 등록 언어 호환",
+      "summary": "새 PNID 등록 요청에서 Pretendo가 받는 언어 값을 보냅니다.",
+      "note": "시험 기능입니다. 설치된 Nimbus의 act IPS와 겹치는 바이트가 있으면 적용을 건너뜁니다.",
+      "requires": ["nnid"],
+      "parts": [{"module": "act"}]
+    },
+    {
+      "id": "ns-nnid-jump", "label": "NNID 설정 직접 열기 호환",
+      "summary": "다른 소프트웨어의 NNID 설정 요청을 설치된 미국판 앱으로 보냅니다.",
+      "note": "부팅에 쓰이는 NS의 선택형 시험 패치입니다. 기존 NS IPS와 충돌하면 적용을 건너뜁니다.",
+      "requires": ["nnid"],
+      "parts": [{"module": "ns"}]
     }
   ],
   "cia_features": [
@@ -95,32 +204,231 @@
     },
     {
       "id": "home-manual",
-      "label": "HOME 메뉴 설명서 완전판",
-      "summary": "New 3DS의 HOME 메뉴 설명서를 테마 변경·테마숍·마이 HOME 메뉴 쪽과 Miiverse·배지 안내를 더한 한국어판으로 바꿉니다.",
+      "label": "이전 HOME 설명서 업데이트 정리",
+      "summary": "이전 시험용 업데이트를 정리합니다. 설명서 적용과 해제는 전자 설명서 한글화에서 할 수 있습니다.",
       "new3ds": true,
-      "rollback_note": "설치한 HOME 메뉴 설명서 업데이트를 지웁니다. 본체에 들어 있는 정발 설명서(21쪽)로 돌아갑니다.",
+      "hold": {"status": "이전 시험 설치 정리",
+               "reason": "예전에 설치한 시험용 업데이트입니다."},
+      "rollback_note": "시험 설치한 HOME 메뉴 설명서 업데이트를 지웁니다. 설명서 화면은 지우기 전후 모두 본체의 정발 설명서(21쪽)입니다.",
       "base_title": {"id": "000400102002D700", "media": "nand"},
       "install": [
         {"label": "업데이트", "title_id": "0004000E2002D700", "media": "sd",
-         "sd_dir": "cias/k3ee-home-manual", "build_path": "home-manual/cia/home-manual-kor.cia"}
+         "sd_dir": "cias/k3ee-home-manual", "build_path": "home-manual/v1025/cia/home-manual-kor-v1025.cia"}
       ],
       "rollback": [
         {"label": "업데이트 지우기", "title_id": "0004000E2002D700", "media": "sd", "remove": true}
       ]
     },
     {
+      "id": "mset-manual",
+      "label": "이전 본체 설정 설명서 업데이트 정리",
+      "summary": "이전 시험용 업데이트를 정리합니다. 설명서 적용과 해제는 전자 설명서 한글화에서 할 수 있습니다.",
+      "hold": {"status": "이전 시험 설치 정리",
+               "reason": "예전에 설치한 시험용 업데이트입니다."},
+      "rollback_note": "시험 설치한 본체 설정 설명서 업데이트를 지웁니다. 설명서 화면은 지우기 전후 모두 본체의 정발 설명서(28쪽)입니다.",
+      "base_title": {"id": "0004001000027000", "media": "nand"},
+      "install": [
+        {"label": "업데이트", "title_id": "0004000E00027000", "media": "sd",
+         "sd_dir": "cias/k3ee-mset-manual", "build_path": "mset-manual/cia/mset-manual-kor.cia"}
+      ],
+      "rollback": [
+        {"label": "업데이트 지우기", "title_id": "0004000E00027000", "media": "sd", "remove": true}
+      ]
+    },
+    {
       "id": "badge-arcade",
       "label": "배지 뽑기 센터 한국어",
-      "summary": "직접 설치한 미국판 배지 뽑기 센터에 한국어 업데이트를 설치합니다.",
-      "note": "닌텐도 서버가 끝나 대체 서버 없이는 접속 단계에서 멈춥니다.",
-      "base_title": {"id": "0004000000153500", "media": "sd"},
+      "summary": "한국어 HOME 배너와 한국어 업데이트를 설치합니다. 한국어 본편이 이미 설치되어 있으면 업데이트만 설치합니다.",
+      "note": "본편을 바꾸기 전에 세이브를 백업하십시오. 접속에는 사용자가 따로 설치한 BadgeCade가 필요합니다.",
+      "pinned": true,
       "install": [
+        {"label": "한국어 본편", "title_id": "0004000000153500", "media": "sd", "sd_dir": "cias/k3ee-badge", "build_path": "badge-arcade/cia/badge-arcade-usa-kor-base-v4097.cia", "keep_current": true},
         {"label": "한국어 업데이트", "title_id": "0004000E00153500", "media": "sd",
-         "sd_dir": "cias/k3ee-badge"}
+         "sd_dir": "cias/k3ee-badge", "build_path": "badge-arcade/cia/badge-arcade-update-kor-v5136.cia", "same_version_as_official": true}
       ],
-      "stale_luma": ["0004000000153500"]
+      "stale_luma_ours": ["0004000000153500"]
+    },
+    {
+      "id": "mset-base", "label": "본체 설정 HOME 배너·전자 설명서",
+      "summary": "다섯 아이콘 배너와 32쪽 한국어 설명서를 담은 본편 v7169를 설치합니다.",
+      "note": "실기 시험용입니다. 한국판 EmuNAND에서 NAND 백업을 확인한 뒤 설치하십시오.",
+      "pinned": true,
+      "base_title": {"id": "0004001000027000", "media": "nand"},
+      "install": [
+        {"label": "본체 설정 시험 본편", "title_id": "0004001000027000", "media": "nand", "sd_dir": "cias/k3ee-mset-test",
+         "build_path": "../private/mset-base/mset-kor-banner-manual-v7169.cia"}
+      ],
+      "rollback": [
+        {"label": "정발 본편", "title_id": "0004001000027000", "media": "nand", "version": 7168,
+         "sd_dir": "cias/k3ee-mset-test/rollback", "build_path": "cia/0004001000027000_v7168.cia"}
+      ]
+    },
+    {
+      "id": "nintendo-zone", "label": "닌텐도 존 한국어",
+      "summary": "한국어 HOME 배너·첫 화면·앱 문구가 담긴 닌텐도 존 v1037을 설치합니다.",
+      "note": "기존 SatellaZone은 별도로 관리합니다. 시험 설치는 EmuNAND에서 먼저 확인하십시오.",
+      "pinned": true,
+      "install": [
+        {"label": "한국어 본편", "title_id": "0004001000020B00", "media": "nand", "sd_dir": "cias/k3ee-zone",
+         "build_path": "zone/cia/nintendo-zone-kor.cia"}
+      ],
+      "rollback": [
+        {"label": "일본판 원본", "title_id": "0004001000020B00", "media": "nand", "version": 1034,
+         "sd_dir": "cias/k3ee", "build_path": "cia/0004001000020B00_v1034.cia"}
+      ]
+    },
+    {
+      "id": "flipnote", "label": "플립노트 스튜디오 3D 설치",
+      "summary": "한국어 HOME 배너가 있는 미국판 본편과 한국어 업데이트를 설치합니다.",
+      "note": "본편을 바꾸기 전에 기존 세이브를 백업하십시오.",
+      "pinned": true, "patch_feature": "flipnote-patch",
+      "install": [
+        {"label": "한국어 본편", "title_id": "00040000000C6600", "media": "sd", "sd_dir": "cias/k3ee-flipnote", "build_path": "flipnote/cia/flipnote-usa-kor-base-v2129.cia"},
+        {"label": "한국어 업데이트", "title_id": "0004000E000C6600", "media": "sd", "sd_dir": "cias/k3ee-flipnote", "build_path": "flipnote/cia/flipnote-update-kor-v3073.cia"}
+      ]
+    },
+    {
+      "id": "swapdoodle", "label": "일러스트 교환 일기 설치",
+      "summary": "한국어 본편·전자 설명서·추가 콘텐츠를 순서대로 설치합니다.",
+      "note": "본편을 바꾸기 전에 기존 세이브를 백업하십시오.",
+      "pinned": true, "patch_feature": "swapdoodle-patch",
+      "install": [
+        {"label": "한국어 본편", "title_id": "00040000001A2C00", "media": "sd", "sd_dir": "cias/k3ee-swapdoodle", "build_path": "swapdoodle/cia/swapdoodle-jpn-kor-v4176.cia"},
+        {"label": "전자 설명서 업데이트", "title_id": "0004000E001A2C00", "media": "sd", "sd_dir": "cias/k3ee-swapdoodle", "build_path": "swapdoodle-manual/cia/swapdoodle-manual-kor-v5120.cia"}
+      ]
+    },
+    {
+      "id": "mario-photo", "label": "마리오와 함께 사진 설치",
+      "summary": "한국어 HOME 배너가 있는 본편과 한국어 설명서를 설치합니다.",
+      "pinned": true, "patch_feature": "mario-photo-patch",
+      "install": [
+        {"label": "한국어 본편", "title_id": "0004000000130500", "media": "sd", "sd_dir": "cias/k3ee-mario-photo", "build_path": "mario-photo-title/cia/mario-photo-usa-kor-v0-banner.cia"},
+        {"label": "한국어 설명서", "title_id": "0004000E00130500", "media": "sd", "sd_dir": "cias/k3ee-mario-photo", "build_path": "mario-photo-manual/cia/mario-photo-manual-kor-v1025.cia"}
+      ]
+    },
+    {
+      "id": "nintendo-video", "label": "닌텐도 비디오 설치",
+      "summary": "한국어 HOME 배너·전자 설명서와 앱 한국어 자료를 적용합니다.",
+      "note": "오프라인 한국어화입니다. 최초 시험은 와이파이를 끄고 진행하십시오.",
+      "pinned": true, "patch_feature": "video-patch",
+      "install": [
+        {"label": "한국어 본편", "title_id": "000400000004A900", "media": "sd", "sd_dir": "cias/k3ee-group2", "build_path": "group2-cia/nintendo-video-kor-v3072.cia"}
+      ]
+    },
+    {
+      "id": "itsunoma-tv", "label": "어느새 TV 설치",
+      "summary": "한국어 HOME 배너·전자 설명서와 앱 한국어 자료를 적용합니다.",
+      "note": "오프라인 한국어화입니다. 최초 시험은 와이파이를 끄고 진행하십시오.",
+      "pinned": true, "patch_feature": "itsunoma-patch",
+      "install": [
+        {"label": "한국어 본편", "title_id": "0004000000034700", "media": "sd", "sd_dir": "cias/k3ee-group2", "build_path": "group2-cia/itsunoma-tv-kor-v3072.cia"}
+      ]
+    },
+    {
+      "id": "anime-channel", "label": "닌텐도 애니메이션 채널 설치",
+      "summary": "한국어 HOME 이름·전자 설명서와 앱 한국어 자료를 적용합니다.",
+      "note": "오프라인 한국어화입니다. 최초 시험은 와이파이를 끄고 진행하십시오.",
+      "pinned": true, "patch_feature": "anime-patch",
+      "install": [
+        {"label": "한국어 본편", "title_id": "0004000000141200", "media": "sd", "sd_dir": "cias/k3ee-group2", "build_path": "group2-cia/anime-channel-kor-v16.cia"}
+      ]
     }
   ],
+  "release": {
+    "features": [
+      {"id": "badge-usa-patch", "label": "배지 뽑기 센터 (미국판)",
+       "summary": "센터의 문구와 그림, 확인된 BadgeCade 안내를 한국어로 표시하고 HOME에서 센터를 연결합니다.",
+       "note": "미국판 본편과 업데이트 v5136이 필요합니다. BadgeCade를 먼저 설치하고 센터용 설정을 마치십시오.",
+       "needs_title": {"ref": ["Nintendo Badge Arcade", "usa", "eshop-app"], "media": "sd"},
+       "requires": ["title-media"],
+       "parts": [{"module": "home-menu", "fragments": ["badge-arcade"]}, {"module": "badge-arcade-installed"}]},
+      {"id": "zone-patch", "label": "닌텐도 존 (일본판)",
+       "requires": ["title-media"],
+       "summary": "설치된 일본판 닌텐도 존의 문구, 시작 로고와 오프라인 그림을 한국어로 바꿉니다.",
+       "note": "따로 설치한 SatellaZone이 있으면 그 입구와 문구를 한국어로 맞춥니다. SatellaZone을 바꾼 뒤에는 ｢점검하고 손보기｣를 하십시오.",
+       "parts": [{"module": "nintendo-zone"}]},
+      {"id": "swapdoodle-usa-patch", "label": "일러스트 교환 일기 (미국판)",
+       "requires": ["title-media"],
+       "summary": "설치된 미국판의 문구, 안내 편지와 본편에 들어 있는 상품 자료를 한국어로 바꿉니다.",
+       "parts": [{"module": "swapdoodle-usa"}]},
+      {"id": "mario-photo-jpn-patch", "label": "마리오와 함께 사진 (일본판)",
+       "requires": ["title-media"],
+       "summary": "설치된 일본판의 문구, 글꼴과 시작 화면 제목을 한국어로 바꿉니다.",
+       "parts": [{"module": "mario-photo-jpn"}]},
+      {"id": "animal-photo-patch", "label": "동물의 숲과 함께 사진",
+       "requires": ["title-media"],
+       "summary": "일본판의 촬영 안내, 글꼴, 시작 화면을 한국어로 바꿉니다.",
+       "parts": [{"module": "animal-photo"}]},
+      {"id": "pikmin-photo-patch", "label": "피크민과 함께 사진",
+       "requires": ["title-media"],
+       "summary": "일본판의 촬영 안내, 글꼴, 시작 화면을 한국어로 바꿉니다.",
+       "parts": [{"module": "pikmin-photo"}]},
+      {"id": "pokedex-patch", "label": "포켓몬 전국도감 Pro",
+       "requires": ["title-media"],
+       "summary": "공용판의 영문 메뉴, 도감, 기술, 시작 화면을 한국어로 바꿉니다.",
+       "parts": [{"module": "pokedex"}]},
+      {"id": "video-usa-patch", "label": "닌텐도 비디오 (미국판)",
+       "requires": ["title-media"],
+       "summary": "설치된 미국판의 문구와 시작 로고를 한국어로 바꿉니다.",
+       "parts": [{"module": "nintendo-video-usa"}]},
+      {"id": "zone-usa-patch", "label": "닌텐도 존 (미국판)",
+       "requires": ["title-media"],
+       "summary": "설치된 미국판 닌텐도 존의 문구, 시작 로고와 오프라인 그림을 한국어로 바꿉니다.",
+       "parts": [{"module": "nintendo-zone-usa"}]},
+      {"id": "flipnote-jpn-patch", "label": "플립노트 3D (일본판)",
+       "requires": ["title-media"],
+       "summary": "일본판의 메뉴, 갤러리 안내 문구와 시작 화면 로고를 한국어로 바꿉니다.",
+       "parts": [{"module": "flipnote-jpn"}]},
+      {"id": "badge-jpn-text", "label": "배지 뽑기 센터 (일본판)",
+       "summary": "설치된 일본판의 기본 문구, 시작 화면, 공통 대화 그림과 스티커를 한국어로 바꿉니다.",
+       "note": "일본판 본편과 업데이트 v5200이 필요합니다. BadgeCade의 일본판 배포 자료는 미검증입니다.",
+       "needs_title": {"ref": ["Nintendo Badge Arcade", "jpn", "eshop-app"], "media": "sd"},
+       "requires": ["title-media"],
+       "parts": [{"module": "badge-arcade-jpn"}]}
+    ],
+    "preparation": [
+      {"source": "plaza", "required": true, "label": "엇갈림 Mii 광장 후기 콘텐츠",
+       "summary": "한국판 본편·후기 업데이트·추가 콘텐츠의 설치 상태와 이전 광장 패치 경로를 확인합니다. 시험할 때는 같은 묶음의 업데이트와 추가 콘텐츠를 준비하십시오.",
+       "check_setup": true,
+       "versions": [[14464, 14465], [32]]}
+    ],
+    "forges": [
+      {"id": "plaza", "required": true, "label": "엇갈림 Mii 광장 후기 콘텐츠",
+       "summary": "엇갈림 Mii 광장을 후기 버전으로 올리고 추가 게임을 한국어로 넣습니다. 일본판 광장의 업데이트·추가 콘텐츠와 팩 파일로 이 본체에서 만들어 설치합니다.",
+       "note": "일본판은 설치돼 있거나 SD에 CIA로 있으면 됩니다(미국·유럽판 불가). 설치 전에 세이브를 백업합니다.",
+       "base_title": {"id": "0004001000027800", "media": "nand"},
+       "materials": [
+         {"title_id": "0004000E00020800", "label": "일본판 광장 업데이트"},
+         {"title_id": "0004008C00020800", "label": "일본판 광장 추가 콘텐츠"}
+       ],
+       "stale_luma": ["0004001000027800", "0004000E00027800"],
+       "save": "plaza",
+       "items": [
+         {"label": "업데이트", "title_id": "0004000E00027800", "media": "sd", "version": 14464, "alt": 14465, "official": 9216},
+         {"label": "추가 콘텐츠", "title_id": "0004008C00027800", "media": "sd", "version": 32, "official": 0}
+       ]},
+      {"id": "swapdoodle-jpn-dlc", "label": "교환 일기 추가 콘텐츠 (일본판)",
+       "development_only": true,
+       "summary": "설치된 일본판 추가 콘텐츠(레슨·상품)를 한국어 자료가 든 것으로 바꿉니다. 설치된 일본판 추가 콘텐츠와 SD 카드의 팩 파일로 이 본체에서 만들어 설치합니다.",
+       "note": "본편의 한국어 표시는 ｢일러스트 교환 일기 (일본판)｣ 기능을 켜야 합니다.",
+       "base_title": {"id": "00040000001A2C00", "media": "sd"},
+       "items": [
+         {"label": "추가 콘텐츠", "title_id": "0004008C001A2C00", "media": "sd", "version": 48, "official": 48}
+       ]}
+    ],
+    "families": [
+      {"id": "flipnote", "label": "플립노트 3D", "features": ["flipnote-patch", "flipnote-jpn-patch"]},
+      {"id": "swapdoodle", "label": "일러스트 교환 일기", "features": ["swapdoodle-patch", "swapdoodle-usa-patch"]},
+      {"id": "mario-photo", "label": "마리오와 함께 사진", "features": ["mario-photo-patch", "mario-photo-jpn-patch"]},
+      {"id": "video", "label": "닌텐도 비디오", "features": ["video-patch", "video-usa-patch"]},
+      {"id": "badge", "label": "배지 뽑기 센터", "features": ["badge-usa-patch", "badge-jpn-text"]},
+      {"id": "zone", "label": "닌텐도 존", "features": ["zone-patch", "zone-usa-patch"]}
+    ],
+    "manuals": {
+      "system": ["home-manual", "mset"],
+      "apps": ["plaza", "flipnote", "swapdoodle", "mario-photo", "animal-photo", "pikmin-photo", "pokedex", "nintendo-video", "itsunoma-tv", "badge-arcade", "anime-channel"]
+    }
+  },
   "other_projects": [
     {"path": "luma/sysmodules/0004013000003802", "label": "Nimbus: act"},
     {"path": "luma/sysmodules/0004013000003202", "label": "Nimbus: friends"},
@@ -130,5 +438,15 @@
     {"path": "luma/sysmodules/0004013000003402", "label": "NetPass·BadgeCade: boss"},
     {"path": "luma/sysmodules/0004013000002602", "label": "NetPass: cecd"},
     {"path": "luma/sysmodules/0004013000008002", "label": "NetPass·k3ee(선택): ns"}
+  ],
+  "save_backups": [
+    {"id": "plaza", "label": "엇갈림 Mii 광장 세이브", "title_id": "0004001000027800",
+     "system_save": "00020278", "extdata": "00000278",
+     "note": "한국판 확장 헤더의 저장 정보(시스템 세이브 meet.dat·확장 데이터 meet_*·mg*). 읽기만 하고 복원은 하지 않는다(docs/MANAGER.md 8절)"}
+  ],
+  "companion_apps": [
+    {"id": "badge-tool", "label": "배지 시험 앱", "app": "apps/k3ee-badge",
+     "paths": ["3ds/k3ee-badge.3dsx", "3ds/k3ee-badge/k3ee-badge.3dsx"],
+     "note": "따로 실행하는 홈브류(T14). 관리 앱은 SD에 있는지만 읽어 보고 Homebrew Launcher에서 고르라고 안내한다. 배지 파일은 그 앱에서 고를 때만 바뀐다(docs/MANAGER.md 9절)"}
   ]
 }

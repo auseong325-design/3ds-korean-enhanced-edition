@@ -48,13 +48,44 @@ def decompress(data: bytes) -> bytes:
                     length = indicator + 1
                     disp = ((b0 & 0xF) << 8 | b1) + 1
             start = len(out) - disp
-            for i in range(length):
-                out.append(out[start + i])
+            if start < 0:
+                raise ValueError(f"LZ 스트림이 손상됐다(앞에 없는 자료 {disp}바이트 전을 가리킨다)")
+            if disp >= length:
+                out += out[start : start + length]
+            else:                                   # 겹치는 복사: 마지막 disp바이트가 되풀이된다
+                out += (out[start:] * (length // disp + 1))[:length]
     return bytes(out[:size])
 
 
+def _match(data: bytes, a: int, b: int, limit: int) -> int:
+    """data[a:]와 data[b:]가 앞에서부터 몇 바이트 같은지(3바이트는 같다고 알고 있다, limit까지)."""
+    length = 3
+    # 짧은 일치가 대부분이라 몇 바이트는 하나씩 보고, 길어지면 조각을 통째로 비교한다
+    stop = min(limit, 8)
+    while length < stop:
+        if data[a + length] != data[b + length]:
+            return length
+        length += 1
+    step = 32
+    while length < limit:
+        end = min(length + step, limit)
+        if data[a + length : a + end] != data[b + length : b + end]:
+            while data[a + length] == data[b + length]:      # 이 조각 안에 다른 바이트가 있다
+                length += 1
+            return length
+        length = end
+        step = min(step * 2, 0x4000)
+    return length
+
+
 def compress(data: bytes) -> bytes:
-    """LZ11로 압축한다. 탐색 창 4096바이트, 가장 긴 일치를 고르는 단순 구현."""
+    """LZ11로 압축한다. 탐색 창 4096바이트, 가장 긴 일치를 고르는 단순 구현.
+
+    고르는 규칙(출력 바이트가 여기에 달려 있다): 가까운 후보부터 보고, 더 긴 것만 바꾼다(같은 길이면 가까운 쪽),
+    끝까지 맞으면 멈춘다. 이미 실기에서 확인한 산출물이 이 출력과 바이트까지 같아야 하므로 규칙을 바꾸지 않는다.
+    빠르게 하려고 바꾼 것은 같은 답을 내는 것뿐이다: 지금까지의 최선보다 길어질 수 없는 후보는 그 길이 자리의
+    한 바이트로 먼저 걸러내고, 긴 일치는 조각째 비교한다.
+    """
     n = len(data)
     if n < 0x1000000:
         out = bytearray([0x11]) + n.to_bytes(3, "little")
@@ -70,16 +101,18 @@ def compress(data: bytes) -> bytes:
             if pos >= n:
                 break
             best_len, best_disp = 0, 0
-            key = data[pos : pos + 3]
-            cands = heads.get(key) if len(key) == 3 else None
+            cands = heads.get(data[pos : pos + 3]) if pos + 3 <= n else None
             if cands:
                 limit = min(n - pos, 0x10110)
-                for cand in reversed(cands):
-                    if pos - cand > 0x1000:
+                low = pos - 0x1000
+                for i in range(len(cands) - 1, -1, -1):
+                    cand = cands[i]
+                    if cand < low:
                         break
-                    length = 3
-                    while length < limit and data[cand + length] == data[pos + length]:
-                        length += 1
+                    # best_len < limit이 늘 성립한다(limit에 닿으면 멈춘다). 이 바이트가 다르면 best_len보다 길 수 없다
+                    if best_len and data[cand + best_len] != data[pos + best_len]:
+                        continue
+                    length = _match(data, cand, pos, limit)
                     if length > best_len:
                         best_len, best_disp = length, pos - cand
                         if length == limit:
@@ -99,10 +132,13 @@ def compress(data: bytes) -> bytes:
             else:
                 out.append(data[pos])
                 step = 1
-            for p in range(pos, pos + step):
+            for p in range(pos, min(pos + step, n - 2)):
                 k = data[p : p + 3]
-                if len(k) == 3:
-                    heads.setdefault(k, []).append(p)
+                chain = heads.get(k)
+                if chain is None:
+                    heads[k] = [p]
+                else:
+                    chain.append(p)
             pos += step
         out[flag_at] = flags
     out += b"\0" * (-len(out) % 4)

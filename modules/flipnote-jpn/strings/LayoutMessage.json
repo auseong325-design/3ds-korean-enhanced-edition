@@ -1,0 +1,27 @@
+{
+  "TheaterResBar.msbt": {
+    "TheaterResBar_TxtCommentIcon": "댓글",
+    "TheaterResBar_TxtCoinIcon": "+코인"
+  },
+  "TinyDrawMenu.msbt": {
+    "TinyDrawMenu_TxtQuote": "인용"
+  },
+  "Title.msbt": {
+    "Title_TxtInternet": "인터넷 커뮤니티",
+    "Title_TxtExchange": "교환",
+    "Title_TxtHome": "\ue073을 누르면 HOME 메뉴로 돌아갑니다",
+    "Title_TxtConfig": "설정",
+    "Title_TxtDraw": "그리기",
+    "Title_TxtWatch": "보기"
+  },
+  "WindowTheaterPay.msbt": {
+    "WindowTheaterPay_TxtStarCoin": "스타 코인",
+    "WindowTheaterPay_TxtCancel": "취소",
+    "WindowTheaterPay_TxtCoin": "코인",
+    "WindowTheaterPay_TxtSecret": "내 이름 공개하지 않기",
+    "WindowTheaterPay_TxtMessage": "멋진 작품에\n코인을 달아 보세요!"
+  },
+  "WindowTitleInfo.msbt": {
+    "WindowTitleInfo_TxtTheater": "인터넷에서 작품을 게시하거나\n다른 사람이 게시한 작품을 볼 수 있습니다"
+  }
+}

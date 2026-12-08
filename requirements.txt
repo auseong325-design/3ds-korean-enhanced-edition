@@ -6,3 +6,7 @@ unicorn==2.1.4
 pytest==9.2.0
 fonttools==4.68.0
 pillow==13.0.0
+pytest-xdist==3.8.0
+execnet==2.1.2
+filelock==3.20.0
+av==19.0.2

@@ -24,6 +24,7 @@ from .darc import read_darc, replace_in_darc
 from .lz import compress, decompress
 from .paths import EXTRACTED
 from .shotedit import TextPainter, fill_background
+from .zone_logo import wordmark_mask
 
 GRID = 12
 HANGUL_RATIO = 26 / 21      # 공유 글꼴(한국) 칸 높이 ÷ 한글 글리프 높이(｢한｣ 2~22행)
@@ -287,31 +288,13 @@ def localize_pages(html_root: Path) -> dict[str, bytes]:
 # ── 위 화면 배너 로고 ────────────────────────────────────────
 
 LOGO = "timg/zone_rogo_J.bclim"
-LOGO_TEXT = "닌텐도 존"
-LOGO_WEIGHT = 350          # 원본 가타카나 로고(획 3~4화소)에 맞춘 가는 굵기
-LOGO_FILL = 0.9            # 원본 글자 높이에 대한 한글 높이(한글은 네모꼴이라 같은 높이면 커 보인다)
 
 
 def draw_logo(original: Image.Image) -> Image.Image:
-    """원본(LA, 화면 방향)과 같은 크기·같은 글자 자리(오른쪽 끝·위아래)에 ｢닌텐도 존｣을 검은 글자로 그린다."""
-    from .badge_pics import font
-
-    bbox = original.getchannel("A").getbbox()               # (134, 24, 492, 64)
-    height = bbox[3] - bbox[1]
-    scale = 4
-    f = font(int(height * scale * 1.12), weight=LOGO_WEIGHT)
-    probe = Image.new("L", (original.width * scale * 2, original.height * scale * 2), 0)
-    d = ImageDraw.Draw(probe)
-    d.text((0, 0), LOGO_TEXT, font=f, fill=255)
-    tb = probe.getbbox()
-    glyphs = probe.crop(tb)
-    h = round((height - 2) * LOGO_FILL)
-    w = round(glyphs.width * h / glyphs.height)
-    small = glyphs.resize((w, h), Image.LANCZOS)
-    alpha = Image.new("L", original.size, 0)
-    alpha.paste(small, (bbox[2] - w, bbox[3] - 1 - h))
-    lum = Image.new("L", original.size, 0)
-    lum.paste(Image.new("L", original.size, 255), (0, 0), alpha.point(lambda v: 255 if v == 0 else 0))
+    """원본의 오른쪽 끝과 아래쪽에 HOME 배너와 같은 한글 글자 모양을 놓는다."""
+    _, _, right, bottom = original.getchannel("A").getbbox()
+    alpha = wordmark_mask(original.size, height=34, right=right, bottom=bottom - 1)
+    lum = alpha.point(lambda value: 255 if value == 0 else 0)
     return Image.merge("LA", (lum, alpha))
 
 
@@ -320,7 +303,7 @@ def localize_banner(data: bytes) -> bytes:
     arc = decompress(data)
     files = read_darc(arc)
     clim = files[LOGO]
-    width, height, fmt, size = bclim_info(clim)
+    _, _, fmt, size = bclim_info(clim)
     shown = ImageOps.flip(bclim_decode(clim).convert("LA"))
     new = ImageOps.flip(draw_logo(shown))
     raw = encode(new.convert("RGBA") if fmt not in ("LA4", "LA8") else new, fmt)
@@ -337,3 +320,68 @@ def romfs_files(romfs: Path) -> dict[str, bytes]:
     files = {f"www/included_html/{rel}": data for rel, data in localize_pages(romfs / "www" / "included_html").items()}
     files[BANNER] = localize_banner((romfs / BANNER).read_bytes())
     return files
+
+
+def romfs_files_usa(romfs: Path) -> dict[str, bytes]:
+    """미국판 자체 이미지와 HTML의 경로를 유지하고 한국 본체의 기본 경로도 채운다."""
+    from .regional_reference import reference_file
+
+    html = "www/included_html"
+    root = romfs / html
+    painter = korean_painter()
+    out: dict[str, bytes] = {}
+    offline = root / "offline_mode/OFFLINE_US/en"
+    image = Image.open(offline / "offline_mode.gif")
+    offline_text = (
+        Text((54, 78, 267, 99), ["닌텐도 존 검색"], 16, NAVY),
+        Text((92, 145, 255, 162), ["닌텐도 존이란?"], 13, NAVY, erase="row"),
+        Text((79, 190, 275, 208), ["HOME 메뉴로 돌아가기"], 13, NAVY, erase="grid"),
+    )
+    offline_files = {name: (offline / name).read_bytes() for name in ("offline_mode.html", "offline_mode_top.html")}
+    offline_files["offline_mode.gif"] = _save(apply(image, offline_text, painter), "offline_mode.gif", b"")
+    for folder in ("OFFLINE_US/en", "OFFLINE_US/ko", "OFFLINE_JP/ko"):
+        out.update({f"{html}/offline_mode/{folder}/{name}": data for name, data in offline_files.items()})
+
+    pages = root / "boss_page/BOSS_US"
+    headings = (
+        Text((44, 8, 283, 29), ["닌텐도 존이란?"], 15, WHITE, erase="row"),
+        Text((39, 47, 289, 95), ["닌텐도 존을 이용할 수 있는 곳을 방문하면",
+                                "무료 특별 콘텐츠를 즐길 수 있습니다."], 13, GREY, erase="grid"),
+        Text((70, 109, 286, 143), ["닌텐도 존에서 할 수 있는 일"], 15, BLUE, erase="grid"),
+        Text((12, 165, 298, 187), ["1. 특별 콘텐츠와 혜택"], 14, WHITE, erase="solid"),
+        Text((32, 195, 297, 230), ["3D 영상과 게임을 둘러보고 다양한 혜택을", "확인할 수 있습니다."], 12, GREY, erase="solid"),
+        Text((11, 462, 294, 482), ["2. 닌텐도 3DS 게임 미리 보기"], 14, WHITE, erase="solid"),
+        Text((23, 492, 295, 529), ["게임 화면과 3D 영상을 보고", "체험판도 다운로드할 수 있습니다."], 12, GREY, erase="solid"),
+        Text((11, 774, 294, 798), ["3. 인터넷에 연결"], 14, WHITE, erase="solid"),
+        Text((17, 805, 303, 858), ["닌텐도 e숍과 인터넷에 접속하거나", "대응 게임의 온라인 플레이와",
+                                  "어느새 통신 콘텐츠를 즐길 수 있습니다."], 12, GREY, erase="solid"),
+    )
+    info = {
+        "images/info.jpg": headings,
+        "images/info_top_text.jpg": (Text((41, 3, 359, 36), ["여러 장소에서 특별 콘텐츠를 즐겨 보세요!"], 13, BLUE, erase="none"),),
+        "images/no_content.gif": (
+            Text((6, 8, 315, 31), ["현재 어느새 통신 메시지가 없습니다."], 14, WHITE, erase="row"),
+            Text((10, 45, 309, 104), ["닌텐도 존의 새 소식과 특별 콘텐츠는",
+                                      "어느새 통신으로 안내됩니다."], 13, GREY, erase="solid"),
+            Text((6, 112, 314, 137), ["닌텐도 존 아이콘의 파란 점을 확인해 주세요."], 11, BLUE, erase="solid"),
+        ),
+    }
+    data = {name: (pages / "en" / name).read_bytes()
+            for name in ("info.html", "info_top.html", "news.html", "news_top.html")}
+    for name, specs in info.items():
+        source = pages / "en" / name
+        image = Image.open(source)
+        if name == "images/info_top_text.jpg":
+            image = image.convert("RGB")
+            tile = image.crop((12, 0, 24, image.height))
+            for x in range(36, 360, GRID):
+                image.paste(tile, (x, 0))
+        data[name] = _save(apply(image, specs, painter), name, source.read_bytes())
+    shared = (pages / "shared_images/info_top.jpg").read_bytes()
+    for region, language in (("BOSS_US", "en"), ("BOSS_US", "ko"), ("BOSS_JP", "ja")):
+        out.update({f"{html}/boss_page/{region}/{language}/{name}": contents for name, contents in data.items()})
+        out[f"{html}/boss_page/{region}/shared_images/info_top.jpg"] = shared
+
+    banner = f"{html}/3dbanner_US.nwcla"
+    out[banner] = reference_file("nintendo-zone-usa", "romfs", BANNER)
+    return out

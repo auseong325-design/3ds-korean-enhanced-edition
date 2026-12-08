@@ -1,0 +1,8 @@
+{
+  "name": "flipnote-jpn",
+  "summary": "플립노트 스튜디오 3D 일본판",
+  "title_ref": ["Flipnote Studio 3D", "jpn", "eshop-app"],
+  "version": 7200,
+  "code_sha256": "fa933da9573525ef3dc46e2f1b8437c75149077efff9c5c1ba5ecea57f4de2dd",
+  "generated": [{"builder": "k3ee.flipnote:romfs_files_jpn"}]
+}

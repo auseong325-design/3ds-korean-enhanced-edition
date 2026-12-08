@@ -1,0 +1,14 @@
+{
+  "name": "anime-channel",
+  "summary": "닌텐도 애니메이션 채널(유럽판 v16, 사용자가 가진 원본을 설치): 기본 문구 파일(strings.json)을 한국어로 바꾸고, 글꼴 두 벌(nintendo_14·18)에 한글을 더하고, e숍 안내 띠를 한국어로 바꾼다. NNID가 없을 때 국가 차단처럼 읽히는 한국 본체 시스템 에러 창(022-1021)은 띄우지 않고 앱 자기 문구만 낸다(cataloghandler.lua 한 줄). 실행 파일 코드 패치 없음",
+  "status": "문구·글꼴·띠 완료, 에뮬레이터 확인 전, 실기 미검증. 서비스(스트리밍)는 2018년에 끝나 목록은 나오지 않는다(docs/ANIME_CHANNEL.md)",
+  "title_id": "0004000000141200",
+  "version": 16,
+  "code_sha256": "7c12b460a597efeb43445c3459515f200ea9966fdf131b7b7d991b3b63aed7ad",
+  "no_code_patch": "한국 본체에는 맞는 언어 폴더가 없어 기본 문구 파일을 읽고, 화면 문구는 RomFS의 BMFont로 그린다. 그래서 그 파일들만 바꾼다. RomFS의 Lua 스크립트 cataloghandler.lua는 022-1021일 때 시스템 에러 창을 건너뛰는 조건 하나만 더한다(docs/ANIME_CHANNEL.md 7절)",
+  "generated": [
+    {
+      "builder": "k3ee.anime_channel:romfs_files"
+    }
+  ]
+}

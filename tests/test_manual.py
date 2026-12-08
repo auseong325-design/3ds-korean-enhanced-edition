@@ -304,6 +304,23 @@ def test_home_manual_pages_fit_and_have_no_split_words(home_built, metrics):
                     if end[-1:].isascii() and end[-1:].isalnum() and start[:1].isascii() and start[:1].isalnum():
                         # 영문 낱말이 줄 사이에서 나뉘면 안 된다. ｢2DS XL｣의 공백에서 나뉜 것만 괜찮다
                         assert end.endswith("2DS") and start.startswith("XL"), (key, size, block.name, end, start)
+                for row in block.rows:
+                    for pane in row.texts[:1]:
+                        first = pane.text.strip()[:1]
+                        # 일본어 여는 괄호 자리(x −3으로 내어 단 줄)에 괄호 아닌 글이 오면 왼쪽 테두리에 걸친다(v1024 10쪽 큰 글자 ｢에서 ｢구입｣…｣)
+                        assert not (first and first not in "([{｢「『" and pane.x < 0), (key, size, block.name, pane.text)
+            # 글이 옆의 화면 사진(폭 40 이상) 밑으로 들어가지 않는다(v1025 초안 10쪽 큰 글자 ｢테마의 상세 정보 화면에서｣)
+            pictures = [p for layout in page.layouts.values() for p in layout.panes if p.kind == "pic1" and p.visible and p.width >= 40]
+            for block in page.blocks:
+                for row in block.rows:
+                    for pane in row.texts:
+                        text = pane.text.strip()
+                        if not text or metrics.missing(text):
+                            continue
+                        end = pane.x + metrics.width(text, pane.font_size, pane.char_space)
+                        for picture in pictures:
+                            beside = picture.x > pane.x + 20 and picture.y < pane.y + pane.line_height - 2 and picture.y + picture.height > pane.y + 2
+                            assert not (beside and end > picture.x + 1), (key, size, block.name, text, picture.name)
 
 
 @needs_home
@@ -336,3 +353,14 @@ def test_home_manual_update_cia(home_built, tmp_path):
     exheader = contents[0][0x200:0xA00]
     assert struct.unpack_from("<Q", exheader, 0x1C8)[0] == UPDATE_TITLE
     assert struct.unpack_from("<Q", exheader, 0x200)[0] == BASE_TITLE      # ARM11 권한의 프로그램 ID는 본편 그대로
+
+
+def test_break_lines_numbers_mode_keeps_numbers_and_addresses():
+    """keep_words="numbers"(Flipnote 설명서만)는 10,000·18~19쪽·www.nintendo.com/… 와 여는 괄호 뒤를 떼지 않는다.
+    keep_words=True(다른 설명서)의 동작은 그대로다."""
+    from k3ee.manual import _joined
+
+    assert _joined("0", ",", "numbers") and _joined(",", "0", "numbers") and _joined("8", "쪽", "numbers")
+    assert _joined("w", ".", "numbers") and _joined(".", "n", "numbers") and _joined("(", "1", "numbers")
+    assert not _joined("0", ",", True) and not _joined("8", "쪽", True) and not _joined("(", "1", True)
+    assert _joined("a", "b", True) and not _joined("다", ".", "numbers")

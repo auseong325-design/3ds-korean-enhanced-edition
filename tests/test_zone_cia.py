@@ -9,10 +9,13 @@ ZONE = EXTRACTED / "jpn/0004001000020B00_v1034/exefs"
 pytestmark = pytest.mark.skipif(not (ZONE / "banner.bin").exists(), reason="닌텐도 존 원본을 풀어 두지 않음")
 
 
-def test_banner_changes_only_the_logo_texture_and_keeps_layout():
+def test_banner_changes_only_the_korean_wordmark_texture_and_uv():
+    from PIL import Image
+
     from k3ee.cgfx import textures
+    from k3ee.ctrtex import decode
     from k3ee.lz import decompress
-    from k3ee.zone_cia import LOGO_TEXTURE, localize_banner, read_cbmd
+    from k3ee.zone_cia import LOGO_TEXTURE, WORDMARK_GUARD, WORDMARK_VERTICES, localize_banner, read_cbmd
     original = (ZONE / "banner.bin").read_bytes()
     new, _, logo = localize_banner(original)
     old_offsets, old_cwav = read_cbmd(original)
@@ -26,9 +29,20 @@ def test_banner_changes_only_the_logo_texture_and_keeps_layout():
     assert len(old_common) == len(new_common)
     w, h, fmt, at, size = textures(old_common)[LOGO_TEXTURE]
     assert textures(new_common)[LOGO_TEXTURE] == (w, h, fmt, at, size)
-    assert old_common[:at] == new_common[:at] and old_common[at + size:] == new_common[at + size:]
+    expected = bytearray(old_common)
+    expected[at:at + size] = new_common[at:at + size]
+    for vertex in WORDMARK_VERTICES:
+        u, = struct.unpack_from("<f", old_common, vertex + 16)
+        struct.pack_into("<f", expected, vertex + 16, u - WORDMARK_GUARD / w)
+    assert bytes(expected) == new_common
     assert old_common[at:at + size] != new_common[at:at + size]
     assert logo.size == (w, h) and logo.getchannel("A").getbbox()
+    original_texture = decode(old_common[at:at + size], w, h, fmt).transpose(Image.Transpose.FLIP_TOP_BOTTOM)
+    korean_texture = decode(new_common[at:at + size], w, h, fmt).transpose(Image.Transpose.FLIP_TOP_BOTTOM)
+    original_right = original_texture.getchannel("A").point(lambda a: 255 if a >= 128 else 0).getbbox()[2]
+    korean_right = korean_texture.getchannel("A").point(lambda a: 255 if a >= 128 else 0).getbbox()[2]
+    assert korean_texture.getchannel("A").crop((w - WORDMARK_GUARD, 0, w, h)).getbbox() is None
+    assert abs(korean_right + WORDMARK_GUARD - original_right) <= 2
 
 
 def test_smdh_gets_korean_name_and_region():

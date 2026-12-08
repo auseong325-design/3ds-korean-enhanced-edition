@@ -1,0 +1,2912 @@
+//! 코어 통합 시험: 임시 폴더에 SD·패치 묶음·흉내 본체를 차려 놓고 실제 흐름을 돌린다.
+
+use std::sync::atomic::{AtomicU32, Ordering};
+
+use crate::core::backups::{self, Backup};
+use crate::core::cia;
+use crate::core::feature::{Status, Tool};
+use crate::core::forge::{self, ForgeStatus};
+use crate::core::home;
+use crate::core::ips::{self, Ips, Records};
+use crate::core::pack::{self, Op, Probe, Source};
+use crate::core::pkg::{Media, Package};
+use crate::core::savebak;
+use crate::core::sha256::sha256;
+use crate::core::util::{self, hex, join};
+use crate::core::{Env, Fail, Quiet, Report};
+use crate::host::FakePlat;
+use crate::plat::Plat;
+
+const MSET: u64 = 0x0004001000027000;
+const NNID: u64 = 0x000400100002C000;
+const ACT: u64 = 0x0004013000003802;
+const PLAZA: u64 = 0x0004001000027800;
+const UPDATE: u64 = 0x0004000E00027800;
+const JPN_UPDATE: u64 = 0x0004000E00020800;
+
+static SERIAL: AtomicU32 = AtomicU32::new(0);
+
+struct World {
+    root: String,
+    sd: String,
+    pkg: String,
+    console: String,
+}
+
+impl Drop for World {
+    fn drop(&mut self) {
+        let _ = util::remove_tree(&self.root);
+    }
+}
+
+fn put(path: &str, data: &[u8]) {
+    util::write_file(path, data).unwrap();
+}
+
+fn get(path: &str) -> Vec<u8> {
+    util::read_file(path, 64 << 20).unwrap()
+}
+
+fn ips(pairs: &[(u32, u8)]) -> Vec<u8> {
+    Ips { bytes: pairs.to_vec() }.serialize().unwrap()
+}
+
+const FRAG_NNID: &[(u32, u8)] = &[(0x100, 1), (0x101, 2)];
+const FRAG_MCOPY: &[(u32, u8)] = &[(0x200, 3)];
+const FRAG_ACT: &[(u32, u8)] = &[(0x40, 9)];
+const FILE_A: &[u8] = b"layeredfs file a";
+const FILE_B: &[u8] = b"layeredfs file b, a little longer";
+
+impl World {
+    fn new() -> World {
+        let root = format!("{}/k3ee-test-{}-{}", std::env::temp_dir().to_string_lossy().replace('\\', "/"), std::process::id(), SERIAL.fetch_add(1, Ordering::SeqCst));
+        let _ = util::remove_tree(&root);
+        let w = World { sd: format!("{root}/sd"), pkg: format!("{root}/pkg"), console: format!("{root}/console"), root };
+        util::mkdirs(&w.sd).unwrap();
+        let frag = |module: &str, name: &str, pairs: &[(u32, u8)]| {
+            let data = ips(pairs);
+            put(&format!("{}/frags/{module}/{name}.ips", w.pkg), &data);
+            format!("G {name} {} {}\n", data.len(), hex(&sha256(&data)))
+        };
+        let file = |module: &str, path: &str, data: &[u8]| {
+            put(&format!("{}/files/{module}/{path}", w.pkg), data);
+            format!("F {} {} {path}\n", data.len(), hex(&sha256(data)))
+        };
+        let mut index = String::from("k3ee-pkg 1\nbuild test\n");
+        index += &format!("T {NNID:016X} 3072 N 1000 NNID Settings\n");
+        index += &format!("M mset {MSET:016X} {MSET:016X} 7168 N 본체 설정\nv 7169\n");
+        index += &frag("mset", "nnid", FRAG_NNID);
+        index += &frag("mset", "mcopy", FRAG_MCOPY);
+        index += &format!("M nnid-settings {NNID:016X} {NNID:016X} 3072 N NNID 설정\n");
+        index += &file("nnid-settings", "romfs/a.bin", FILE_A);
+        index += &file("nnid-settings", "romfs/sub/b.bin", FILE_B);
+        index += &format!("I {NNID:016X}\n");
+        index += &format!("M act {ACT:016X} {ACT:016X} 9217 N act 모듈\nS -\n");
+        index += &frag("act", "lang", FRAG_ACT);
+        index += "E nnid r 닌텐도 네트워크 ID 설정\ns 요약\nP mset nnid\nP nnid-settings -\n";
+        index += "E mcopy n microSD 관리\nP mset mcopy\nR nnid\n";
+        index += "E act-language - 계정 언어\nP act *\n";
+        index += "! 14 14 100 139\n";
+        index += &format!("C r plaza 광장 후기 콘텐츠\ns 설명\nB {PLAZA:016X} N\nm {JPN_UPDATE:016X} 일본판 광장 업데이트\nX {UPDATE:016X}\ny plaza\nw {UPDATE:016X} S 14464 14465 업데이트\nu 9216\n");
+        index += &format!("O luma/sysmodules/{ACT:016X} Nimbus: act\n");
+        index += &format!("Y plaza {PLAZA:016X} 00020278 00000278 광장 세이브\nV 13.5.0\n");
+        put(&join(&w.pkg, "index.txt"), index.as_bytes());
+        w.title(Media::Nand, MSET, 7168);
+        w.title(Media::Nand, ACT, 9217);
+        w.title(Media::Nand, PLAZA, 5);
+        w
+    }
+
+    fn title(&self, media: Media, tid: u64, version: u16) {
+        let dir = if media == Media::Nand { "N" } else { "S" };
+        put(&format!("{}/titles/{dir}/{tid:016X}/version", self.console), version.to_string().as_bytes());
+    }
+
+    fn tool(&self, stamp: &str) -> (Tool, FakePlat) {
+        let mut plat = FakePlat::new(&self.console);
+        home::settle(&self.sd, &crate::host::home_tag(&self.console)).unwrap();
+        let mut tool = Tool::new(Env::new(&self.sd, stamp), Package::load(&self.pkg).unwrap(), true, true);
+        tool.scan(&mut plat, false, &Quiet).unwrap();
+        (tool, plat)
+    }
+
+    fn luma(&self, tid: u64, name: &str) -> String {
+        format!("{}/luma/titles/{tid:016X}/{name}", self.sd)
+    }
+}
+
+fn status(tool: &Tool, id: &str) -> Status {
+    tool.state.feats[tool.pkg.find_feature(id).unwrap()].status
+}
+
+fn enable(tool: &mut Tool, plat: &mut FakePlat, id: &str) -> Result<u32, Fail> {
+    let index = tool.pkg.find_feature(id).unwrap();
+    tool.enable(index, plat, &Quiet)
+}
+
+/// 기록을 모으는 Report.
+#[derive(Default)]
+struct Logs(std::cell::RefCell<Vec<String>>);
+
+impl Report for Logs {
+    fn log(&self, line: &str) {
+        self.0.borrow_mut().push(line.to_string());
+    }
+    fn step(&self, _: &str) {}
+    fn progress(&self, _: u64, _: u64) {}
+    fn cancelled(&self) -> bool {
+        false
+    }
+}
+
+#[test]
+fn enable_merges_and_disable_restores_foreign_patch_byte_for_byte() {
+    let w = World::new();
+    w.title(Media::Nand, NNID, 3072);
+    // 다른 프로젝트의 code.ips: RLE 레코드와 꼬리 3바이트가 있어 다시 직렬화하면 바이트가 달라진다
+    let foreign = b"PATCH\x00\x03\x00\x00\x00\x00\x02\x77EOF\x00\x00\x00".to_vec();
+    put(&w.luma(MSET, "code.ips"), &foreign);
+    let (mut tool, mut plat) = w.tool("20260101-000000");
+    assert_eq!(status(&tool, "nnid"), Status::Off);
+    assert_eq!(enable(&mut tool, &mut plat, "mcopy").unwrap(), 0); // nnid도 함께 켠다
+    assert_eq!((status(&tool, "nnid"), status(&tool, "mcopy")), (Status::On, Status::On));
+    let merged = Ips::parse(&get(&w.luma(MSET, "code.ips"))).unwrap();
+    assert_eq!(merged.bytes, vec![(0x100, 1), (0x101, 2), (0x200, 3), (0x300, 0x77), (0x301, 0x77)]);
+    assert_eq!(get(&w.luma(MSET, "code.ips.before-k3ee")), foreign);
+    assert_eq!(get(&w.luma(NNID, "romfs/sub/b.bin")), FILE_B);
+    let manifest = String::from_utf8(get(&w.luma(MSET, ".k3ee-manifest.json"))).unwrap();
+    assert!(manifest.contains("\"fragments\": [\"nnid\", \"mcopy\"]"), "{manifest}");
+
+    // 다시 읽어도 같은 상태(빠른 확인·깊은 확인 모두)
+    let (mut tool, mut plat) = w.tool("20260101-000001");
+    assert_eq!(status(&tool, "mcopy"), Status::On);
+    tool.scan(&mut plat, true, &Quiet).unwrap();
+    assert_eq!(status(&tool, "mcopy"), Status::On);
+
+    // nnid를 끄면 그것에 기대는 mcopy도 꺼지고, 남의 파일은 바이트 그대로 돌아온다
+    let nnid = tool.pkg.find_feature("nnid").unwrap();
+    assert_eq!(tool.disable(nnid, &Quiet).unwrap(), 0);
+    assert_eq!((status(&tool, "nnid"), status(&tool, "mcopy")), (Status::Off, Status::Off));
+    assert_eq!(get(&w.luma(MSET, "code.ips")), foreign);
+    assert!(!util::exists(&w.luma(MSET, "code.ips.before-k3ee")));
+    assert!(!util::exists(&w.luma(MSET, ".k3ee-manifest.json")));
+    assert!(!util::exists(&format!("{}/luma/titles/{NNID:016X}", w.sd)), "빈 폴더는 지운다");
+}
+
+#[test]
+fn partial_disable_keeps_other_fragments() {
+    let w = World::new();
+    w.title(Media::Nand, NNID, 3072);
+    let (mut tool, mut plat) = w.tool("s");
+    enable(&mut tool, &mut plat, "mcopy").unwrap();
+    let mcopy = tool.pkg.find_feature("mcopy").unwrap();
+    tool.disable(mcopy, &Quiet).unwrap();
+    assert_eq!((status(&tool, "nnid"), status(&tool, "mcopy")), (Status::On, Status::Off));
+    assert_eq!(get(&w.luma(MSET, "code.ips")), ips(FRAG_NNID));
+    assert!(util::exists(&w.luma(NNID, "romfs/a.bin")));
+    tool.remove_all(&Quiet).unwrap();
+    assert!(!util::exists(&format!("{}/luma/titles", w.sd)) || !util::dir_has_entries(&format!("{}/luma/titles", w.sd)));
+}
+
+#[test]
+fn conflicting_foreign_patch_is_left_alone() {
+    let w = World::new();
+    w.title(Media::Nand, NNID, 3072);
+    let foreign = ips(&[(0x100, 0xEE)]); // 같은 자리를 다르게 고친다
+    put(&w.luma(MSET, "code.ips"), &foreign);
+    let (mut tool, mut plat) = w.tool("s");
+    let logs = Logs::default();
+    let index = tool.pkg.find_feature("nnid").unwrap();
+    assert_eq!(tool.enable(index, &mut plat, &logs).unwrap(), 1);
+    assert_eq!(get(&w.luma(MSET, "code.ips")), foreign);
+    assert!(logs.0.borrow().iter().any(|l| l.starts_with("충돌") && l.contains("0x000100")), "{:?}", logs.0.borrow());
+    assert_ne!(status(&tool, "nnid"), Status::On);
+}
+
+/// mset의 nnid 조각에 span(`o` 줄)을 단다: 조각이 0x100·0x101만 바꾸지만 0x100~0x103 명령 하나를 통째로 쓴다(0x102·0x103은 순정과 같은 값).
+fn with_nnid_span(w: &World) {
+    let span = ips(&[(0x100, 1), (0x101, 2), (0x102, 0xA0), (0x103, 0xE3)]);
+    put(&format!("{}/frags/mset/nnid.span", w.pkg), &span);
+    let index = String::from_utf8(get(&join(&w.pkg, "index.txt"))).unwrap();
+    let line = format!("o nnid {} {}\n", span.len(), hex(&sha256(&span)));
+    let at = index.find("G mcopy").unwrap();
+    put(&join(&w.pkg, "index.txt"), format!("{}{line}{}", &index[..at], &index[at..]).as_bytes());
+}
+
+#[test]
+fn foreign_patch_on_bytes_our_instruction_keeps_is_a_conflict() {
+    // 남의 패치가 우리가 쓰는 명령의 다른 바이트(순정과 같은 값으로 둔 0x102)만 고친다. 바이트끼리만 보면 겹치지 않아
+    // 둘을 합친 명령은 어느 쪽 것도 아니게 된다(docs/TESTING.md T66). span이 있으면 충돌로 보고 그 조각을 넣지 않는다
+    let foreign = ips(&[(0x102, 0x55)]);
+    let plain = World::new();
+    plain.title(Media::Nand, NNID, 3072);
+    put(&plain.luma(MSET, "code.ips"), &foreign);
+    let (mut tool, mut plat) = plain.tool("s");
+    assert_eq!(enable(&mut tool, &mut plat, "nnid").unwrap(), 0, "span이 없으면 예전처럼 병합한다");
+
+    let w = World::new();
+    w.title(Media::Nand, NNID, 3072);
+    with_nnid_span(&w);
+    put(&w.luma(MSET, "code.ips"), &foreign);
+    let (mut tool, mut plat) = w.tool("s");
+    let logs = Logs::default();
+    let index = tool.pkg.find_feature("nnid").unwrap();
+    assert_eq!(tool.enable(index, &mut plat, &logs).unwrap(), 1);
+    assert_eq!(get(&w.luma(MSET, "code.ips")), foreign, "그쪽 파일은 그대로 둔다");
+    assert!(logs.0.borrow().iter().any(|l| l.starts_with("충돌") && l.contains("0x000102")), "{:?}", logs.0.borrow());
+    assert_ne!(status(&tool, "nnid"), Status::On);
+
+    // 그쪽이 그 자리에 우리와 같은 값(순정 값)을 쓰면 겹쳐도 결과가 같으니 충돌이 아니다. SD에는 span이 아니라 조각만 쓴다
+    let same = World::new();
+    same.title(Media::Nand, NNID, 3072);
+    with_nnid_span(&same);
+    put(&same.luma(MSET, "code.ips"), &ips(&[(0x103, 0xE3), (0x300, 7)]));
+    let (mut tool, mut plat) = same.tool("s");
+    assert_eq!(enable(&mut tool, &mut plat, "nnid").unwrap(), 0);
+    assert_eq!(status(&tool, "nnid"), Status::On);
+    assert_eq!(Ips::parse(&get(&same.luma(MSET, "code.ips"))).unwrap().bytes, vec![(0x100, 1), (0x101, 2), (0x103, 0xE3), (0x300, 7)]);
+}
+
+/// 패키지의 mset nnid 조각을 새 판으로 바꾼다(도구를 새로 받은 것).
+fn replace_nnid_frag(w: &World, pairs: &[(u32, u8)]) {
+    let data = ips(pairs);
+    put(&format!("{}/frags/mset/nnid.ips", w.pkg), &data);
+    let index = String::from_utf8(get(&join(&w.pkg, "index.txt"))).unwrap();
+    let start = index.find("G nnid ").unwrap();
+    let end = start + index[start..].find('\n').unwrap() + 1;
+    let line = format!("G nnid {} {}\n", data.len(), hex(&sha256(&data)));
+    put(&join(&w.pkg, "index.txt"), format!("{}{line}{}", &index[..start], &index[end..]).as_bytes());
+}
+
+/// 다른 프로젝트가 IPS 뒤에 레코드를 붙인다(BadgeCade ips_add처럼 앞의 레코드는 그대로).
+fn append_record(path: &str, offset: u32, value: u8) {
+    let data = get(path);
+    let mut out = data[..data.len() - 3].to_vec();
+    out.extend_from_slice(&[(offset >> 16) as u8, (offset >> 8) as u8, offset as u8, 0, 1, value]);
+    out.extend_from_slice(b"EOF");
+    put(path, &out);
+}
+
+#[test]
+fn our_records_from_an_older_tool_are_not_taken_for_foreign_ones() {
+    // 예전 판으로 켠 뒤 다른 프로젝트가 레코드를 붙였고, 새 판에서 조각이 바뀌었다(0x101에 2 → 9, docs/TESTING.md T66).
+    // 예전에는 예전 우리 레코드가 남의 것으로 보여 새 조각이 0x101에서 충돌로 빠지고 낡은 바이트가 남았다
+    for with_base in [false, true] {
+        let w = World::new();
+        w.title(Media::Nand, NNID, 3072);
+        let first_foreign = ips(&[(0x300, 0x77)]);
+        if with_base {
+            put(&w.luma(MSET, "code.ips"), &first_foreign); // 처음부터 있던 남의 패치(보관본이 된다)
+        }
+        let (mut tool, mut plat) = w.tool("s1");
+        assert_eq!(enable(&mut tool, &mut plat, "nnid").unwrap(), 0);
+        append_record(&w.luma(MSET, "code.ips"), 0x900, 5);
+        replace_nnid_frag(&w, &[(0x100, 1), (0x101, 9)]);
+
+        let (mut tool, mut plat) = w.tool("s2");
+        assert_eq!(status(&tool, "nnid"), Status::Partial, "새 조각이 아직 없다");
+        let logs = Logs::default();
+        assert_eq!(tool.repair(&mut plat, &logs).unwrap(), 0, "{:?}", logs.0.borrow());
+        assert!(!logs.0.borrow().iter().any(|l| l.starts_with("충돌")), "{:?}", logs.0.borrow());
+        assert_eq!(status(&tool, "nnid"), Status::On);
+        let mut expect = vec![(0x100, 1), (0x101, 9)];
+        if with_base {
+            expect.push((0x300, 0x77));
+        }
+        expect.push((0x900, 5));
+        assert_eq!(Ips::parse(&get(&w.luma(MSET, "code.ips"))).unwrap().bytes, expect);
+        // 보관본 = 처음 남의 패치 + 그 뒤에 붙은 레코드(차례 그대로)
+        let mut base = Records::parse(&first_foreign).unwrap();
+        if !with_base {
+            base.list.clear();
+        }
+        base.list.push(ips::Record { offset: 0x900, data: vec![5], rle: false });
+        assert_eq!(Records::parse(&get(&w.luma(MSET, "code.ips.before-k3ee"))).unwrap(), base);
+
+        // 끄면 남의 레코드만 남는다
+        let nnid = tool.pkg.find_feature("nnid").unwrap();
+        assert_eq!(tool.disable(nnid, &Quiet).unwrap(), 0);
+        assert_eq!(Records::parse(&get(&w.luma(MSET, "code.ips"))).unwrap(), base);
+    }
+}
+
+#[test]
+fn unrecognised_prefix_keeps_every_record_that_is_not_exactly_ours() {
+    // 앞부분이 우리가 쓴 것과 다르면(다른 도구가 레코드를 고쳐 썼다) 예전 규칙: 우리 조각과 똑같은 레코드만 우리 것이다.
+    // 남의 것일 수 있는 레코드는 잃지 않는다
+    let w = World::new();
+    w.title(Media::Nand, NNID, 3072);
+    let (mut tool, mut plat) = w.tool("s1");
+    enable(&mut tool, &mut plat, "nnid").unwrap();
+    put(&w.luma(MSET, "code.ips"), &ips(&[(0x100, 1), (0x101, 2), (0x500, 4)])); // 레코드 경계가 바뀌었다
+    replace_nnid_frag(&w, &[(0x100, 1), (0x101, 2), (0x102, 3)]);
+    let (mut tool, mut plat) = w.tool("s2");
+    tool.repair(&mut plat, &Quiet).unwrap();
+    let bytes = Ips::parse(&get(&w.luma(MSET, "code.ips"))).unwrap().bytes;
+    assert!(bytes.contains(&(0x500, 4)), "{bytes:?}");
+}
+
+#[test]
+fn damaged_or_misplaced_span_is_refused() {
+    let w = World::new();
+    w.title(Media::Nand, NNID, 3072);
+    with_nnid_span(&w);
+    // span이 조각을 담지 않으면(다른 값) 패키지 손상이다. 남의 패치가 있을 때만 읽는다
+    let wrong = ips(&[(0x100, 9), (0x101, 2), (0x102, 0xA0)]);
+    put(&format!("{}/frags/mset/nnid.span", w.pkg), &wrong);
+    let index = String::from_utf8(get(&join(&w.pkg, "index.txt"))).unwrap();
+    let start = index.find("o nnid").unwrap();
+    let end = start + index[start..].find('\n').unwrap() + 1;
+    let fixed = format!("{}o nnid {} {}\n{}", &index[..start], wrong.len(), hex(&sha256(&wrong)), &index[end..]);
+    put(&join(&w.pkg, "index.txt"), fixed.as_bytes());
+    put(&w.luma(MSET, "code.ips"), &ips(&[(0x300, 7)]));
+    let (mut tool, mut plat) = w.tool("s");
+    let Fail::Msg(err) = enable(&mut tool, &mut plat, "nnid").unwrap_err() else { panic!("취소가 아니라 오류여야 한다") };
+    assert!(err.contains("조각 범위가 조각을 담고 있지 않습니다"), "{err}");
+    assert_eq!(get(&w.luma(MSET, "code.ips")), ips(&[(0x300, 7)]), "아무것도 쓰지 않는다");
+}
+
+#[test]
+fn foreign_rewrite_after_enable_is_remerged_by_repair() {
+    let w = World::new();
+    w.title(Media::Nand, NNID, 3072);
+    let (mut tool, mut plat) = w.tool("s1");
+    enable(&mut tool, &mut plat, "nnid").unwrap();
+    // 다른 프로젝트가 code.ips를 새로 썼다
+    let foreign = ips(&[(0x900, 5)]);
+    put(&w.luma(MSET, "code.ips"), &foreign);
+    let (mut tool, mut plat) = w.tool("s2");
+    assert_eq!(status(&tool, "nnid"), Status::Partial);
+    assert!(tool.state.feats[0].reason.contains("다시 병합"));
+    assert_eq!(tool.repair(&mut plat, &Quiet).unwrap(), 0);
+    assert_eq!(status(&tool, "nnid"), Status::On);
+    assert_eq!(Ips::parse(&get(&w.luma(MSET, "code.ips"))).unwrap().bytes, vec![(0x100, 1), (0x101, 2), (0x900, 5)]);
+    assert_eq!(get(&w.luma(MSET, "code.ips.before-k3ee")), foreign);
+}
+
+#[test]
+fn foreign_bytes_merged_around_ours_are_not_reported_as_a_rewrite() {
+    let w = World::new();
+    w.title(Media::Nand, NNID, 3072);
+    let (mut tool, mut plat) = w.tool("s1");
+    enable(&mut tool, &mut plat, "nnid").unwrap();
+    // 다른 도구가 우리 조각을 남긴 채 자기 바이트를 더해 다시 썼다(적어 둔 해시와 다르다)
+    put(&w.luma(MSET, "code.ips"), &ips(&[(0x100, 1), (0x101, 2), (0x900, 5)]));
+    let (tool, _plat) = w.tool("s2");
+    assert_eq!(status(&tool, "nnid"), Status::On);
+    // 다른 까닭으로 덜 됐으면 그 까닭을 말한다(｢다시 병합｣이 아니다)
+    std::fs::remove_file(w.luma(NNID, "romfs/a.bin")).unwrap();
+    let (tool, _plat) = w.tool("s3");
+    assert_eq!(status(&tool, "nnid"), Status::Partial);
+    let reason = &tool.state.feats[tool.pkg.find_feature("nnid").unwrap()].reason;
+    assert!(!reason.contains("다시 병합") && reason.contains("패치 파일 일부"), "{reason}");
+}
+
+#[test]
+fn sysmodule_patch_lives_in_the_shared_folder() {
+    let w = World::new();
+    let nimbus = ips(&[(0x10, 1)]);
+    let path = format!("{}/luma/sysmodules/{ACT:016X}.ips", w.sd);
+    put(&path, &nimbus);
+    let (mut tool, mut plat) = w.tool("s");
+    assert!(tool.state.other_present[0]);
+    enable(&mut tool, &mut plat, "act-language").unwrap();
+    assert_eq!(status(&tool, "act-language"), Status::On);
+    assert_eq!(Ips::parse(&get(&path)).unwrap().bytes, vec![(0x10, 1), (0x40, 9)]);
+    assert_eq!(get(&format!("{path}.before-k3ee")), nimbus);
+    assert!(util::exists(&format!("{}/luma/sysmodules/.k3ee-{ACT:016X}.json", w.sd)));
+    let index = tool.pkg.find_feature("act-language").unwrap();
+    tool.disable(index, &Quiet).unwrap();
+    assert_eq!(get(&path), nimbus);
+    assert_eq!(util::list_dir(&format!("{}/luma/sysmodules", w.sd)).unwrap().len(), 1);
+}
+
+// ── 다른 프로젝트가 패치 파일을 잠시 비켜 두는 경우(BadgeCade의 ｢프록시 없는 접속｣) ──────────────
+// 그쪽의 동작(사용자 SD의 BadgeCade 설정 파일에 적힌 단계): 켤 때 act 패치를 `….ips.badgecade-original`로 옮기고 자기 레코드로
+// 새 파일을 만든다. 끌 때 자기 레코드를 빼고, 파일이 비면 지운 뒤 비켜 둔 파일을 제자리로 옮긴다(비지 않으면 옮기지 않는다).
+
+const BC_RECORDS: &[(u32, u8)] = &[(0x20, 7), (0x21, 8)];
+const NIMBUS_ACT: &[(u32, u8)] = &[(0x10, 1)];
+
+fn act_path(w: &World) -> String {
+    format!("{}/luma/sysmodules/{ACT:016X}.ips", w.sd)
+}
+
+fn badgecade_on(w: &World) {
+    let path = act_path(w);
+    util::move_file(&path, &format!("{path}.badgecade-original")).unwrap();
+    put(&path, &ips(BC_RECORDS));
+}
+
+/// 그쪽의 끄기. 원래 파일을 제자리로 옮겼으면 true.
+fn badgecade_off(w: &World) -> bool {
+    let path = act_path(w);
+    let mut current = Ips::parse(&get(&path)).unwrap();
+    current.subtract(&Ips { bytes: BC_RECORDS.to_vec() });
+    if !current.is_empty() {
+        put(&path, &current.serialize().unwrap());
+        return false;
+    }
+    std::fs::remove_file(&path).unwrap();
+    util::move_file(&format!("{path}.badgecade-original"), &path).unwrap();
+    true
+}
+
+fn reason(tool: &Tool, id: &str) -> String {
+    tool.state.feats[tool.pkg.find_feature(id).unwrap()].reason.clone()
+}
+
+#[test]
+fn a_file_another_project_swapped_in_for_a_while_is_not_merged_into() {
+    let w = World::new();
+    put(&act_path(&w), &ips(NIMBUS_ACT));
+    let (mut tool, mut plat) = w.tool("s1");
+    enable(&mut tool, &mut plat, "act-language").unwrap();
+    let merged = get(&act_path(&w));
+    badgecade_on(&w);
+
+    // 그쪽 파일이 쓰이는 동안: 손볼 곳으로 보이되 까닭을 말하고, 켜기·손보기·한꺼번에 켜기 모두 그 파일에 넣지 않는다
+    let (mut tool, mut plat) = w.tool("s2");
+    assert_eq!(status(&tool, "act-language"), Status::Partial);
+    assert!(reason(&tool, "act-language").contains("잠시 바꿔"), "{}", reason(&tool, "act-language"));
+    let index = tool.pkg.find_feature("act-language").unwrap();
+    assert!(!tool.markable(index));
+    let logs = Logs::default();
+    assert_eq!(tool.repair(&mut plat, &logs).unwrap(), 0);
+    assert!(logs.0.borrow().iter().any(|l| l.starts_with("건너뜀") && l.contains("계정 언어")), "{:?}", logs.0.borrow());
+    assert!(enable(&mut tool, &mut plat, "act-language").unwrap_err().text().contains("잠시 바꿔"));
+    let batch = tool.plan_batch(&[index], &mut plat, &Quiet);
+    assert!(batch.features.is_empty() && batch.skipped.len() == 1, "{batch:?}");
+    assert_eq!(get(&act_path(&w)), ips(BC_RECORDS));
+
+    // 그쪽이 끄면 파일이 비어 원래 파일(Nimbus와 우리 조각)이 그대로 돌아온다
+    assert!(badgecade_off(&w));
+    let (tool, _plat) = w.tool("s3");
+    assert_eq!(status(&tool, "act-language"), Status::On);
+    assert_eq!(get(&act_path(&w)), merged);
+}
+
+#[test]
+fn a_swap_whose_undo_was_blocked_by_our_bytes_is_finished() {
+    // 2026-12-07 실기 SD와 같은 차례: BadgeCade 파일이 쓰이는 중에(비켜 둔 파일을 모르는 예전 도구가) 우리 조각을 병합했고,
+    // 그쪽이 끌 때 우리 바이트가 남아 원래 파일을 옮기지 못했다 → Nimbus의 act 패치가 빠져 있다
+    let stuck_world = || {
+        let w = World::new();
+        put(&act_path(&w), &ips(BC_RECORDS)); // 예전 도구는 비켜 둔 파일을 보지 않았다: 그쪽 파일만 두고 병합한다
+        let (mut tool, mut plat) = w.tool("s1");
+        enable(&mut tool, &mut plat, "act-language").unwrap();
+        put(&format!("{}.badgecade-original", act_path(&w)), &ips(&[(0x10, 1), (0x40, 9)])); // 비켜 둔 원래 파일(Nimbus + 예전에 병합한 우리 조각)
+        assert!(!badgecade_off(&w));
+        assert_eq!(get(&act_path(&w)), ips(FRAG_ACT)); // 우리 조각만 남았다
+        w
+    };
+
+    let w = stuck_world();
+    let (mut tool, mut plat) = w.tool("s2");
+    assert_eq!(status(&tool, "act-language"), Status::Partial);
+    assert!(reason(&tool, "act-language").contains("제자리로 옮기지 못했습니다"), "{}", reason(&tool, "act-language"));
+    let logs = Logs::default();
+    assert_eq!(tool.repair(&mut plat, &logs).unwrap(), 0);
+    assert_eq!(status(&tool, "act-language"), Status::On);
+    assert_eq!(Ips::parse(&get(&act_path(&w))).unwrap().bytes, vec![(0x10, 1), (0x40, 9)]);
+    assert_eq!(get(&format!("{}.before-k3ee", act_path(&w))), ips(NIMBUS_ACT));
+    assert!(!util::exists(&format!("{}.badgecade-original", act_path(&w))), "그쪽이 하려던 옮기기를 마쳤다");
+    let backed_up = util::walk_files(&format!("{}/k3ee/backup", w.sd)).unwrap();
+    assert!(backed_up.iter().any(|(p, _)| p.ends_with(".ips.badgecade-original")), "{backed_up:?}");
+    assert!(logs.0.borrow().iter().any(|l| l.starts_with("되돌림") && l.contains("badgecade-original")), "{:?}", logs.0.borrow());
+    let (tool, _plat) = w.tool("s3");
+    assert_eq!(status(&tool, "act-language"), Status::On);
+
+    // 같은 상태에서 끄기: Nimbus의 패치만 남는다
+    let w = stuck_world();
+    let (mut tool, _plat) = w.tool("s2");
+    let index = tool.pkg.find_feature("act-language").unwrap();
+    tool.disable(index, &Quiet).unwrap();
+    assert_eq!(get(&act_path(&w)), ips(NIMBUS_ACT));
+    assert!(!util::exists(&format!("{}.badgecade-original", act_path(&w))));
+    assert!(!util::exists(&format!("{}.before-k3ee", act_path(&w))));
+    assert_eq!(status(&tool, "act-language"), Status::Off);
+
+    // 비켜 둔 파일과 같은 내용이 제자리에 있으면(낡은 사본이 남은 것) 상관하지 않는다
+    let w = World::new();
+    put(&act_path(&w), &ips(NIMBUS_ACT));
+    put(&format!("{}.badgecade-original", act_path(&w)), &ips(NIMBUS_ACT));
+    let (mut tool, mut plat) = w.tool("s1");
+    assert_eq!(status(&tool, "act-language"), Status::Off);
+    assert!(!reason(&tool, "act-language").contains("잠시 바꿔"));
+    enable(&mut tool, &mut plat, "act-language").unwrap();
+    assert_eq!(status(&tool, "act-language"), Status::On);
+    assert!(util::exists(&format!("{}.badgecade-original", act_path(&w))));
+}
+
+#[test]
+fn disabling_while_swapped_takes_our_records_out_of_the_swapped_file() {
+    // T63 5번: 그쪽이 비켜 둔 동안 끄면, 비켜 둔 원래 파일 안의 우리 조각도 뺀다(그쪽이 되돌릴 때 함께 돌아오지 않게)
+    let w = World::new();
+    put(&act_path(&w), &ips(NIMBUS_ACT));
+    let (mut tool, mut plat) = w.tool("s1");
+    enable(&mut tool, &mut plat, "act-language").unwrap();
+    badgecade_on(&w);
+    let (mut tool, _plat) = w.tool("s2");
+    let index = tool.pkg.find_feature("act-language").unwrap();
+    tool.disable(index, &Quiet).unwrap();
+    assert_eq!(get(&act_path(&w)), ips(BC_RECORDS), "그쪽이 잠시 쓰는 파일은 그대로");
+    assert_eq!(get(&format!("{}.badgecade-original", act_path(&w))), ips(NIMBUS_ACT));
+    assert!(badgecade_off(&w));
+    assert_eq!(get(&act_path(&w)), ips(NIMBUS_ACT));
+    let (tool, _plat) = w.tool("s3");
+    assert_eq!(status(&tool, "act-language"), Status::Off);
+}
+
+/// 레코드를 적힌 차례 그대로 이어 붙인 IPS(경계까지 맞춰 보려고).
+fn raw_ips(records: &[(u32, &[u8])]) -> Vec<u8> {
+    let mut out = b"PATCH".to_vec();
+    for &(offset, data) in records {
+        out.extend_from_slice(&[(offset >> 16) as u8, (offset >> 8) as u8, offset as u8, (data.len() >> 8) as u8, data.len() as u8]);
+        out.extend_from_slice(data);
+    }
+    out.extend_from_slice(b"EOF");
+    out
+}
+
+#[test]
+fn foreign_records_keep_their_boundaries_after_ours() {
+    // T63 3번: 맞닿은 남의 레코드 둘을 하나로 합쳐 쓰면 그쪽(BadgeCade)이 레코드 단위로 뗄 때 찾지 못한다
+    let w = World::new();
+    w.title(Media::Nand, NNID, 3072);
+    let foreign = raw_ips(&[(0x302, &[5, 6]), (0x300, &[3, 4]), (0x102, &[7])]); // 차례도 주소순이 아니다. 0x102는 우리 조각에 맞닿는다
+    put(&w.luma(MSET, "code.ips"), &foreign);
+    let (mut tool, mut plat) = w.tool("s1");
+    enable(&mut tool, &mut plat, "nnid").unwrap();
+    let ours_then_theirs = raw_ips(&[(0x100, &[1, 2]), (0x302, &[5, 6]), (0x300, &[3, 4]), (0x102, &[7])]);
+    assert_eq!(get(&w.luma(MSET, "code.ips")), ours_then_theirs);
+    assert_eq!(get(&w.luma(MSET, "code.ips.before-k3ee")), foreign);
+
+    // 그쪽이 자기 레코드 하나를 떼고(남은 것은 그대로) 다시 쓴 뒤에도 그대로 다시 맞춘다
+    put(&w.luma(MSET, "code.ips"), &raw_ips(&[(0x100, &[1, 2]), (0x300, &[3, 4]), (0x102, &[7])]));
+    let (mut tool, mut plat) = w.tool("s2");
+    assert_eq!(status(&tool, "nnid"), Status::On);
+    tool.repair(&mut plat, &Quiet).unwrap();
+    let nnid = tool.pkg.find_feature("nnid").unwrap();
+    tool.disable(nnid, &Quiet).unwrap();
+    assert_eq!(get(&w.luma(MSET, "code.ips")), raw_ips(&[(0x300, &[3, 4]), (0x102, &[7])]));
+}
+
+#[test]
+fn a_foreign_patch_written_over_ours_drops_only_our_conflicting_fragment() {
+    // T63 2번: 다른 프로젝트가 나중에 우리 코드 위에 레코드를 덧붙였다. 섞인 파일을 남기지 않는다:
+    // 겹치는 조각(nnid)만 빼고, 그쪽 레코드는 우리 값과 우연히 같은 바이트(0x101 = 2)까지 레코드째 둔다
+    let w = World::new();
+    w.title(Media::Nand, NNID, 3072);
+    let (mut tool, mut plat) = w.tool("s1");
+    enable(&mut tool, &mut plat, "mcopy").unwrap();
+    let mut appended = get(&w.luma(MSET, "code.ips"));
+    appended.truncate(appended.len() - 3);
+    appended.extend_from_slice(b"\x00\x01\x00\x00\x02\xEE\x02EOF");
+    put(&w.luma(MSET, "code.ips"), &appended);
+    let (mut tool, mut plat) = w.tool("s2");
+    let logs = Logs::default();
+    assert_eq!(tool.repair(&mut plat, &logs).unwrap(), 1);
+    assert!(logs.0.borrow().iter().any(|l| l.starts_with("충돌") && l.contains("0x000100") && l.contains("(nnid)")), "{:?}", logs.0.borrow());
+    assert_eq!(get(&w.luma(MSET, "code.ips")), raw_ips(&[(0x200, &[3]), (0x100, &[0xEE, 2])]));
+    assert_ne!(status(&tool, "nnid"), Status::On);
+
+    // 끄면 그쪽 레코드만 바이트 그대로 남는다
+    tool.remove_all(&Quiet).unwrap();
+    assert_eq!(get(&w.luma(MSET, "code.ips")), raw_ips(&[(0x100, &[0xEE, 2])]));
+}
+
+#[test]
+fn a_file_dropped_from_the_package_is_repaired_away() {
+    // 새 묶음에서 빠진 파일(예: 배지 센터 설치본의 talkpic/intro01, T63 7번)이 SD에 남아 있으면 손볼 곳으로 보이고, 손보기가 지운다
+    let w = World::new();
+    w.title(Media::Nand, NNID, 3072);
+    let (mut tool, mut plat) = w.tool("s1");
+    enable(&mut tool, &mut plat, "nnid").unwrap();
+    let index_path = join(&w.pkg, "index.txt");
+    let index = String::from_utf8(get(&index_path)).unwrap();
+    let dropped: String = index.lines().filter(|l| !l.ends_with(" romfs/sub/b.bin")).map(|l| format!("{l}\n")).collect();
+    assert_ne!(dropped, index);
+    put(&index_path, dropped.as_bytes());
+    let (mut tool, mut plat) = w.tool("s2");
+    assert_eq!(status(&tool, "nnid"), Status::Partial);
+    assert_eq!(tool.repair(&mut plat, &Quiet).unwrap(), 0);
+    assert!(!util::exists(&w.luma(NNID, "romfs/sub/b.bin")));
+    assert_eq!(get(&w.luma(NNID, "romfs/a.bin")), FILE_A);
+    let (tool, _plat) = w.tool("s3");
+    assert_eq!(status(&tool, "nnid"), Status::On);
+}
+
+#[test]
+fn hazards_block_until_moved_aside() {
+    let w = World::new();
+    w.title(Media::Nand, NNID, 3072);
+    put(&w.luma(MSET, "code.bps"), b"x");
+    put(&w.luma(MSET, "locale.txt"), b"JPN JP");
+    let (mut tool, mut plat) = w.tool("20260102-030405");
+    assert!(enable(&mut tool, &mut plat, "nnid").is_err());
+    let index = tool.pkg.find_feature("nnid").unwrap();
+    tool.clear_hazards(index, &Quiet).unwrap();
+    assert!(!util::exists(&w.luma(MSET, "code.bps")));
+    assert_eq!(get(&format!("{}/k3ee/backup/20260102-030405/luma/titles/{MSET:016X}/locale.txt", w.sd)), b"JPN JP");
+    enable(&mut tool, &mut plat, "nnid").unwrap();
+    assert_eq!(status(&tool, "nnid"), Status::On);
+
+    // 백업 되돌리기: 켜 둔 패치가 있는 폴더는 건너뛰고, 끈 뒤에는 돌아온다
+    let items = backups::list(&w.sd, &tool.pkg).unwrap();
+    assert_eq!(items.len(), 1);
+    assert_eq!(backups::restore_patch(&tool, &items[0], &Quiet).unwrap(), backups::Restored { copied: 0, same: 0, kept: 2 });
+    tool.remove_all(&Quiet).unwrap();
+    assert_eq!(backups::restore_patch(&tool, &items[0], &Quiet).unwrap(), backups::Restored { copied: 2, same: 0, kept: 0 });
+    assert_eq!(get(&w.luma(MSET, "locale.txt")), b"JPN JP");
+    assert_eq!(backups::restore_patch(&tool, &items[0], &Quiet).unwrap(), backups::Restored { copied: 0, same: 2, kept: 0 });
+}
+
+// ── 코드가 우리 교체 파일을 읽는 앱, 설치된 소프트가 열리는 데 필요한 언어 파일(미버스, docs/TESTING.md T65) ──
+// 미버스·NNID 설정의 코드는 글꼴을 rom:에서, 배지 뽑기 센터의 코드는 KRko 문구를 읽는다(순정 romfs에 없는 파일).
+// 코드만 남으면 그 앱을 열 때 멈출 수 있어 켤 때 파일을 먼저 올린다. 또 이 도구가 설치한 미버스 애플릿은 한국어 문구 파일
+// 없이는 열리자마자 치명 오류가 나는데, 도구는 설치한 소프트를 지우지 않으므로 기능을 꺼도 그 파일은 소프트가 있는 동안 남긴다.
+
+const OLV: u64 = 0x000400300000BC02;
+const FRAG_OLV: &[(u32, u8)] = &[(0x50, 0x11)];
+const FONT: &[u8] = b"font that the patched code loads from rom:";
+const CAVE: &[u8] = b"message file the applet needs to start";
+const FONT_PATH: &str = "romfs/font/Hud.bcfnt";
+const CAVE_PATH: &str = "romfs/message/KR_Hangeul/cave.msbt";
+
+fn font_world() -> World {
+    let w = World::new();
+    let frag = ips(FRAG_OLV);
+    put(&format!("{}/frags/olv/fonts.ips", w.pkg), &frag);
+    put(&format!("{}/files/olv/{FONT_PATH}", w.pkg), FONT);
+    put(&format!("{}/files/olv/{CAVE_PATH}", w.pkg), CAVE);
+    let mut index = String::from_utf8(get(&join(&w.pkg, "index.txt"))).unwrap();
+    index = index.replacen("build test\n", &format!("build test\nT {OLV:016X} 4096 N 1000 Miiverse\n"), 1);
+    index += &format!("M olv {OLV:016X} {OLV:016X} 4096 N 미버스\n");
+    index += &format!("F {} {} {FONT_PATH}\n", FONT.len(), hex(&sha256(FONT)));
+    index += &format!("F {} {} {CAVE_PATH}\n", CAVE.len(), hex(&sha256(CAVE)));
+    index += &format!("G fonts {} {}\n", frag.len(), hex(&sha256(&frag)));
+    index += &format!("f *\ng {CAVE_PATH}\nI {OLV:016X}\n");
+    index += "E miiverse r 미버스\nP olv *\n";
+    put(&join(&w.pkg, "index.txt"), index.as_bytes());
+    w.title(Media::Nand, OLV, 4096);
+    w
+}
+
+#[test]
+fn files_go_in_before_the_code_that_reads_them() {
+    let w = font_world();
+    // 글꼴 자리를 쓸 수 없게 해 두면(폴더) 파일 올리기가 실패한다: 코드는 넣지 않는다
+    util::mkdirs(&w.luma(OLV, FONT_PATH)).unwrap();
+    let (mut tool, mut plat) = w.tool("s1");
+    assert!(enable(&mut tool, &mut plat, "miiverse").is_err());
+    assert!(!util::exists(&w.luma(OLV, "code.ips")), "파일을 다 올리지 못하면 코드를 넣지 않는다");
+    util::remove_tree(&w.luma(OLV, FONT_PATH)).unwrap();
+    let (mut tool, mut plat) = w.tool("s2");
+    assert_eq!(enable(&mut tool, &mut plat, "miiverse").unwrap(), 0);
+    assert_eq!(status(&tool, "miiverse"), Status::On);
+    assert_eq!(get(&w.luma(OLV, FONT_PATH)), FONT);
+    assert_eq!(get(&w.luma(OLV, "code.ips")), ips(FRAG_OLV));
+}
+
+#[test]
+fn code_left_without_its_files_is_reported_and_repaired() {
+    let w = font_world();
+    let (mut tool, mut plat) = w.tool("s1");
+    enable(&mut tool, &mut plat, "miiverse").unwrap();
+    util::remove_file(&w.luma(OLV, FONT_PATH)).unwrap();
+    let (mut tool, mut plat) = w.tool("s2");
+    assert_eq!(status(&tool, "miiverse"), Status::Partial);
+    assert_eq!(reason(&tool, "miiverse"), crate::core::feature::STARVED_TEXT);
+    assert_eq!(tool.repair(&mut plat, &Quiet).unwrap(), 0);
+    assert_eq!(get(&w.luma(OLV, FONT_PATH)), FONT);
+    let (tool, _plat) = w.tool("s3");
+    assert_eq!(status(&tool, "miiverse"), Status::On);
+}
+
+#[test]
+fn the_language_file_an_installed_applet_needs_stays_until_the_applet_is_gone() {
+    let w = font_world();
+    let (mut tool, mut plat) = w.tool("s1");
+    enable(&mut tool, &mut plat, "miiverse").unwrap();
+    let index = tool.pkg.find_feature("miiverse").unwrap();
+    let logs = Logs::default();
+    assert_eq!(tool.disable(index, &logs).unwrap(), 0);
+    // 코드와 글꼴은 빠지고, 애플릿이 열리는 데 필요한 문구 파일만 남는다. 켜진 것으로 세지 않는다
+    assert!(!util::exists(&w.luma(OLV, "code.ips")));
+    assert!(!util::exists(&w.luma(OLV, FONT_PATH)));
+    assert_eq!(get(&w.luma(OLV, CAVE_PATH)), CAVE);
+    assert!(logs.0.borrow().iter().any(|l| l.starts_with("남김: olv 언어 파일 1개")), "{:?}", logs.0.borrow());
+    assert_eq!(status(&tool, "miiverse"), Status::Off);
+    assert_eq!(reason(&tool, "miiverse"), crate::core::feature::KEPT_TEXT);
+    let (mut tool, mut plat) = w.tool("s2");
+    assert_eq!(status(&tool, "miiverse"), Status::Off);
+    // 다시 켜고 끄기, 모두 끄기도 같다
+    enable(&mut tool, &mut plat, "miiverse").unwrap();
+    assert_eq!(status(&tool, "miiverse"), Status::On);
+    tool.remove_all(&Quiet).unwrap();
+    assert_eq!(get(&w.luma(OLV, CAVE_PATH)), CAVE);
+    // 사용자가 애플릿을 지운 뒤 모두 끄기를 하면 남은 파일도 빠진다
+    util::remove_tree(&format!("{}/titles/N/{OLV:016X}", w.console)).unwrap();
+    let (mut tool, _plat) = w.tool("s3");
+    tool.remove_all(&Quiet).unwrap();
+    assert!(!util::exists(&w.luma(OLV, CAVE_PATH)));
+    assert!(!util::exists(&w.luma(OLV, ".k3ee-manifest.json")));
+}
+
+#[test]
+fn package_rules_for_needed_and_kept_files() {
+    let sha = "00".repeat(32);
+    let head = format!("k3ee-pkg 1\nbuild t\n! 1 1 1 1\nT {OLV:016X} 4096 N 1 x\nM olv {OLV:016X} {OLV:016X} 4096 N 미버스\nF 1 {sha} romfs/a\n");
+    let parse = |body: &str| Package::parse("x", &format!("{head}{body}")).is_ok();
+    assert!(parse(&format!("G c 1 {sha}\nf *\ng romfs/a\nI {OLV:016X}\nE m - 미버스\nP olv *\n")));
+    // 올리지 않는 파일, 두 번, 코드 조각 없는 모듈의 f, romfs 진입 조각과 함께 쓴 f
+    assert!(!parse("g romfs/b\n"));
+    assert!(!parse("g romfs/a\ng romfs/a\n"));
+    assert!(!parse("f *\n"));
+    assert!(!parse(&format!("G c 1 {sha}\nr c\nf *\n")));
+    // 남겨 두는 파일이 있는 모듈만으로 된 기능(켜짐을 정할 코드 조각이 없다)
+    assert!(!parse("g romfs/a\nE m - 미버스\nP olv -\n"));
+    // span(o 줄): 앞의 G 줄 조각에만, 조각마다 하나, 크기 0은 안 된다
+    assert!(parse(&format!("G c 1 {sha}\no c 4 {sha}\n")));
+    assert!(!parse(&format!("G c 1 {sha}\no d 4 {sha}\n")));
+    assert!(!parse(&format!("G c 1 {sha}\no c 4 {sha}\no c 4 {sha}\n")));
+    assert!(!parse(&format!("G c 1 {sha}\no c 0 {sha}\n")));
+    assert!(!parse(&format!("o c 4 {sha}\n")));
+}
+
+// ── 코드 패치를 code.bps로 따로 두는 모듈(배지 뽑기 센터, docs/TESTING.md T65) ──────────────
+// BadgeCade는 배지 뽑기 센터의 code.ips를 통째로 바꾸거나 끄거나 비켜 둔다. Luma는 code.bps → code.ips를 모두 걸므로
+// 우리 코드를 code.bps에 두면 그쪽이 무엇을 해도 빠지지 않는다. 다만 Luma는 BPS 원본의 CRC가 다르면 로더를 멈추므로
+// 설치된 코드를 확인했을 때만 넣는다.
+
+const BADGE_UPDATE: u64 = 0x0004000E00153500;
+const FRAG_BADGE: &[(u32, u8)] = &[(0x30, 0xAA), (0x31, 0xBB)];
+/// 도구는 code.bps의 내용을 해석하지 않는다(해시만 본다). Luma가 받는 꼴은 tests/test_bps.py가 본다
+const BADGE_BPS: &[u8] = b"BPS1 opaque test patch";
+/// 원본 코드(압축을 푼 것)와 본체 FS가 주는 압축된 .code
+const CODE_PLAIN: &[u8] = include_bytes!("../testdata/blz-plain.bin");
+const CODE_PACKED: &[u8] = include_bytes!("../testdata/blz-sample.bin");
+
+fn badge_world(installed_code: &[u8]) -> World {
+    let w = World::new();
+    let frag = ips(FRAG_BADGE);
+    put(&format!("{}/frags/badge/all.ips", w.pkg), &frag);
+    put(&format!("{}/frags/badge/code.bps", w.pkg), BADGE_BPS);
+    put(&format!("{}/files/badge/romfs/k.bin", w.pkg), FILE_A);
+    let mut index = String::from_utf8(get(&join(&w.pkg, "index.txt"))).unwrap();
+    index += &format!("M badge {BADGE:016X} {BADGE_UPDATE:016X} 5136 S 배지 뽑기 센터\n");
+    index += &format!("F {} {} romfs/k.bin\n", FILE_A.len(), hex(&sha256(FILE_A)));
+    index += &format!("G all {} {}\n", frag.len(), hex(&sha256(&frag)));
+    index += &format!("b {} {} {} {}\n", BADGE_BPS.len(), hex(&sha256(BADGE_BPS)), CODE_PLAIN.len(), hex(&sha256(CODE_PLAIN)));
+    index += "E badge - 배지 뽑기 센터\nP badge *\n";
+    put(&join(&w.pkg, "index.txt"), index.as_bytes());
+    w.title(Media::Sd, BADGE_UPDATE, 5136);
+    w.installed_code(installed_code);
+    w
+}
+
+impl World {
+    fn installed_code(&self, code: &[u8]) {
+        put(&format!("{}/titles/S/{BADGE_UPDATE:016X}/exefs/.code", self.console), code);
+    }
+
+    fn manifest(&self, tid: u64) -> String {
+        String::from_utf8(get(&self.luma(tid, ".k3ee-manifest.json"))).unwrap()
+    }
+}
+
+fn other_code() -> Vec<u8> {
+    let mut code = CODE_PLAIN.to_vec();
+    code[0x40] ^= 1;
+    code
+}
+
+#[test]
+fn badge_code_goes_into_its_own_bps_when_the_installed_code_matches() {
+    // 본체 FS처럼 압축된 .code를 준다
+    let w = badge_world(CODE_PACKED);
+    let (mut tool, mut plat) = w.tool("s1");
+    assert_eq!(enable(&mut tool, &mut plat, "badge").unwrap(), 0);
+    assert_eq!(status(&tool, "badge"), Status::On);
+    assert_eq!(get(&w.luma(BADGE, "code.bps")), BADGE_BPS);
+    assert!(!util::exists(&w.luma(BADGE, "code.ips")));
+    assert_eq!(get(&w.luma(BADGE, "romfs/k.bin")), FILE_A);
+    assert!(w.manifest(BADGE).contains("\"code.bps\""), "{}", w.manifest(BADGE));
+    // 우리 code.bps는 위험 파일로 세지 않는다. 빠른 확인·깊은 확인 모두 켜진 상태
+    let (mut tool, mut plat) = w.tool("s2");
+    assert_eq!((status(&tool, "badge"), tool.state.feats[tool.pkg.find_feature("badge").unwrap()].hazards), (Status::On, 0));
+    tool.scan(&mut plat, true, &Quiet).unwrap();
+    assert_eq!(status(&tool, "badge"), Status::On);
+
+    // BadgeCade가 code.ips를 통째로 쓰고, 이어 그것을 비켜 두고 잠시 자기 파일을 써도 우리 코드는 그대로다
+    let theirs = ips(&[(0x400, 1), (0x401, 2)]);
+    put(&w.luma(BADGE, "code.ips"), &theirs);
+    let (mut tool, mut plat) = w.tool("s3");
+    assert_eq!(status(&tool, "badge"), Status::On);
+    util::move_file(&w.luma(BADGE, "code.ips"), &w.luma(BADGE, "code.ips.badgecade-original")).unwrap();
+    put(&w.luma(BADGE, "code.ips"), &ips(&[(0x500, 3)]));
+    tool.scan(&mut plat, true, &Quiet).unwrap();
+    assert_eq!(status(&tool, "badge"), Status::On);
+    assert_eq!(tool.repair(&mut plat, &Quiet).unwrap(), 0);
+    assert_eq!(get(&w.luma(BADGE, "code.ips")), ips(&[(0x500, 3)]), "그쪽 파일은 건드리지 않는다");
+    assert_eq!(get(&w.luma(BADGE, "code.ips.badgecade-original")), theirs);
+
+    // 끄면 우리 code.bps만 빠지고 그쪽 파일은 바이트 그대로
+    let index = tool.pkg.find_feature("badge").unwrap();
+    assert_eq!(tool.disable(index, &Quiet).unwrap(), 0);
+    assert_eq!(status(&tool, "badge"), Status::Off);
+    assert!(!util::exists(&w.luma(BADGE, "code.bps")));
+    assert!(!util::exists(&w.luma(BADGE, "romfs/k.bin")));
+    assert_eq!(get(&w.luma(BADGE, "code.ips")), ips(&[(0x500, 3)]));
+    assert_eq!(get(&w.luma(BADGE, "code.ips.badgecade-original")), theirs);
+}
+
+#[test]
+fn luma_older_than_10_1_gets_the_ips() {
+    // code.bps를 읽지 않는 Luma: 코드가 같아도 code.ips로 넣고, 깊은 점검이 옮기라고 하지 않는다
+    let w = badge_world(CODE_PACKED);
+    let mut plat = FakePlat::new(&w.console);
+    home::settle(&w.sd, &crate::host::home_tag(&w.console)).unwrap();
+    let mut env = Env::new(&w.sd, "s");
+    env.bps_ok = false;
+    let mut tool = Tool::new(env, Package::load(&w.pkg).unwrap(), true, true);
+    tool.scan(&mut plat, false, &Quiet).unwrap();
+    let logs = Logs::default();
+    let index = tool.pkg.find_feature("badge").unwrap();
+    assert_eq!(tool.enable(index, &mut plat, &logs).unwrap(), 0);
+    assert!(!util::exists(&w.luma(BADGE, "code.bps")));
+    assert_eq!(get(&w.luma(BADGE, "code.ips")), ips(FRAG_BADGE));
+    assert!(logs.0.borrow().iter().any(|l| l.contains("v10.1~v13.5")), "{:?}", logs.0.borrow());
+    tool.scan(&mut plat, true, &Quiet).unwrap();
+    assert_eq!(status(&tool, "badge"), Status::On);
+}
+
+#[test]
+fn bps_is_used_only_on_luma_releases_whose_loader_was_checked() {
+    use crate::core::luma_bps_ok;
+    assert!(!luma_bps_ok(Some((10, 0))));
+    assert!(luma_bps_ok(Some((10, 1))) && luma_bps_ok(Some((13, 0))) && luma_bps_ok(Some((13, 5))));
+    assert!(!luma_bps_ok(Some((13, 6))) && !luma_bps_ok(Some((14, 0))));
+    assert!(!luma_bps_ok(None), "Luma를 알아보지 못하면(에뮬레이터: SD에서 code.ips만 읽는다) 쓰지 않는다");
+
+    // code.bps를 넣은 뒤 Luma를 확인하지 않은 새 판으로 올렸다: 손볼 곳으로 알리고, 손보기가 code.ips로 옮긴다
+    let w = badge_world(CODE_PACKED);
+    let (mut tool, mut plat) = w.tool("s1");
+    enable(&mut tool, &mut plat, "badge").unwrap();
+    assert_eq!(get(&w.luma(BADGE, "code.bps")), BADGE_BPS);
+    let mut env = Env::new(&w.sd, "s2");
+    env.bps_ok = false;
+    let mut tool = Tool::new(env, Package::load(&w.pkg).unwrap(), true, true);
+    tool.scan(&mut plat, false, &Quiet).unwrap();
+    assert_eq!(status(&tool, "badge"), Status::Partial);
+    assert_eq!(reason(&tool, "badge"), crate::core::feature::LUMA_BPS_TEXT);
+    assert_eq!(tool.repair(&mut plat, &Quiet).unwrap(), 0);
+    assert!(!util::exists(&w.luma(BADGE, "code.bps")));
+    assert_eq!(get(&w.luma(BADGE, "code.ips")), ips(FRAG_BADGE));
+    assert_eq!(get(&w.luma(BADGE, "romfs/k.bin")), FILE_A);
+    tool.scan(&mut plat, true, &Quiet).unwrap();
+    assert_eq!(status(&tool, "badge"), Status::On);
+}
+
+#[test]
+fn uncompressed_code_from_the_emulator_is_accepted() {
+    let w = badge_world(CODE_PLAIN);
+    let (mut tool, mut plat) = w.tool("s");
+    enable(&mut tool, &mut plat, "badge").unwrap();
+    assert_eq!(get(&w.luma(BADGE, "code.bps")), BADGE_BPS);
+}
+
+#[test]
+fn unreadable_installed_code_gets_the_ips_and_never_the_bps() {
+    // 읽지 못함(본체 FS가 거절) 또는 순정 크기도 아니고 풀리지도 않음: 판단할 수 없으니 예전처럼 code.ips로 넣는다
+    for broken in ["no-exefs", "garbage"] {
+        let w = badge_world(if broken == "garbage" { b"not a code section" } else { CODE_PACKED });
+        if broken == "no-exefs" {
+            put(&join(&w.console, "no-exefs"), b"1");
+        }
+        let (mut tool, mut plat) = w.tool("s");
+        let logs = Logs::default();
+        let index = tool.pkg.find_feature("badge").unwrap();
+        assert_eq!(tool.enable(index, &mut plat, &logs).unwrap(), 0);
+        assert_eq!(status(&tool, "badge"), Status::On, "{broken}");
+        assert!(!util::exists(&w.luma(BADGE, "code.bps")), "{broken}");
+        assert_eq!(get(&w.luma(BADGE, "code.ips")), ips(FRAG_BADGE));
+        assert!(logs.0.borrow().iter().any(|l| l.contains("읽지 못해(확인하지 못함) code.ips로 넣습니다")), "{:?}", logs.0.borrow());
+        // 깊은 점검: code.ips 꼴이 맞는 꼴이다(옮기라고 하지 않는다)
+        tool.scan(&mut plat, true, &Quiet).unwrap();
+        assert_eq!(status(&tool, "badge"), Status::On, "{broken}");
+    }
+}
+
+#[test]
+fn installed_code_that_differs_from_stock_blocks_the_code_patch() {
+    // 같은 버전 번호의 고친 앱(예: 예전에 직접 만든 업데이트 CIA): 읽고 풀었는데 순정과 다르다. 아무것도 넣지 않는다(T66 5번 → T68)
+    let w = badge_world(&other_code());
+    let (mut tool, mut plat) = w.tool("s");
+    let index = tool.pkg.find_feature("badge").unwrap();
+    let error = tool.enable(index, &mut plat, &Quiet).unwrap_err();
+    assert!(error.text().contains(crate::core::feature::FOREIGN_CODE_TEXT), "{}", error.text());
+    assert!(!util::exists(&w.luma(BADGE, "code.bps")));
+    assert!(!util::exists(&w.luma(BADGE, "code.ips")));
+    assert!(!util::exists(&w.luma(BADGE, "romfs/k.bin")), "파일도 올리지 않는다");
+    assert_eq!(status(&tool, "badge"), Status::Blocked);
+    assert_eq!(reason(&tool, "badge"), crate::core::feature::FOREIGN_CODE_TEXT);
+    assert!(!tool.state.feats[index].prepare);
+    // 한꺼번에 켜기·손보기도 건너뛴다
+    assert_eq!(tool.repair(&mut plat, &Quiet).unwrap(), 0);
+    assert!(!util::exists(&w.luma(BADGE, "code.ips")));
+    // 순정판을 다시 설치하면 켜진다
+    w.installed_code(CODE_PACKED);
+    let (mut tool, mut plat) = w.tool("s2");
+    assert_eq!(enable(&mut tool, &mut plat, "badge").unwrap(), 0);
+    assert_eq!(get(&w.luma(BADGE, "code.bps")), BADGE_BPS);
+}
+
+#[test]
+fn bps_over_code_that_changed_later_is_found_and_must_be_turned_off() {
+    let w = badge_world(CODE_PACKED);
+    let (mut tool, mut plat) = w.tool("s1");
+    enable(&mut tool, &mut plat, "badge").unwrap();
+    // 같은 번호의 다른 업데이트(예: 다시 만든 CIA)로 바뀌었다: 빠른 확인으로는 모르고, 깊은 점검이 찾는다.
+    // 고친 판 위의 코드 패치는 어느 꼴이든 맞지 않으므로 ｢못 씀(꺼야 함)｣으로 알리고 손보기는 건드리지 않는다
+    w.installed_code(&other_code());
+    let (mut tool, mut plat) = w.tool("s2");
+    assert_eq!(status(&tool, "badge"), Status::On);
+    tool.scan(&mut plat, true, &Quiet).unwrap();
+    let index = tool.pkg.find_feature("badge").unwrap();
+    assert_eq!((status(&tool, "badge"), tool.state.feats[index].enabled), (Status::Blocked, true));
+    assert_eq!(reason(&tool, "badge"), crate::core::feature::FOREIGN_CODE_TEXT);
+    assert_eq!(tool.repair(&mut plat, &Quiet).unwrap(), 0);
+    assert_eq!(get(&w.luma(BADGE, "code.bps")), BADGE_BPS, "손보기는 고친 판 위에서 꼴을 바꾸지 않는다");
+    tool.disable(index, &Quiet).unwrap();
+    assert!(!util::exists(&w.luma(BADGE, "code.bps")));
+    assert!(!util::exists(&w.luma(BADGE, "code.ips")));
+
+    // code.bps가 든 뒤 코드를 읽지 못하게 됐다: 예전처럼 손볼 곳으로 알리고 손보기가 code.ips로 옮긴다
+    let w = badge_world(CODE_PACKED);
+    let (mut tool, mut plat) = w.tool("s1");
+    enable(&mut tool, &mut plat, "badge").unwrap();
+    put(&join(&w.console, "no-exefs"), b"1");
+    let (mut tool, mut plat) = w.tool("s2");
+    tool.scan(&mut plat, true, &Quiet).unwrap();
+    assert_eq!(status(&tool, "badge"), Status::Partial);
+    assert_eq!(reason(&tool, "badge"), crate::core::feature::BPS_MISMATCH_TEXT);
+    assert_eq!(tool.repair(&mut plat, &Quiet).unwrap(), 0);
+    assert!(!util::exists(&w.luma(BADGE, "code.bps")));
+    assert_eq!(get(&w.luma(BADGE, "code.ips")), ips(FRAG_BADGE));
+    assert_eq!(status(&tool, "badge"), Status::On);
+    assert!(!w.manifest(BADGE).contains("\"code.bps\""));
+}
+
+#[test]
+fn code_put_in_code_ips_earlier_is_moved_to_the_bps_by_repair() {
+    // 예전 도구(또는 코드를 확인하지 못한 때)가 다른 프로젝트의 code.ips와 병합해 둔 상태
+    let w = badge_world(CODE_PACKED);
+    let no_exefs = join(&w.console, "no-exefs");
+    put(&no_exefs, b"1");
+    let theirs = b"PATCH\x00\x04\x00\x00\x00\x00\x02\x77EOF".to_vec();
+    put(&w.luma(BADGE, "code.ips"), &theirs);
+    let (mut tool, mut plat) = w.tool("s1");
+    enable(&mut tool, &mut plat, "badge").unwrap();
+    assert_eq!(get(&w.luma(BADGE, "code.ips.before-k3ee")), theirs);
+    // 코드를 확인할 수 있게 됐다: 깊은 점검이 옮길 수 있다고 알리고 손보기가 옮긴다
+    util::remove_file(&no_exefs).unwrap();
+    let (mut tool, mut plat) = w.tool("s2");
+    assert_eq!(status(&tool, "badge"), Status::On);
+    let logs = Logs::default();
+    assert_eq!(tool.repair(&mut plat, &logs).unwrap(), 0);
+    assert_eq!(status(&tool, "badge"), Status::On);
+    assert_eq!(get(&w.luma(BADGE, "code.bps")), BADGE_BPS);
+    assert_eq!(get(&w.luma(BADGE, "code.ips")), theirs, "그쪽 파일을 바이트 그대로 되돌린다");
+    assert!(!util::exists(&w.luma(BADGE, "code.ips.before-k3ee")));
+    // 손보기 전 깊은 점검의 안내
+    put(&no_exefs, b"1");
+    let (mut tool, mut plat) = w.tool("s3");
+    tool.disable(tool.pkg.find_feature("badge").unwrap(), &Quiet).unwrap();
+    enable(&mut tool, &mut plat, "badge").unwrap();
+    util::remove_file(&no_exefs).unwrap();
+    tool.scan(&mut plat, true, &Quiet).unwrap();
+    assert_eq!((status(&tool, "badge"), reason(&tool, "badge")), (Status::Partial, crate::core::feature::BPS_MOVE_TEXT.to_string()));
+}
+
+#[test]
+fn a_foreign_patch_on_our_bytes_or_a_foreign_bps_keeps_our_bps_out() {
+    // 그쪽 code.ips가 우리 조각과 같은 자리를 다르게 고친다: code.bps를 넣으면 Luma가 그 뒤에 그쪽 IPS를 걸어 섞인다
+    let w = badge_world(CODE_PACKED);
+    let theirs = ips(&[(0x31, 0xEE)]);
+    put(&w.luma(BADGE, "code.ips"), &theirs);
+    let (mut tool, mut plat) = w.tool("s1");
+    assert_eq!(enable(&mut tool, &mut plat, "badge").unwrap(), 1);
+    assert!(!util::exists(&w.luma(BADGE, "code.bps")));
+    assert_eq!(get(&w.luma(BADGE, "code.ips")), theirs);
+    assert_ne!(status(&tool, "badge"), Status::On);
+
+    // 다른 프로젝트의 code.bps는 위험 파일이다(Luma는 하나만 읽는다): 치운 뒤에 우리 것을 넣는다
+    let w = badge_world(CODE_PACKED);
+    put(&w.luma(BADGE, "code.bps"), b"BPS1 someone else");
+    let (mut tool, mut plat) = w.tool("20260103-000000");
+    assert!(enable(&mut tool, &mut plat, "badge").is_err());
+    let index = tool.pkg.find_feature("badge").unwrap();
+    tool.clear_hazards(index, &Quiet).unwrap();
+    assert_eq!(get(&format!("{}/k3ee/backup/20260103-000000/luma/titles/{BADGE:016X}/code.bps", w.sd)), b"BPS1 someone else");
+    enable(&mut tool, &mut plat, "badge").unwrap();
+    assert_eq!(get(&w.luma(BADGE, "code.bps")), BADGE_BPS);
+    // 위험 파일 치우기는 우리 code.bps를 옮기지 않는다
+    let module = tool.pkg.find_module("badge").unwrap();
+    crate::core::luma::clear_hazards(&tool.env, &tool.pkg.modules[module], &Quiet).unwrap();
+    assert_eq!(get(&w.luma(BADGE, "code.bps")), BADGE_BPS);
+}
+
+#[test]
+fn a_bps_left_over_another_version_is_reported_and_removed_by_disabling() {
+    let w = badge_world(CODE_PACKED);
+    let (mut tool, mut plat) = w.tool("s1");
+    enable(&mut tool, &mut plat, "badge").unwrap();
+    w.title(Media::Sd, BADGE_UPDATE, 5120);
+    let (mut tool, _plat) = w.tool("s2");
+    assert_eq!(status(&tool, "badge"), Status::Blocked);
+    assert!(reason(&tool, "badge").ends_with(crate::core::feature::BPS_STRANDED_TEXT), "{}", reason(&tool, "badge"));
+    tool.disable(tool.pkg.find_feature("badge").unwrap(), &Quiet).unwrap();
+    assert!(!util::exists(&w.luma(BADGE, "code.bps")));
+}
+
+#[test]
+fn plugins_on_patched_apps_are_found_by_the_quick_scan() {
+    let w = World::new();
+    let (tool, _) = w.tool("s1");
+    assert!(tool.state.plugins.iter().all(Option::is_none));
+    // 모든 앱 대상의 default.3gx: 시스템 앱(본체 설정·NNID 설정)에는 걸리고 시스템 모듈(act)에는 걸리지 않는다
+    let mut head = vec![0u8; 0x9C];
+    head[..8].copy_from_slice(b"3GX$0003");
+    put(&format!("{}/luma/plugins/default.3gx", w.sd), &head);
+    let (tool, _) = w.tool("s2");
+    let at = |name: &str| tool.state.plugins[tool.pkg.find_module(name).unwrap()].clone();
+    assert_eq!(at("mset").as_deref(), Some("luma/plugins/default.3gx"));
+    assert_eq!(at("nnid-settings").as_deref(), Some("luma/plugins/default.3gx"));
+    assert_eq!(at("act"), None);
+}
+
+#[test]
+fn bps_lines_are_only_for_app_updates() {
+    let base = "k3ee-pkg 1\nbuild t\n! 1 1 1 1\n";
+    let pin = format!("b 4 {} 16 {}\n", "0".repeat(64), "1".repeat(64));
+    let ok = format!("{base}M a 0004000000153500 0004000E00153500 1 S A\nG all 1 {}\n{pin}", "2".repeat(64));
+    assert!(Package::parse("/x", &ok).unwrap().modules[0].bps.is_some());
+    for bad in [
+        format!("{base}M a 0004001000027000 0004001000027000 1 N A\nG all 1 {}\n{pin}", "2".repeat(64)), // 시스템 앱
+        format!("{base}M a 0004000000153500 0004000000153500 1 S A\nG all 1 {}\n{pin}", "2".repeat(64)), // 본편이 대상
+        format!("{base}M a 0004000000153500 0004000E00153500 1 S A\n{pin}"),                             // 조각 없음
+        format!("{base}M a 0004000000153500 0004000E00153500 1 S A\nG all 1 {}\nr all\n{pin}", "2".repeat(64)), // romfs 조각
+    ] {
+        assert!(Package::parse("/x", &bad).is_err(), "{bad}");
+    }
+}
+
+// ── 순정 코드 값(`d` 줄)과 실기 점검 보고서(docs/TESTING.md T68) ──────────────────────────────
+
+/// code.bps 없이 code.ips만 쓰는 SD 앱(예: 설치한 해외판 앱)에 순정 코드 값만 있는 패키지
+fn pinned_app_world(installed_code: &[u8]) -> World {
+    let w = World::new();
+    let frag = ips(FRAG_BADGE);
+    put(&format!("{}/frags/app/all.ips", w.pkg), &frag);
+    put(&format!("{}/files/app/romfs/k.bin", w.pkg), FILE_A);
+    let mut index = String::from_utf8(get(&join(&w.pkg, "index.txt"))).unwrap();
+    index += &format!("M app {BADGE:016X} {BADGE_UPDATE:016X} 5136 S 앱\nv 5120\n");
+    index += &format!("d 5136 {} {}\n", CODE_PLAIN.len(), hex(&sha256(CODE_PLAIN)));
+    index += &format!("F {} {} romfs/k.bin\n", FILE_A.len(), hex(&sha256(FILE_A)));
+    index += &format!("G all {} {}\n", frag.len(), hex(&sha256(&frag)));
+    index += "E app - 앱\nP app *\n";
+    put(&join(&w.pkg, "index.txt"), index.as_bytes());
+    w.title(Media::Sd, BADGE_UPDATE, 5136);
+    w.installed_code(installed_code);
+    w
+}
+
+#[test]
+fn stock_code_pins_guard_code_ips_apps_too() {
+    // 순정이면 code.ips로 켠다(code.bps를 낼 수 없는 모듈)
+    let w = pinned_app_world(CODE_PACKED);
+    let (mut tool, mut plat) = w.tool("s1");
+    assert_eq!(enable(&mut tool, &mut plat, "app").unwrap(), 0);
+    assert_eq!(get(&w.luma(BADGE, "code.ips")), ips(FRAG_BADGE));
+    tool.scan(&mut plat, true, &Quiet).unwrap();
+    assert_eq!(status(&tool, "app"), Status::On, "깊은 점검: code.bps가 없는 모듈은 옮기라고 하지 않는다");
+    // 고친 판이면 막는다
+    let w = pinned_app_world(&other_code());
+    let (mut tool, mut plat) = w.tool("s1");
+    assert!(enable(&mut tool, &mut plat, "app").is_err());
+    assert!(!util::exists(&w.luma(BADGE, "code.ips")));
+    // 읽지 못하면 예전처럼 켠다
+    put(&join(&w.console, "no-exefs"), b"1");
+    let (mut tool, mut plat) = w.tool("s2");
+    assert_eq!(enable(&mut tool, &mut plat, "app").unwrap(), 0);
+    assert_eq!(status(&tool, "app"), Status::On);
+    // 값이 없는 버전(v5120)은 견주지 않는다
+    let w = pinned_app_world(&other_code());
+    w.title(Media::Sd, BADGE_UPDATE, 5120);
+    let (mut tool, mut plat) = w.tool("s1");
+    assert_eq!(enable(&mut tool, &mut plat, "app").unwrap(), 0);
+}
+
+#[test]
+fn stock_code_pin_lines_follow_the_rules() {
+    let sha = "2".repeat(64);
+    let base = format!("k3ee-pkg 1\nbuild t\n! 1 1 1 1\nM a 0004000000153500 0004000E00153500 1 S A\nv 7\nG all 1 {sha}\n");
+    let parse = |body: &str| Package::parse("/x", &format!("{base}{body}"));
+    let m = parse(&format!("d 1 16 {sha}\nd 7 32 {}\n", "3".repeat(64))).unwrap().modules[0].clone();
+    assert_eq!(m.code_pin(1).map(|p| p.0), Some(16));
+    assert_eq!(m.code_pin(7).map(|p| p.0), Some(32));
+    assert!(m.code_pin(2).is_none());
+    assert!(parse(&format!("d 2 16 {sha}\n")).is_err(), "받아들이지 않는 버전");
+    assert!(parse(&format!("d 1 16 {sha}\nd 1 16 {sha}\n")).is_err(), "같은 버전 두 번");
+    assert!(parse(&format!("d 1 0 {sha}\n")).is_err(), "크기 0");
+    assert!(parse(&format!("d 1 16 {sha}\n")).is_ok());
+    // code.bps의 원본은 대상 버전의 값과 같아야 한다
+    let bps = |code: &str| format!("b 4 {} 16 {code}\n", "0".repeat(64));
+    assert!(parse(&format!("d 1 16 {sha}\n{}", bps(&sha))).is_ok());
+    assert!(parse(&format!("d 1 16 {sha}\n{}", bps(&"4".repeat(64)))).is_err());
+    // `d` 줄 없이 code.bps만 있으면 그 원본이 대상 버전의 값이다
+    let m = parse(&bps(&sha)).unwrap().modules[0].clone();
+    assert_eq!(m.code_pin(1).map(|p| p.0), Some(16));
+    assert!(m.code_pin(7).is_none());
+    // 본체 저장 메모리의 시스템 타이틀은 켤 때 코드를 읽지 않는다(바뀌지 않는다. 보고서만 읽는다)
+    let nand = format!("k3ee-pkg 1\nbuild t\n! 1 1 1 1\nM s 0004001000027000 0004001000027000 1 N S\nd 1 16 {sha}\nG all 1 {sha}\n");
+    let m = Package::parse("/x", &nand).unwrap().modules[0].clone();
+    assert!(!crate::core::feature::checks_code(&m));
+    assert!(crate::core::feature::checks_code(&parse(&format!("d 1 16 {sha}\n")).unwrap().modules[0]));
+}
+
+#[test]
+fn selftest_report_reads_only_and_says_what_it_saw() {
+    let report_of = |w: &World| -> (String, crate::core::selftest::Summary) {
+        let (tool, mut plat) = w.tool("s");
+        let (path, sum) = crate::core::selftest::run(&w.sd, &tool.pkg, &mut plat, &["기종: 시험".to_string()], "20260102-030405", false, &Quiet).unwrap();
+        assert!(path.ends_with("k3ee/selftest-20260102-030405.txt"), "{path}");
+        assert!(!util::is_dir(&format!("{}/luma/titles/{BADGE:016X}", w.sd)), "luma 폴더를 건드리지 않는다");
+        (String::from_utf8(get(&path)).unwrap(), sum)
+    };
+    // 본체처럼 압축된 코드: 풀어서 순정과 같다
+    let w = badge_world(CODE_PACKED);
+    put(&format!("{}/titles/S/{BADGE_UPDATE:016X}/romfs/0.bin", w.console), &[0x28, 0, 0, 0, 0, 0, 0, 0]);
+    let (text, sum) = report_of(&w);
+    assert!(text.contains(&format!("badge {BADGE_UPDATE:016X}(SD) v5136 순정과 같음 읽음 {} 압축 예 푼 크기 {}", CODE_PACKED.len(), CODE_PLAIN.len())), "{text}");
+    assert!(text.contains(&format!("{BADGE_UPDATE:016X}(SD) 열림(레벨 3 머리 맞음)")), "{text}");
+    assert!(text.contains("[티켓]") && text.contains("[SD 읽기]") && text.contains("기종: 시험"), "{text}");
+    assert_eq!((sum.codes_same, sum.codes_differ, sum.codes_unreadable, sum.romfs_ok), (1, 0, 0, 1));
+    // 고친 판, 읽지 못함
+    let w = badge_world(&other_code());
+    let (text, sum) = report_of(&w);
+    assert!(text.contains("순정과 다름(고친 판) 읽음") && text.contains("압축 아니오"), "{text}");
+    assert_eq!(sum.codes_differ, 1);
+    put(&join(&w.console, "no-exefs"), b"1");
+    let (text, sum) = report_of(&w);
+    assert!(text.contains("읽지 못함 읽음 0") && text.contains("오류: 설치된 타이틀"), "{text}");
+    assert!(text.contains(&format!("{BADGE_UPDATE:016X}(SD) 열지 못함")), "{text}");
+    // 시험 세계의 다른 설치 타이틀도 RomFS가 없어 실패로 센다
+    assert!(sum.codes_unreadable == 1 && sum.romfs_failed >= 1, "{sum:?}");
+    // 본체 저장 메모리의 시스템 앱은 실기 FS가 RomFS를 내주지 않는다(D9004676, T68 실기 보고서): 실패로 세지 않고 예상된 것이라 적는다
+    w.title(Media::Nand, MSET, 7168);
+    let (text, sum) = report_of(&w);
+    assert!(text.contains(&format!("{MSET:016X}(NAND) 열지 못함(실기에서 예상됨")), "{text}");
+    assert!(sum.romfs_refused >= 1 && sum.text().contains("원래 안 열림"), "{sum:?}");
+    assert!(!text.contains(&format!("{BADGE_UPDATE:016X}(SD) 열지 못함(실기에서 예상됨")), "SD 타이틀이 안 열리면 실패다");
+}
+
+#[test]
+fn version_and_model_gates() {
+    let w = World::new();
+    let (tool, _) = w.tool("s");
+    let nnid = &tool.state.feats[0];
+    assert_eq!((nnid.status, nnid.prepare), (Status::Blocked, true)); // NNID 설정이 없다: 설치하면 된다
+    assert_eq!(tool.missing(&tool.closure(1)).iter().map(|w| w.tid).collect::<Vec<_>>(), vec![NNID]);
+
+    w.title(Media::Nand, MSET, 7000); // 본체 타이틀의 버전이 다르다: 이 도구로는 맞출 수 없다
+    let (tool, _) = w.tool("s");
+    assert_eq!((tool.state.feats[0].status, tool.state.feats[0].prepare), (Status::Blocked, false));
+    assert!(tool.state.feats[0].reason.contains("v7000"), "{}", tool.state.feats[0].reason);
+
+    w.title(Media::Nand, MSET, 7169); // 받아들이는 다른 버전
+    w.title(Media::Nand, NNID, 3072);
+    let mut plat = FakePlat::new(&w.console);
+    let mut tool = Tool::new(Env::new(&w.sd, "s"), Package::load(&w.pkg).unwrap(), true, false);
+    tool.scan(&mut plat, false, &Quiet).unwrap();
+    assert_eq!(status(&tool, "nnid"), Status::Off);
+    assert_eq!(status(&tool, "mcopy"), Status::Blocked); // New 3DS 전용
+    assert!(tool.state.feats[1].reason.contains("New 3DS"));
+}
+
+fn plain_cia(tid: u64, version: u16, contents: &[(u16, Vec<u8>)]) -> Vec<u8> {
+    cia::build_plain(tid, version, contents)
+}
+
+#[test]
+fn user_cia_is_found_by_content_and_installed() {
+    let w = World::new();
+    let good = plain_cia(NNID, 3072, &[(0, b"nnid settings app".to_vec())]);
+    put(&format!("{}/cias/아무 이름.cia", w.sd), &good);
+    put(&format!("{}/cias/old/other.CIA", w.sd), &plain_cia(NNID, 2048, &[(0, b"old".to_vec())]));
+    put(&format!("{}/cias/not-a-cia.cia", w.sd), b"hello");
+    let (mut tool, mut plat) = w.tool("s");
+    let wants = tool.missing(&tool.closure(0));
+    let (found, missing) = tool.plan_titles(&wants, &Quiet);
+    assert!(missing.is_empty());
+    assert_eq!((found.len(), found[0].1.version), (1, 3072));
+    assert_eq!(tool.state.cias.as_ref().unwrap().len(), 2);
+    tool.install_titles(&found, &mut plat, &Quiet).unwrap();
+    assert_eq!(plat.title_version(Media::Nand, NNID), Some(3072));
+    assert_eq!(status(&tool, "nnid"), Status::Off);
+    enable(&mut tool, &mut plat, "nnid").unwrap();
+    assert_eq!(status(&tool, "nnid"), Status::On);
+}
+
+#[test]
+fn damaged_cia_is_rejected_before_the_installed_title_is_touched() {
+    let w = World::new();
+    w.title(Media::Sd, UPDATE, 9216);
+    let mut data = plain_cia(UPDATE, 14464, &[(0, vec![7u8; 5000]), (3, vec![8u8; 300])]);
+    let at = data.len() - 100;
+    data[at] ^= 1;
+    let path = format!("{}/bad.cia", w.sd);
+    put(&path, &data);
+    let mut plat = FakePlat::new(&w.console);
+    let info = cia::probe(&path).unwrap();
+    assert_eq!((info.tid, info.version, info.chunks.len(), info.encrypted), (UPDATE, 14464, 2, false));
+    let failed = cia::install_file(&mut plat, &w.sd, &info, Media::Sd, None, None, &Quiet).unwrap_err();
+    assert!(failed.text().contains("콘텐츠 3"), "{}", failed.text());
+    assert_eq!(plat.title_version(Media::Sd, UPDATE), Some(9216));
+    // 잘린 파일은 CIA로 치지 않는다
+    put(&path, &data[..data.len() - 1]);
+    assert!(cia::probe(&path).is_err());
+}
+
+/// 원본 하나(업데이트 정발판의 콘텐츠 0)에서 목표 CIA를 만드는 팩.
+fn make_pack(w: &World, source_rom: &[u8], target: &[u8]) -> String {
+    // 목표 CIA 안에서 원본과 같은 구간을 하나 찾아 복사로, 나머지는 새 데이터로 적는다
+    let copy_len = 3000usize;
+    let at = target.windows(copy_len).position(|win| win == &source_rom[1000..1000 + copy_len]).expect("목표에 원본 구간이 있어야 한다");
+    let head = &target[..at];
+    let tail = &target[at + copy_len..];
+    let packed = miniz_oxide::deflate::compress_to_vec_zlib(head, 6);
+    let mut literals = packed.clone();
+    literals.extend_from_slice(tail);
+    let ops = [
+        Op { kind: pack::OP_DEFLATE, source: 0, length: head.len() as u32, arg: packed.len() as u64 },
+        Op { kind: pack::OP_COPY, source: 0, length: copy_len as u32, arg: 1000 },
+        Op { kind: pack::OP_STORED, source: 0, length: tail.len() as u32, arg: 0 },
+    ];
+    let sources = [Source { tid: UPDATE, version: 9216, index: 0, media: Media::Sd, need: 4000 }];
+    let probes = [Probe { source: 0, index: 0, length: 64, offset: 16, sha: sha256(&source_rom[16..80]) }];
+    let data = pack::encode(UPDATE, 14464, Media::Sd, Some(9216), false, target, &sources, &probes, &ops, &literals);
+    let path = format!("{}/k3ee/packs/plaza-update.k3k", w.sd);
+    put(&path, &data);
+    path
+}
+
+fn plaza_world() -> (World, Vec<u8>, Vec<u8>) {
+    let w = World::new();
+    let source_rom: Vec<u8> = (0..6000u32).map(|i| (i * 7 + i / 13) as u8).collect();
+    let mut new_rom = b"new data ".repeat(40);
+    new_rom.extend_from_slice(&source_rom[1000..4000]);
+    new_rom.extend_from_slice(&[0u8; 500]);
+    let target = plain_cia(UPDATE, 14464, &[(0, new_rom)]);
+    make_pack(&w, &source_rom, &target);
+    put(&format!("{}/cias/update-official.cia", w.sd), &plain_cia(UPDATE, 9216, &[(0, source_rom.clone())]));
+    put(&format!("{}/saves/system/00020278/meet.dat", w.console), b"plaza system save");
+    put(&format!("{}/saves/extdata/00000278/user/a b.bin", w.console), &[5u8; 3000]);
+    (w, source_rom, target)
+}
+
+#[test]
+fn pack_roundtrip_and_tamper_detection() {
+    let (w, source_rom, target) = plaza_world();
+    let path = format!("{}/k3ee/packs/plaza-update.k3k", w.sd);
+    let opened = pack::Pack::open(&path).unwrap();
+    assert_eq!((opened.tid, opened.version, opened.official, opened.output_size), (UPDATE, 14464, Some(9216), target.len() as u64));
+    let mut plat = FakePlat::new(&w.console);
+    assert!(!opened.source_ready(&mut plat, 0));
+    w.title(Media::Sd, UPDATE, 9216);
+    put(&format!("{}/titles/S/{UPDATE:016X}/romfs/0.bin", w.console), &source_rom);
+    assert!(opened.source_ready(&mut plat, 0));
+    let out = format!("{}/k3ee/work/out.cia", w.sd);
+    opened.build(&mut plat, &out, &Quiet).unwrap();
+    assert_eq!(get(&out), target);
+
+    // 원본이 다르면(표본 밖 한 바이트) 만든 파일의 해시가 달라 남기지 않는다
+    let mut other = source_rom.clone();
+    other[2000] ^= 0x55;
+    put(&format!("{}/titles/S/{UPDATE:016X}/romfs/0.bin", w.console), &other);
+    std::fs::remove_file(&out).unwrap();
+    assert!(opened.source_ready(&mut plat, 0));
+    assert!(opened.build(&mut plat, &out, &Quiet).is_err());
+    assert!(!util::exists(&out) && !util::exists(&format!("{out}.part")));
+    other[20] ^= 1; // 표본 안
+    put(&format!("{}/titles/S/{UPDATE:016X}/romfs/0.bin", w.console), &other);
+    assert!(!opened.source_ready(&mut plat, 0));
+
+    // 팩 파일이 한 비트라도 바뀌면 읽지 않는다(표) 또는 만들다 멈춘다(새 데이터)
+    let good = get(&path);
+    let mut bad = good.clone();
+    bad[pack::HEAD + 9] ^= 1;
+    put(&path, &bad);
+    assert!(pack::Pack::open(&path).is_err());
+    let mut bad = good.clone();
+    let last = bad.len() - 3;
+    bad[last] ^= 1;
+    put(&path, &bad);
+    put(&format!("{}/titles/S/{UPDATE:016X}/romfs/0.bin", w.console), &source_rom);
+    assert!(pack::Pack::open(&path).unwrap().build(&mut plat, &out, &Quiet).is_err());
+    assert!(pack::list(&w.sd).len() == 1);
+}
+
+#[test]
+fn forge_installs_from_any_matching_cia_and_rolls_back() {
+    let (w, _source_rom, target) = plaza_world();
+    put(&format!("{}/luma/titles/{UPDATE:016X}/romfs/old.bin", w.sd), b"stale layeredfs");
+    let (mut tool, mut plat) = w.tool("20260103-000000");
+    assert_eq!(tool.state.forges[0].status, ForgeStatus::Ready);
+    let plan = forge::plan(&mut tool, 0, &mut plat, &Quiet);
+    assert!(plan.problems.is_empty(), "{:?}", plan.problems);
+    assert_eq!(plan.sources.len(), 1);
+    assert!(plan.lines[0].contains("세이브"), "{:?}", plan.lines);
+    let logs = Logs::default();
+    forge::install(&mut tool, 0, &plan, "20260103-000000", &mut plat, &logs).unwrap();
+    assert_eq!(tool.state.forges[0].status, ForgeStatus::Done, "{:?}", logs.0.borrow());
+    assert_eq!(plat.title_version(Media::Sd, UPDATE), Some(14464));
+    // 설치된 내용은 목표 CIA의 콘텐츠다
+    put(&format!("{}/target.cia", w.root), &target);
+    let content = cia::probe(&format!("{}/target.cia", w.root)).unwrap().layout.content_off as usize;
+    assert_eq!(get(&format!("{}/titles/S/{UPDATE:016X}/romfs/0.bin", w.console)), &target[content..]);
+    assert!(!util::exists(&format!("{}/k3ee/work", w.sd)), "임시 파일을 지운다");
+    assert!(!util::exists(&format!("{}/luma/titles/{UPDATE:016X}", w.sd)), "겹치는 옛 폴더를 옮긴다");
+    assert_eq!(get(&format!("{}/k3ee/backup/20260103-000000/luma/titles/{UPDATE:016X}/romfs/old.bin", w.sd)), b"stale layeredfs");
+    // 세이브 백업이 생겼다
+    let saved = format!("{}/k3ee/save-backup/plaza/20260103-000000", w.sd);
+    assert_eq!(get(&format!("{saved}/system/meet.dat")), b"plaza system save");
+    assert_eq!(get(&format!("{saved}/extdata/user/a b.bin")), vec![5u8; 3000]);
+
+    // 치운 옛 패치 폴더는 새 버전이 설치돼 있는 동안 패치 백업에서 되돌리지 않는다
+    let item = backups::Backup { set: String::new(), name: "20260103-000000".into(), deleting: false };
+    let restored = backups::restore_patch(&tool, &item, &Quiet).unwrap();
+    assert_eq!((restored.copied, restored.kept), (0, 1));
+    assert!(!util::exists(&format!("{}/luma/titles/{UPDATE:016X}", w.sd)));
+
+    // 다시 계획하면 할 일이 없다
+    let plan = forge::plan(&mut tool, 0, &mut plat, &Quiet);
+    assert!(plan.sources.is_empty() && plan.lines.iter().all(|l| l.contains("이미 설치됨")), "{:?}", plan.lines);
+
+    // 되돌리기: SD의 정발 CIA로
+    let back = forge::rollback_plan(&mut tool, 0, &mut plat, &Quiet);
+    assert!(back[0].1.is_some());
+    forge::rollback(&mut tool, 0, &back, None, "undo", &mut plat, &Quiet).unwrap();
+    assert_eq!(plat.title_version(Media::Sd, UPDATE), Some(9216));
+    assert_eq!(tool.state.forges[0].status, ForgeStatus::Ready);
+
+    // 정발 그대로면 되돌릴 것이 없다: 정발 CIA가 SD에 없어도 정발판을 지우지 않는다(2026-12-07)
+    std::fs::remove_file(format!("{}/cias/update-official.cia", w.sd)).unwrap();
+    tool.state.cias = None;
+    assert!(!forge::has_changes(&tool, 0));
+    assert!(forge::rollback_plan(&mut tool, 0, &mut plat, &Quiet).is_empty());
+    assert_eq!(plat.title_version(Media::Sd, UPDATE), Some(9216));
+
+    // 만든 버전이 설치돼 있고 정발 CIA가 없으면 지우기만 한다
+    forge_install(&w, &mut tool, &mut plat, &Quiet).unwrap();
+    assert!(forge::has_changes(&tool, 0));
+    util::remove_tree(&format!("{}/k3ee/rollback", w.sd)).ok();
+    tool.state.cias = None;
+    let back = forge::rollback_plan(&mut tool, 0, &mut plat, &Quiet);
+    assert!(back[0].1.is_none());
+    forge::rollback(&mut tool, 0, &back, None, "undo", &mut plat, &Quiet).unwrap();
+    assert_eq!(plat.title_version(Media::Sd, UPDATE), None);
+    // 원본도 CIA도 없으면 계획에서 알려 준다
+    let plan = forge::plan(&mut tool, 0, &mut plat, &Quiet);
+    assert!(plan.problems.iter().any(|p| p.contains("cias 폴더")), "{:?}", plan.problems);
+}
+
+#[test]
+fn forge_resumes_from_a_finished_build_and_reports_missing_pack() {
+    let (w, source_rom, target) = plaza_world();
+    w.title(Media::Sd, UPDATE, 9216);
+    put(&format!("{}/titles/S/{UPDATE:016X}/romfs/0.bin", w.console), &source_rom);
+    // 만든 뒤 설치하기 전에 멈춘 상태: 원본 타이틀이 없어져도 이어서 설치한다
+    put(&format!("{}/k3ee/work/{UPDATE:016X}-v14464.cia", w.sd), &target);
+    std::fs::remove_file(format!("{}/cias/update-official.cia", w.sd)).unwrap();
+    util::remove_tree(&format!("{}/titles/S/{UPDATE:016X}", w.console)).unwrap();
+    let (mut tool, mut plat) = w.tool("s");
+    let plan = forge::plan(&mut tool, 0, &mut plat, &Quiet);
+    assert!(plan.problems.is_empty(), "{:?}", plan.problems);
+    forge::install(&mut tool, 0, &plan, "s", &mut plat, &Quiet).unwrap();
+    assert_eq!(plat.title_version(Media::Sd, UPDATE), Some(14464));
+
+    util::remove_tree(&format!("{}/k3ee/packs", w.sd)).unwrap();
+    util::remove_tree(&format!("{}/titles/S/{UPDATE:016X}", w.console)).unwrap();
+    let (tool, _) = w.tool("s");
+    assert_eq!(tool.state.forges[0].status, ForgeStatus::NoPack);
+}
+
+#[test]
+fn save_backup_restore_and_duplicate_review() {
+    let (w, _, _) = plaza_world();
+    let (tool, mut plat) = w.tool("s");
+    let set = tool.pkg.find_save("plaza").unwrap().clone();
+    let first = savebak::backup(&w.sd, &set, "20260104-010101", &mut plat, &Quiet).unwrap().unwrap();
+    assert_eq!((first.files.len(), first.bytes), (2, 3017));
+    let manifest = String::from_utf8(get(&join(&first.folder, "manifest.txt"))).unwrap();
+    assert!(manifest.starts_with("# k3ee 세이브 백업"));
+    assert!(manifest.contains(&format!("set plaza\ntitle {PLAZA:016X}\nsystem_save 00020278\nextdata 00000278\nstamp 20260104-010101\nfiles 2\nbytes 3017\n")), "{manifest}");
+    assert!(manifest.contains(&format!("file extdata/user/a b.bin 3000 {}\n", hex(&sha256(&[5u8; 3000])))));
+    // 같은 내용의 백업을 두 번 더(같은 때 이름이면 -2)
+    let second = savebak::backup(&w.sd, &set, "20260104-010101", &mut plat, &Quiet).unwrap().unwrap();
+    assert!(second.folder.ends_with("20260104-010101-2"));
+    // 세이브가 바뀐 뒤의 백업
+    put(&format!("{}/saves/system/00020278/meet.dat", w.console), b"changed");
+    put(&format!("{}/saves/system/00020278/extra.dat", w.console), b"new file");
+    savebak::backup(&w.sd, &set, "20260105-000000", &mut plat, &Quiet).unwrap().unwrap();
+
+    let items = backups::list(&w.sd, &tool.pkg).unwrap();
+    assert_eq!(items.iter().map(|i| i.name.as_str()).collect::<Vec<_>>(), vec!["20260105-000000", "20260104-010101-2", "20260104-010101"]);
+    let (groups, wasted) = backups::duplicates(&w.sd, &items, &Quiet).unwrap();
+    assert_eq!((groups.clone(), wasted), (vec![vec![1, 2]], 3017));
+    assert_eq!(backups::prune(&w.sd, &items, &groups, &Quiet).unwrap(), 1);
+    let items = backups::list(&w.sd, &tool.pkg).unwrap();
+    assert_eq!(items.iter().map(|i| i.name.as_str()).collect::<Vec<_>>(), vec!["20260105-000000", "20260104-010101-2"]);
+
+    // 옛 백업으로 복원: 지금 세이브를 먼저 떠 두고, 백업에 없던 파일은 지운다
+    let folder = items[1].path(&w.sd);
+    let kept = savebak::restore(&w.sd, &set, &folder, "20260106-000000", true, &mut plat, &Quiet).unwrap().unwrap();
+    assert_eq!(get(&format!("{}/saves/system/00020278/meet.dat", w.console)), b"plaza system save");
+    assert!(!util::exists(&format!("{}/saves/system/00020278/extra.dat", w.console)));
+    assert_eq!(get(&format!("{kept}/system/extra.dat")), b"new file");
+    assert!(util::exists(&format!("{}/saves/system/00020278.committed", w.console)));
+
+    // 손상된 백업은 본체를 건드리기 전에 걸러진다
+    put(&format!("{}/saves/system/00020278/meet.dat", w.console), b"current");
+    put(&format!("{folder}/system/meet.dat"), b"plaza system sav3");
+    assert!(savebak::restore(&w.sd, &set, &folder, "20260107-000000", true, &mut plat, &Quiet).is_err());
+    assert_eq!(get(&format!("{}/saves/system/00020278/meet.dat", w.console)), b"current");
+    assert!(!util::exists(&format!("{}/k3ee/save-backup/plaza/20260107-000000", w.sd)));
+    // 실행 중이면 하지 않는다
+    put(&format!("{}/running/{PLAZA:016X}", w.console), b"1");
+    assert!(savebak::check(true, &set, &mut plat).is_err());
+
+    // 지우기: 이 도구의 표식이 없는 폴더는 건드리지 않는다
+    let alien = format!("{}/k3ee/save-backup/plaza/20200101-000000", w.sd);
+    put(&format!("{alien}/manifest.txt"), b"something else\n");
+    assert!(backups::delete(&w.sd, &Backup { set: "plaza".into(), name: "20200101-000000".into(), deleting: false }).is_err());
+    assert!(util::exists(&alien));
+    backups::delete(&w.sd, &items[0]).unwrap();
+    assert!(!util::exists(&items[0].path(&w.sd)));
+}
+
+// ── 티켓 보존 ───────────────────────────────────────────────────────────
+/// 시험용 키로 서명한 "본체 귀속 티켓"(testdata/make.py). 타이틀은 UPDATE다.
+const PERSONAL_1: &[u8] = include_bytes!("../testdata/personal-1.tik");
+const PERSONAL_2: &[u8] = include_bytes!("../testdata/personal-2.tik");
+const ID_1: u64 = 0x0004_AAAA_0000_0001;
+const ID_2: u64 = 0x0004_AAAA_0000_0002;
+
+/// 서명 없는 공용 티켓(번호 0): 직접 만든 CIA로 설치한 본체에 들어 있는 모양.
+fn loose_ticket(tid: u64, fill: u8) -> Vec<u8> {
+    let mut data = vec![fill; 0x350];
+    data[..4].copy_from_slice(&[0, 1, 0, 4]);
+    data[0x1D0..0x1DC].fill(0);
+    data[0x1DC..0x1E4].copy_from_slice(&tid.to_be_bytes());
+    data
+}
+
+impl World {
+    fn ticket(&self, tid: u64, id: u64, data: &[u8]) {
+        put(&format!("{}/tickets/{tid:016X}/{id:016X}.tik", self.console), data);
+    }
+
+    fn flag(&self, name: &str) {
+        put(&format!("{}/{name}", self.console), b"1");
+    }
+
+    /// 본체에 든 그 타이틀의 티켓: (번호, 바이트), 번호 순
+    fn tickets(&self, tid: u64) -> Vec<(u64, Vec<u8>)> {
+        let dir = format!("{}/tickets/{tid:016X}", self.console);
+        let mut out: Vec<(u64, Vec<u8>)> = util::list_dir(&dir)
+            .unwrap_or_default()
+            .iter()
+            .map(|f| (u64::from_str_radix(f.name.trim_end_matches(".tik"), 16).unwrap(), get(&join(&dir, &f.name))))
+            .collect();
+        out.sort();
+        out
+    }
+
+    fn ids(&self, tid: u64) -> Vec<u64> {
+        self.tickets(tid).into_iter().map(|(id, _)| id).collect()
+    }
+}
+
+/// 정발 업데이트가 설치돼 있고(되돌리기용 CIA도 SD에 있다) 그 티켓이 주어진 대로인 본체.
+fn owner_world(tickets: &[(u64, &[u8])]) -> (World, Vec<u8>) {
+    let (w, source_rom, _) = plaza_world();
+    w.title(Media::Sd, UPDATE, 9216);
+    put(&format!("{}/titles/S/{UPDATE:016X}/romfs/0.bin", w.console), &source_rom);
+    for (id, data) in tickets {
+        w.ticket(UPDATE, *id, data);
+    }
+    (w, source_rom)
+}
+
+fn forge_install(w: &World, tool: &mut Tool, plat: &mut FakePlat, logs: &dyn Report) -> Result<(), Fail> {
+    let plan = forge::plan(tool, 0, plat, &Quiet);
+    assert!(plan.problems.is_empty(), "{:?}", plan.problems);
+    let _ = w;
+    forge::install(tool, 0, &plan, "20260103-000000", plat, logs)
+}
+
+#[test]
+fn rsa_signature_check_accepts_only_untouched_tickets() {
+    use crate::core::ticket;
+    let head = ticket::parse(PERSONAL_1).unwrap();
+    assert_eq!((head.tid, head.id, head.console, head.signed), (UPDATE, ID_1, 0x1234_5678, true));
+    assert!(ticket::parse(PERSONAL_2).unwrap().signed);
+    // 본문·서명 어디든 한 비트가 바뀌면 서명이 맞지 않는다
+    for at in [0x10usize, 0x103, 0x140, 0x1D3, 0x1DF, 0x2A4, 0x34F] {
+        let mut bad = PERSONAL_1.to_vec();
+        bad[at] ^= 1;
+        assert!(!ticket::parse(&bad).is_some_and(|h| h.signed), "{at:#x}");
+    }
+    // 다른 티켓의 서명을 붙여도 안 된다
+    let mut mixed = PERSONAL_1.to_vec();
+    mixed[4..0x104].copy_from_slice(&PERSONAL_2[4..0x104]);
+    assert!(!ticket::parse(&mixed).unwrap().signed);
+    assert!(!ticket::parse(&loose_ticket(UPDATE, 0x33)).unwrap().signed);
+    // 잘린 티켓: 서명이 맞지 않고, 본문이 다 없으면 티켓으로 치지 않는다
+    assert!(!ticket::parse(&PERSONAL_1[..0x34F]).unwrap().signed);
+    assert!(ticket::parse(&PERSONAL_1[..0x2A0]).is_none());
+}
+
+#[test]
+fn ticket_database_roundtrip() {
+    use crate::core::ticket;
+    let w = World::new();
+    // 타이틀 여럿, 한 타이틀에 티켓 여러 장(큰 것 포함: 블록 여러 개에 걸친다)
+    let mut big = PERSONAL_2.to_vec();
+    big.extend_from_slice(&[0xAB; 0x900]);
+    let mut titles: Vec<(u64, Vec<Vec<u8>>)> = (0..40u64).map(|i| (0x0004_0000_0010_0000 + i * 0x100, vec![loose_ticket(0x0004_0000_0010_0000 + i * 0x100, i as u8)])).collect();
+    titles.push((UPDATE, vec![PERSONAL_1.to_vec(), big.clone(), loose_ticket(UPDATE, 0x44)]));
+    let image = format!("{}/ticket.db", w.root);
+    put(&image, &ticket::build_db(&titles));
+    let mut file = crate::host::open_reader(&image).unwrap();
+    let mut db = ticket::Db::open(file.as_mut()).unwrap();
+    let mut listed = db.titles();
+    listed.sort_unstable();
+    let mut want: Vec<u64> = titles.iter().map(|(tid, _)| *tid).collect();
+    want.sort_unstable();
+    assert_eq!(listed, want);
+    for (tid, tickets) in &titles {
+        assert_eq!(&db.tickets(*tid).unwrap(), tickets, "{tid:016X}");
+    }
+    assert!(db.tickets(0x0004_0000_0FFF_FF00).unwrap().is_empty());
+    // 머리가 깨진 파일은 열지 않는다
+    let mut bad = get(&image);
+    bad[0x100] ^= 0xFF;
+    put(&image, &bad);
+    let mut file = crate::host::open_reader(&image).unwrap();
+    assert!(ticket::Db::open(file.as_mut()).is_err());
+}
+
+#[test]
+fn purchased_tickets_survive_install_and_rollback() {
+    let (w, _) = owner_world(&[(ID_1, PERSONAL_1), (ID_2, PERSONAL_2)]);
+    let (mut tool, mut plat) = w.tool("20260103-000000");
+    let logs = Logs::default();
+    forge_install(&w, &mut tool, &mut plat, &logs).unwrap();
+    assert_eq!(plat.title_version(Media::Sd, UPDATE), Some(14464));
+    // 구입한 티켓 두 장은 그대로이고, CIA의 티켓(번호 0)이 더해졌다
+    let now = w.tickets(UPDATE);
+    assert_eq!(now.iter().map(|(id, _)| *id).collect::<Vec<_>>(), vec![0, ID_1, ID_2]);
+    assert_eq!((now[1].1.as_slice(), now[2].1.as_slice()), (PERSONAL_1, PERSONAL_2));
+    // SD에 사본과 기록이 있다
+    let dir = format!("{}/k3ee/tickets/{UPDATE:016X}", w.sd);
+    let copy = |id: u64, data: &[u8]| get(&format!("{dir}/{id:016X}-{}.tik", &hex(&sha256(data))[..8]));
+    assert_eq!((copy(ID_1, PERSONAL_1).as_slice(), copy(ID_2, PERSONAL_2).as_slice()), (PERSONAL_1, PERSONAL_2));
+    let journal = String::from_utf8(get(&format!("{dir}/journal.txt"))).unwrap();
+    assert!(journal.contains(&format!("before {ID_1:016X} {} signed personal\n", hex(&sha256(PERSONAL_1)))), "{journal}");
+    assert!(journal.contains("complete\n") && journal.contains("added 0000000000000000\n"), "{journal}");
+    assert!(logs.0.borrow().iter().any(|l| l.contains("티켓 사본 2장")), "{:?}", logs.0.borrow());
+
+    // 되돌리면 티켓 구성이 설치 전과 바이트까지 같다
+    let back = forge::rollback_plan(&mut tool, 0, &mut plat, &Quiet);
+    forge::rollback(&mut tool, 0, &back, None, "20260104-000000", &mut plat, &Quiet).unwrap();
+    assert_eq!(plat.title_version(Media::Sd, UPDATE), Some(9216));
+    assert_eq!(w.tickets(UPDATE), vec![(ID_1, PERSONAL_1.to_vec()), (ID_2, PERSONAL_2.to_vec())]);
+    assert!(!util::exists(&format!("{dir}/journal.txt")) && util::exists(&format!("{dir}/journal-20260104-000000.txt")));
+    // 다시 설치해도 같다(기록을 새로 쓴다)
+    forge_install(&w, &mut tool, &mut plat, &Quiet).unwrap();
+    assert_eq!(w.ids(UPDATE), vec![0, ID_1, ID_2]);
+}
+
+#[test]
+fn same_numbered_ticket_is_replaced_and_restored_byte_for_byte() {
+    let old = loose_ticket(UPDATE, 0x5A);
+    let (w, _) = owner_world(&[(0, &old), (ID_1, PERSONAL_1)]);
+    let (mut tool, mut plat) = w.tool("20260103-000000");
+    forge_install(&w, &mut tool, &mut plat, &Quiet).unwrap();
+    let now = w.tickets(UPDATE);
+    assert_eq!(now.iter().map(|(id, _)| *id).collect::<Vec<_>>(), vec![0, ID_1]);
+    assert_ne!(now[0].1, old, "번호가 같은 티켓은 CIA의 것으로 바뀐다");
+    assert_eq!(now[1].1, PERSONAL_1);
+    let back = forge::rollback_plan(&mut tool, 0, &mut plat, &Quiet);
+    forge::rollback(&mut tool, 0, &back, None, "u", &mut plat, &Quiet).unwrap();
+    assert_eq!(w.tickets(UPDATE), vec![(0, old), (ID_1, PERSONAL_1.to_vec())]);
+}
+
+#[test]
+fn title_without_tickets_keeps_only_what_it_needs() {
+    // 업데이트가 없던 본체: 설치하면 CIA의 티켓 하나, 정발 CIA로 되돌리면 그 CIA의 티켓 하나, 지우면 없음
+    let (w, _, _) = plaza_world();
+    let (mut tool, mut plat) = w.tool("20260103-000000");
+    forge_install(&w, &mut tool, &mut plat, &Quiet).unwrap();
+    assert_eq!(w.ids(UPDATE), vec![0]);
+    let back = forge::rollback_plan(&mut tool, 0, &mut plat, &Quiet);
+    forge::rollback(&mut tool, 0, &back, None, "u1", &mut plat, &Quiet).unwrap();
+    assert_eq!((plat.title_version(Media::Sd, UPDATE), w.ids(UPDATE)), (Some(9216), vec![0]));
+}
+
+#[test]
+fn console_that_takes_no_ticket_beside_purchased_ones_is_left_untouched() {
+    // 구입 티켓 옆에 티켓을 더 받지 않는 본체: 구입 티켓을 지워야만 설치할 수 있으므로, 타이틀을 지우기 전에 알아채고 멈춘다
+    let (w, source_rom) = owner_world(&[(ID_1, PERSONAL_1), (ID_2, PERSONAL_2)]);
+    w.flag("am-rejects-other-tickets");
+    let (mut tool, mut plat) = w.tool("20260103-000000");
+    let error = forge_install(&w, &mut tool, &mut plat, &Quiet).unwrap_err();
+    assert!(error.text().contains("티켓을 더 받지 않습니다") && error.text().contains("그대로"), "{}", error.text());
+    assert_eq!(plat.title_version(Media::Sd, UPDATE), Some(9216));
+    assert_eq!(get(&format!("{}/titles/S/{UPDATE:016X}/romfs/0.bin", w.console)), source_rom);
+    assert_eq!(w.tickets(UPDATE), vec![(ID_1, PERSONAL_1.to_vec()), (ID_2, PERSONAL_2.to_vec())]);
+    assert!(!cia::interrupted(&w.sd, UPDATE));
+}
+
+#[test]
+fn install_stops_before_touching_anything_when_a_purchased_ticket_cannot_be_kept() {
+    let refused = |prepare: &dyn Fn(&World), tickets: &[(u64, &[u8])], word: &str| {
+        let (w, source_rom) = owner_world(tickets);
+        prepare(&w);
+        let (mut tool, mut plat) = w.tool("20260103-000000");
+        let before = w.tickets(UPDATE);
+        let error = forge_install(&w, &mut tool, &mut plat, &Quiet).unwrap_err();
+        assert!(error.text().contains(word), "{}", error.text());
+        // 타이틀도 티켓도 그대로다
+        assert_eq!(plat.title_version(Media::Sd, UPDATE), Some(9216));
+        assert_eq!(get(&format!("{}/titles/S/{UPDATE:016X}/romfs/0.bin", w.console)), source_rom);
+        assert_eq!(w.tickets(UPDATE), before);
+    };
+    // 티켓 데이터베이스를 열 수 없는 본체
+    refused(&|w| w.flag("no-ticket-db"), &[(ID_1, PERSONAL_1)], "티켓 사본을 뜨지 못했습니다");
+    // 티켓을 한 장씩 다룰 수 없는 본체
+    refused(&|w| w.flag("no-am-net"), &[(ID_1, PERSONAL_1)], "한 장씩 다룰 수 없습니다");
+    // 읽은 사본의 서명이 맞지 않는다(읽기가 틀렸거나 손상된 티켓)
+    let mut torn = PERSONAL_1.to_vec();
+    torn[0x2A4] ^= 0x10;
+    refused(&|_| {}, &[(ID_1, &torn)], "서명이 확인되지 않습니다");
+    // SD에 쓸 수 없다(사본 자리에 폴더가 막고 있다)
+    let blocked = format!("k3ee/tickets/{UPDATE:016X}/{ID_1:016X}-{}.tik/x", &hex(&sha256(PERSONAL_1))[..8]);
+    refused(&|w| put(&format!("{}/{blocked}", w.sd), b"1"), &[(ID_1, PERSONAL_1)], "티켓 사본을 SD 카드에 쓰지 못했습니다");
+}
+
+#[test]
+fn consoles_without_purchased_tickets_install_even_when_copies_cannot_be_made() {
+    // 본체 귀속 티켓이 없으면 데이터베이스를 못 읽어도, 한 장씩 못 다뤄도 설치한다
+    for flag in ["no-ticket-db", "no-am-net"] {
+        let old = loose_ticket(UPDATE, 0x5A);
+        let (w, _) = owner_world(&[(0, &old)]);
+        w.flag(flag);
+        let (mut tool, mut plat) = w.tool("20260103-000000");
+        forge_install(&w, &mut tool, &mut plat, &Quiet).unwrap();
+        assert_eq!(plat.title_version(Media::Sd, UPDATE), Some(14464), "{flag}");
+        assert_eq!(w.ids(UPDATE), vec![0], "{flag}");
+        let back = forge::rollback_plan(&mut tool, 0, &mut plat, &Quiet);
+        forge::rollback(&mut tool, 0, &back, None, "u", &mut plat, &Quiet).unwrap();
+        assert_eq!((plat.title_version(Media::Sd, UPDATE), w.ids(UPDATE)), (Some(9216), vec![0]), "{flag}");
+    }
+}
+
+#[test]
+fn deleting_a_title_leaves_its_tickets() {
+    let (w, _) = owner_world(&[(ID_1, PERSONAL_1)]);
+    let (mut tool, mut plat) = w.tool("20260103-000000");
+    forge_install(&w, &mut tool, &mut plat, &Quiet).unwrap();
+    // 정발 CIA 없이 되돌리기: 타이틀만 지우고, 구입한 티켓은 남는다
+    std::fs::remove_file(format!("{}/cias/update-official.cia", w.sd)).unwrap();
+    util::remove_tree(&format!("{}/k3ee/rollback", w.sd)).unwrap();
+    tool.state.cias = None;
+    let back = forge::rollback_plan(&mut tool, 0, &mut plat, &Quiet);
+    assert!(back[0].1.is_none());
+    forge::rollback(&mut tool, 0, &back, None, "u", &mut plat, &Quiet).unwrap();
+    assert_eq!(plat.title_version(Media::Sd, UPDATE), None);
+    assert_eq!(w.tickets(UPDATE), vec![(ID_1, PERSONAL_1.to_vec())]);
+}
+
+#[test]
+fn rollback_can_also_bring_back_the_save_from_before_the_install() {
+    let (w, _) = owner_world(&[]);
+    let (mut tool, mut plat) = w.tool("20260103-000000");
+    forge_install(&w, &mut tool, &mut plat, &Quiet).unwrap();
+    let saved = forge::saved_before(&w.sd, &tool.pkg.forges[0]).unwrap();
+    assert!(saved.ends_with("k3ee/save-backup/plaza/20260103-000000"), "{saved}");
+    // 새 버전이 세이브를 바꿨다
+    put(&format!("{}/saves/system/00020278/meet.dat", w.console), b"changed by the new version");
+    put(&format!("{}/saves/system/00020278/new.dat", w.console), b"only the new version writes this");
+    let back = forge::rollback_plan(&mut tool, 0, &mut plat, &Quiet);
+    forge::rollback(&mut tool, 0, &back, Some(&saved), "20260105-000000", &mut plat, &Quiet).unwrap();
+    assert_eq!(plat.title_version(Media::Sd, UPDATE), Some(9216));
+    assert_eq!(get(&format!("{}/saves/system/00020278/meet.dat", w.console)), b"plaza system save");
+    assert!(!util::exists(&format!("{}/saves/system/00020278/new.dat", w.console)));
+    // 되돌리기 직전의 세이브도 백업으로 남는다
+    assert_eq!(get(&format!("{}/k3ee/save-backup/plaza/20260105-000000/system/new.dat", w.sd)), b"only the new version writes this");
+    assert!(forge::saved_before(&w.sd, &tool.pkg.forges[0]).is_none(), "한 번 쓴 표시는 지운다");
+
+    // 손상된 백업이면 타이틀을 건드리기 전에 멈춘다
+    forge_install(&w, &mut tool, &mut plat, &Quiet).unwrap();
+    let saved = forge::saved_before(&w.sd, &tool.pkg.forges[0]).unwrap();
+    put(&format!("{saved}/system/meet.dat"), b"plaza system sav3");
+    let back = forge::rollback_plan(&mut tool, 0, &mut plat, &Quiet);
+    assert!(forge::rollback(&mut tool, 0, &back, Some(&saved), "20260106-000000", &mut plat, &Quiet).is_err());
+    assert_eq!(plat.title_version(Media::Sd, UPDATE), Some(14464));
+}
+
+#[test]
+fn official_version_is_kept_on_sd_for_rollback_when_no_cia_is_there() {
+    let (w, source_rom) = owner_world(&[(ID_1, PERSONAL_1)]);
+    // 되돌리기 팩: 설치된 정발판(콘텐츠 0)에서 정발 CIA 그 자체를 만든다
+    let official = get(&format!("{}/cias/update-official.cia", w.sd));
+    std::fs::remove_file(format!("{}/cias/update-official.cia", w.sd)).unwrap();
+    let at = official.windows(3000).position(|win| win == &source_rom[1000..4000]).unwrap();
+    let (head, tail) = (&official[..at], &official[at + 3000..]);
+    let mut literals = head.to_vec();
+    literals.extend_from_slice(tail);
+    let ops = [
+        Op { kind: pack::OP_STORED, source: 0, length: head.len() as u32, arg: 0 },
+        Op { kind: pack::OP_COPY, source: 0, length: 3000, arg: 1000 },
+        Op { kind: pack::OP_STORED, source: 0, length: tail.len() as u32, arg: 0 },
+    ];
+    let sources = [Source { tid: UPDATE, version: 9216, index: 0, media: Media::Sd, need: 4000 }];
+    let probes = [Probe { source: 0, index: 0, length: 64, offset: 16, sha: sha256(&source_rom[16..80]) }];
+    put(&format!("{}/k3ee/packs/plaza-update-undo.k3k", w.sd), &pack::encode(UPDATE, 9216, Media::Sd, None, true, &official, &sources, &probes, &ops, &literals));
+
+    let (mut tool, mut plat) = w.tool("20260103-000000");
+    assert_eq!(tool.state.forges[0].status, ForgeStatus::Ready, "되돌리기 팩은 설치 팩으로 치지 않는다");
+    let plan = forge::plan(&mut tool, 0, &mut plat, &Quiet);
+    assert!(plan.problems.is_empty() && plan.undo.len() == 1, "{:?}", plan.lines);
+    assert!(plan.lines.iter().any(|l| l.contains("되돌리기용")), "{:?}", plan.lines);
+    forge::install(&mut tool, 0, &plan, "20260103-000000", &mut plat, &Quiet).unwrap();
+    assert_eq!(plat.title_version(Media::Sd, UPDATE), Some(14464));
+    let kept = forge::undo_path(&w.sd, UPDATE, 9216);
+    assert_eq!(get(&kept), official);
+    // 되돌리기는 그 파일을 찾아 쓴다
+    let back = forge::rollback_plan(&mut tool, 0, &mut plat, &Quiet);
+    assert_eq!(back[0].1.as_ref().map(|info| info.path.clone()), Some(kept));
+    forge::rollback(&mut tool, 0, &back, None, "u", &mut plat, &Quiet).unwrap();
+    assert_eq!(plat.title_version(Media::Sd, UPDATE), Some(9216));
+    assert_eq!(get(&format!("{}/titles/S/{UPDATE:016X}/romfs/0.bin", w.console)), source_rom);
+    assert_eq!(w.tickets(UPDATE), vec![(ID_1, PERSONAL_1.to_vec())]);
+}
+
+#[test]
+fn tickets_lost_in_an_interrupted_install_come_back_on_the_next_one() {
+    let (w, _) = owner_world(&[(ID_1, PERSONAL_1), (ID_2, PERSONAL_2)]);
+    let (mut tool, mut plat) = w.tool("20260103-000000");
+    forge_install(&w, &mut tool, &mut plat, &Quiet).unwrap();
+    // 설치 도중에 본체의 티켓이 사라진 것처럼(실기 AM이 어떻게 할지 모르는 경우의 대비): 전원이 꺼진 것처럼: 본체에는 없고 SD의 사본과 기록만 남았다
+    util::remove_tree(&format!("{}/tickets/{UPDATE:016X}", w.console)).unwrap();
+    util::remove_tree(&format!("{}/titles/S/{UPDATE:016X}", w.console)).unwrap();
+    let official = cia::probe(&format!("{}/cias/update-official.cia", w.sd)).unwrap();
+    let logs = Logs::default();
+    cia::install_file(&mut plat, &w.sd, &official, Media::Sd, None, None, &logs).unwrap();
+    assert!(logs.0.borrow().iter().any(|l| l.contains("다시 넣습니다")), "{:?}", logs.0.borrow());
+    assert_eq!(w.ids(UPDATE), vec![0, ID_1, ID_2]);
+    assert_eq!(w.tickets(UPDATE)[1].1, PERSONAL_1);
+    // 사본이 손상돼 있으면 넣지 않고 알린다
+    util::remove_tree(&format!("{}/tickets/{UPDATE:016X}", w.console)).unwrap();
+    let copy = format!("{}/k3ee/tickets/{UPDATE:016X}/{ID_1:016X}-{}.tik", w.sd, &hex(&sha256(PERSONAL_1))[..8]);
+    let mut torn = PERSONAL_1.to_vec();
+    torn[0x200] ^= 1;
+    put(&copy, &torn);
+    let error = cia::install_file(&mut plat, &w.sd, &official, Media::Sd, None, None, &Quiet).unwrap_err();
+    assert!(error.text().contains("손상"), "{}", error.text());
+    assert_eq!(w.ids(UPDATE), vec![0, ID_2]);
+}
+
+// ── 다른 지역판을 재료로 쓰는 팩 ──────────────────────────────────────────
+/// 목표 = 새 데이터 + 일본판 구간 + 정발 구간. 원본은 일본판 업데이트(다른 타이틀)와 정발 업데이트.
+fn borrowed_world() -> (World, Vec<u8>, Vec<u8>, Vec<u8>) {
+    let w = World::new();
+    let kor_rom: Vec<u8> = (0..6000u32).map(|i| (i * 7 + i / 13) as u8).collect();
+    let jpn_rom: Vec<u8> = (0..9000u32).map(|i| (i * 11 + i / 5) as u8).collect();
+    let head = b"korean text ".repeat(30);
+    let mut rom = head.clone();
+    rom.extend_from_slice(&jpn_rom[2000..7000]);
+    rom.extend_from_slice(&kor_rom[1000..4000]);
+    let target = plain_cia(UPDATE, 14464, &[(0, rom.clone())]);
+    let at = target.windows(5000).position(|win| win == &jpn_rom[2000..7000]).unwrap();
+    let (before, after) = (&target[..at], &target[at + 8000..]);
+    let mut literals = before.to_vec();
+    literals.extend_from_slice(after);
+    let ops = [
+        Op { kind: pack::OP_STORED, source: 0, length: before.len() as u32, arg: 0 },
+        Op { kind: pack::OP_COPY, source: 0, length: 5000, arg: 2000 },
+        Op { kind: pack::OP_COPY, source: 1, length: 3000, arg: 1000 },
+        Op { kind: pack::OP_STORED, source: 0, length: after.len() as u32, arg: 0 },
+    ];
+    let sources = [
+        Source { tid: JPN_UPDATE, version: 14464, index: 0, media: Media::Sd, need: 7000 },
+        Source { tid: UPDATE, version: 9216, index: 0, media: Media::Sd, need: 4000 },
+    ];
+    let probes = [
+        Probe { source: 0, index: 0, length: 64, offset: 6000, sha: sha256(&jpn_rom[6000..6064]) },
+        Probe { source: 1, index: 0, length: 64, offset: 16, sha: sha256(&kor_rom[16..80]) },
+    ];
+    let data = pack::encode(UPDATE, 14464, Media::Sd, Some(9216), false, &target, &sources, &probes, &ops, &literals);
+    put(&format!("{}/k3ee/packs/plaza-update.k3k", w.sd), &data);
+    w.title(Media::Sd, UPDATE, 9216);
+    put(&format!("{}/titles/S/{UPDATE:016X}/romfs/0.bin", w.console), &kor_rom);
+    put(&format!("{}/saves/system/00020278/meet.dat", w.console), b"plaza system save");
+    (w, jpn_rom, kor_rom, rom)
+}
+
+#[test]
+fn material_from_another_region_is_named_and_used_whether_installed_or_given_as_a_file() {
+    // 1. 없다: 무엇이 필요한지 지역·종류·버전으로 알린다
+    let (w, jpn_rom, _, target) = borrowed_world();
+    let (mut tool, mut plat) = w.tool("20260103-000000");
+    let plan = forge::plan(&mut tool, 0, &mut plat, &Quiet);
+    assert!(plan.problems.len() == 1 && plan.problems[0].contains("일본판 광장 업데이트 v14464") && plan.problems[0].contains("설치돼 있지 않고"), "{:?}", plan.problems);
+    // 2. 다른 버전이 설치돼 있다
+    w.title(Media::Sd, JPN_UPDATE, 14432);
+    put(&format!("{}/titles/S/{JPN_UPDATE:016X}/romfs/0.bin", w.console), &jpn_rom);
+    let plan = forge::plan(&mut tool, 0, &mut plat, &Quiet);
+    assert!(plan.problems[0].contains("다른 버전(v14432)"), "{:?}", plan.problems);
+    // 3. 버전은 맞지만 내용이 다르다(일부만 설치됐거나 다른 것)
+    w.title(Media::Sd, JPN_UPDATE, 14464);
+    put(&format!("{}/titles/S/{JPN_UPDATE:016X}/romfs/0.bin", w.console), &jpn_rom[..6010]);
+    let plan = forge::plan(&mut tool, 0, &mut plat, &Quiet);
+    assert!(plan.problems[0].contains("일부만 설치됐거나"), "{:?}", plan.problems);
+    // 4. 본체에 설치돼 있다(파일 없이 바로 설치한 경우): 그대로 읽어 만든다. 재료는 건드리지 않는다
+    put(&format!("{}/titles/S/{JPN_UPDATE:016X}/romfs/0.bin", w.console), &jpn_rom);
+    let plan = forge::plan(&mut tool, 0, &mut plat, &Quiet);
+    assert!(plan.problems.is_empty() && plan.sources.is_empty(), "{:?}", plan.problems);
+    assert!(plan.lines.iter().any(|l| l.contains("일본판 광장 업데이트 v14464") && l.contains("지워도 됩니다")), "{:?}", plan.lines);
+    forge::install(&mut tool, 0, &plan, "20260103-000000", &mut plat, &Quiet).unwrap();
+    assert_eq!(plat.title_version(Media::Sd, UPDATE), Some(14464));
+    assert_eq!(get(&format!("{}/titles/S/{UPDATE:016X}/romfs/0.bin", w.console)), target);
+    assert_eq!(plat.title_version(Media::Sd, JPN_UPDATE), Some(14464));
+
+    // 5. 설치돼 있지 않고 CIA 파일로 있다: 먼저 설치해서 쓴다
+    let (w, jpn_rom, kor_rom, target) = borrowed_world();
+    put(&format!("{}/cias/any name.cia", w.sd), &plain_cia(JPN_UPDATE, 14464, &[(0, jpn_rom)]));
+    put(&format!("{}/cias/official.cia", w.sd), &plain_cia(UPDATE, 9216, &[(0, kor_rom)]));
+    let (mut tool, mut plat) = w.tool("20260103-000000");
+    let plan = forge::plan(&mut tool, 0, &mut plat, &Quiet);
+    assert!(plan.problems.is_empty() && plan.sources.len() == 1, "{:?}", plan.problems);
+    assert!(plan.lines.iter().any(|l| l.contains("일본판 광장 업데이트 v14464: SD의 CIA로 먼저 설치")), "{:?}", plan.lines);
+    let logs = Logs::default();
+    forge::install(&mut tool, 0, &plan, "20260103-000000", &mut plat, &logs).unwrap();
+    assert_eq!(get(&format!("{}/titles/S/{UPDATE:016X}/romfs/0.bin", w.console)), target);
+    assert!(logs.0.borrow().iter().any(|l| l.contains("설치: 원본 일본판 광장 업데이트 v14464")), "{:?}", logs.0.borrow());
+    // 되돌리기는 정발판으로(재료와 무관)
+    let back = forge::rollback_plan(&mut tool, 0, &mut plat, &Quiet);
+    forge::rollback(&mut tool, 0, &back, None, "u", &mut plat, &Quiet).unwrap();
+    assert_eq!(plat.title_version(Media::Sd, UPDATE), Some(9216));
+}
+
+// ── SD의 기록과 본체 ──────────────────────────────────────────────────────
+#[test]
+fn records_made_on_one_console_are_set_aside_on_another_and_come_back() {
+    let (w, _) = owner_world(&[(ID_1, PERSONAL_1)]);
+    let (mut tool, mut plat) = w.tool("20260103-000000");
+    forge_install(&w, &mut tool, &mut plat, &Quiet).unwrap();
+    let k = format!("{}/k3ee", w.sd);
+    let copies = format!("{k}/tickets/{UPDATE:016X}/journal.txt");
+    let journal = get(&copies);
+    assert_eq!(get(&format!("{k}/home.txt")), b"host-s\n");
+    // 같은 SD를 다른 본체(또는 같은 본체의 EmuNAND)에서 켠다: 기록이 보이지 않아야 한다
+    assert_eq!(home::settle(&w.sd, "abcd1234-e0").unwrap().as_deref(), Some("host-s"));
+    for name in home::KEPT {
+        assert!(!util::exists(&format!("{k}/{name}")), "{name}");
+    }
+    assert_eq!(get(&format!("{k}/homes/host-s/tickets/{UPDATE:016X}/journal.txt")), journal);
+    assert_eq!(home::settle(&w.sd, "abcd1234-e0").unwrap(), None);
+    // 그 본체가 자기 기록을 만든다
+    put(&format!("{k}/save-backup/plaza/20260110-000000/manifest.txt"), b"other console");
+    // 원래 본체로 돌아오면 제 기록이 돌아오고 남의 것은 치워진다
+    assert_eq!(home::settle(&w.sd, "host-s").unwrap().as_deref(), Some("abcd1234-e0"));
+    assert_eq!(get(&copies), journal);
+    assert!(!util::exists(&format!("{k}/save-backup/plaza/20260110-000000")));
+    assert_eq!(get(&format!("{k}/homes/abcd1234-e0/save-backup/plaza/20260110-000000/manifest.txt")), b"other console");
+    assert!(!util::exists(&format!("{k}/homes/host-s")));
+    // 되돌리기는 제 기록으로 그대로 된다
+    let (mut tool, mut plat) = w.tool("20260104-000000");
+    let back = forge::rollback_plan(&mut tool, 0, &mut plat, &Quiet);
+    forge::rollback(&mut tool, 0, &back, None, "u", &mut plat, &Quiet).unwrap();
+    assert_eq!(w.tickets(UPDATE), vec![(ID_1, PERSONAL_1.to_vec())]);
+}
+
+#[test]
+fn a_cut_off_move_of_records_is_finished_on_the_next_start_and_never_mixes() {
+    let w = World::new();
+    let k = format!("{}/k3ee", w.sd);
+    // 치우기는 끝났고(주인 없음) 들여오기가 하나만 된 채 끊긴 상태
+    put(&format!("{k}/home.txt"), b"-\n");
+    put(&format!("{k}/tickets/a.txt"), b"mine, already moved in");
+    put(&format!("{k}/homes/me-s/forge/plaza.txt"), b"mine, not yet");
+    put(&format!("{k}/homes/other-s/tickets/b.txt"), b"theirs");
+    assert_eq!(home::settle(&w.sd, "me-s").unwrap(), None);
+    assert_eq!(get(&format!("{k}/tickets/a.txt")), b"mine, already moved in");
+    assert_eq!(get(&format!("{k}/forge/plaza.txt")), b"mine, not yet");
+    assert_eq!(get(&format!("{k}/homes/other-s/tickets/b.txt")), b"theirs");
+    assert_eq!(get(&format!("{k}/home.txt")), b"me-s\n");
+    // 옮길 자리가 이미 차 있으면 덮어쓰지 않고 멈춘다
+    put(&format!("{k}/homes/third-s/tickets/c.txt"), b"older stash");
+    put(&format!("{k}/home.txt"), b"third-s\n");
+    assert!(home::settle(&w.sd, "me-s").is_err());
+    assert_eq!(get(&format!("{k}/tickets/a.txt")), b"mine, already moved in");
+    assert_eq!(get(&format!("{k}/homes/third-s/tickets/c.txt")), b"older stash");
+    // 표식 파일이 망가져 있어도 멈춘다
+    put(&format!("{k}/home.txt"), b"../x\n");
+    assert!(home::settle(&w.sd, "me-s").is_err());
+}
+
+// ── 목록에 보일 줄 ──────────────────────────────────────────────────────
+#[test]
+fn only_installed_regional_variants_are_listed() {
+    use crate::core::feature::Shown;
+    const APP_USA: u64 = 0x0004_0000_0016_6C00;
+    const APP_JPN: u64 = 0x0004_0000_0016_6B00;
+    const EXTRA_BASE: u64 = 0x0004_0000_001A_2C00;
+    let w = World::new();
+    // 같은 앱의 미국판·일본판 패치(묶음 demo)와, 대상 소프트가 있어야 보이는 ｢만들어 설치｣ 항목을 색인에 더한다
+    let index = String::from_utf8(get(&join(&w.pkg, "index.txt"))).unwrap();
+    let mut modules = String::new();
+    for (name, tid) in [("app-usa", APP_USA), ("app-jpn", APP_JPN)] {
+        let data = format!("{name} file");
+        put(&format!("{}/files/{name}/romfs/x.bin", w.pkg), data.as_bytes());
+        modules += &format!("M {name} {tid:016X} {tid:016X} 1024 S {name}\nF {} {} romfs/x.bin\n", data.len(), hex(&sha256(data.as_bytes())));
+    }
+    // 두 지역판은 색인에서 서로 떨어져 있다(실제 색인도 그렇다: 일본판 플립노트 패치는 뒤쪽 release.features에 있다)
+    let usa = "E app-usa-patch - 시험 앱 (미국판)\ns 요약\nk demo 시험 앱\nP app-usa -\n";
+    let jpn = "E app-jpn-patch - 시험 앱 (일본판)\ns 요약\nk demo 시험 앱\nP app-jpn -\n";
+    let forge = format!("C - extra 추가 자료\ns 설명\nB {EXTRA_BASE:016X} S\nw 0004008C001A2C00 S 48 0 추가 콘텐츠\nu 48\n");
+    let at_feature = index.find("E nnid ").unwrap();
+    let at_end = index.find("! 14").unwrap();
+    let at_other = index.find("O luma/").unwrap();
+    let text = format!(
+        "{}{modules}{usa}{}{jpn}{}{forge}{}",
+        &index[..at_feature],
+        &index[at_feature..at_end],
+        &index[at_end..at_other],
+        &index[at_other..]
+    );
+    put(&join(&w.pkg, "index.txt"), text.as_bytes());
+
+    let rows = |w: &World| -> Vec<String> {
+        let (tool, _) = w.tool("s");
+        tool.shown()
+            .into_iter()
+            .map(|row| match row {
+                Shown::Feature(i) => tool.pkg.features[i].id.clone(),
+                Shown::Family(f) => format!("family:{}", tool.pkg.families[f].1),
+                Shown::Forge(i) => format!("forge:{}", tool.pkg.forges[i].id),
+            })
+            .collect()
+    };
+    // 어느 지역판도 없다: 묶음 이름으로 한 줄. 대상 소프트가 없는 ｢만들어 설치｣는 보이지 않는다(꼭 필요한 항목은 보인다)
+    assert_eq!(rows(&w), ["family:시험 앱", "nnid", "mcopy", "act-language", "forge:plaza"]);
+    // 일본판만 설치돼 있다: 지역판 줄이 묶음 줄 자리에 온다(설치 뒤 칸이 뒤로 옮겨 가지 않는다)
+    w.title(Media::Sd, APP_JPN, 1024);
+    assert_eq!(rows(&w), ["app-jpn-patch", "nnid", "mcopy", "act-language", "forge:plaza"]);
+    // 둘 다
+    w.title(Media::Sd, APP_USA, 2048);
+    w.title(Media::Sd, EXTRA_BASE, 0);
+    assert_eq!(rows(&w), ["app-usa-patch", "app-jpn-patch", "nnid", "mcopy", "act-language", "forge:plaza", "forge:extra"]);
+    // 패치를 켜 둔 채 앱을 지웠다: 끌 수 있게 그 줄은 남는다
+    let (mut tool, mut plat) = w.tool("s");
+    enable(&mut tool, &mut plat, "app-jpn-patch").unwrap();
+    util::remove_tree(&format!("{}/titles/S/{APP_JPN:016X}", w.console)).unwrap();
+    util::remove_tree(&format!("{}/titles/S/{APP_USA:016X}", w.console)).unwrap();
+    assert_eq!(rows(&w), ["app-jpn-patch", "nnid", "mcopy", "act-language", "forge:plaza", "forge:extra"]);
+}
+
+// ── 시드 암호화 앱 ──────────────────────────────────────────────────────
+#[test]
+fn seed_is_in_place_before_a_seed_encrypted_app_is_installed() {
+    use crate::core::seed;
+    const APP: u64 = 0x0004_0000_001A_2C00;
+    const SEED: [u8; 16] = *b"0123456789abcdef";
+    let w = World::new();
+    // 시드 암호화 앱을 고치는 모듈(e 줄 = 시드 확인값)과 그 기능
+    let index = String::from_utf8(get(&join(&w.pkg, "index.txt"))).unwrap();
+    let data = b"seed app file";
+    put(&format!("{}/files/seedy/romfs/x.bin", w.pkg), data);
+    let module = format!(
+        "M seedy {APP:016X} {APP:016X} 4176 S 시드 앱\ne {}\nF {} {} romfs/x.bin\n",
+        hex(&seed::check_value(&SEED, APP)),
+        data.len(),
+        hex(&sha256(data))
+    );
+    let at_feature = index.find("E nnid ").unwrap();
+    let at_end = index.find("! 14").unwrap();
+    let text = format!("{}{module}{}E seedy-patch - 시드 앱\ns 요약\nP seedy -\nU {APP:016X} S 4176\n{}",&index[..at_feature], &index[at_feature..at_end], &index[at_end..]);
+    put(&join(&w.pkg, "index.txt"), text.as_bytes());
+    put(&format!("{}/cias/seedy.cia", w.sd), &plain_cia(APP, 4176, &[(0, b"seed app".to_vec())]));
+    put(&join(&w.console, "http-log.txt"), b"");
+    let served = format!("{}/http/kagiya-ctr.cdn.nintendo.net/title/0x{APP:016X}/ext_key?country=KR", w.console);
+    let seed_file = format!("{}/seeds/{APP:016X}.bin", w.console);
+    let attempt = |w: &World| -> (Result<(), Fail>, String) {
+        let (mut tool, mut plat) = w.tool("s");
+        let feature = tool.pkg.find_feature("seedy-patch").unwrap();
+        let wants = tool.missing(&tool.closure(feature));
+        let (found, missing) = tool.plan_titles(&wants, &Quiet);
+        assert!(missing.is_empty() && found.len() == 1, "{:?}", tool.state.feats[feature].wants.iter().map(|w| (w.tid, w.have)).collect::<Vec<_>>());
+        let result = tool.install_titles(&found, &mut plat, &Quiet);
+        let log = String::from_utf8(get(&join(&w.console, "http-log.txt"))).unwrap();
+        put(&join(&w.console, "http-log.txt"), b"");
+        (result, log)
+    };
+    let installed = |w: &World| FakePlat::new(&w.console).title_version(Media::Sd, APP);
+    let text_of = |r: Result<(), Fail>| match r {
+        Err(Fail::Msg(m)) => m,
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(seed::url(APP), format!("https://kagiya-ctr.cdn.nintendo.net/title/0x{APP:016X}/ext_key?country=KR"));
+
+    // 무선이 꺼져 있다: 앱을 건드리지 않고 멈춘다
+    put(&join(&w.console, "offline"), b"");
+    let (result, log) = attempt(&w);
+    assert!(text_of(result).contains("무선 통신을 켜고"));
+    assert!(!log.contains("INSTALL") && installed(&w).is_none());
+    util::remove_file(&join(&w.console, "offline")).unwrap();
+
+    // 서버가 다른 시드를 준다: 등록하지 않고 설치도 하지 않는다
+    put(&served, b"fedcba9876543210");
+    let (result, log) = attempt(&w);
+    assert!(text_of(result).contains("맞지 않습니다"));
+    assert!(log.contains("GET https://kagiya-ctr") && !log.contains("ADDSEED") && !log.contains("INSTALL"));
+    assert!(!util::exists(&seed_file) && installed(&w).is_none());
+
+    // 서버에 없는 앱(404): 설치하지 않는다
+    util::remove_file(&served).unwrap();
+    let (result, log) = attempt(&w);
+    assert!(text_of(result).contains("시드를 받지 못했습니다"));
+    assert!(!log.contains("INSTALL") && installed(&w).is_none());
+
+    // 본체가 시드 등록을 거부한다: 설치하지 않는다
+    put(&served, &SEED);
+    put(&join(&w.console, "seed-add-fails"), b"");
+    let (result, log) = attempt(&w);
+    assert!(text_of(result).contains("등록하지 못했습니다"));
+    assert!(log.contains("ADDSEED") && !log.contains("INSTALL") && installed(&w).is_none());
+    util::remove_file(&join(&w.console, "seed-add-fails")).unwrap();
+
+    // 맞는 시드: 받은 뒤 통신을 닫고, 등록한 다음 설치한다
+    let (result, log) = attempt(&w);
+    result.unwrap();
+    assert_eq!(get(&seed_file), SEED);
+    let order: Vec<&str> = log.lines().map(|l| l.split(' ').next().unwrap()).collect();
+    assert_eq!(order, ["GET", "CLOSE", "ADDSEED", "INSTALL"], "{log}");
+    assert_eq!(installed(&w), Some(4176));
+
+    // 본체에 이미 맞는 시드가 있다(앱을 지우고 다시 설치): 서버에 묻지 않는다
+    FakePlat::new(&w.console).delete_title(Media::Sd, APP).unwrap();
+    let (result, log) = attempt(&w);
+    result.unwrap();
+    assert!(!log.contains("GET") && !log.contains("ADDSEED") && log.contains("INSTALL"), "{log}");
+}
+
+#[test]
+fn seed_check_line_is_read_only_in_its_form() {
+    let w = World::new();
+    let index = String::from_utf8(get(&join(&w.pkg, "index.txt"))).unwrap();
+    for (line, ok) in [("e 71a7d23c", true), ("e 71A7D23C", true), ("e 71a7d23", false), ("e 71a7d23cz", false), ("e 71a7d23c\ne 71a7d23c", false)] {
+        let text = index.replacen("M nnid-settings", &format!("{line}\nM nnid-settings"), 1);
+        put(&join(&w.pkg, "index.txt"), text.as_bytes());
+        let loaded = Package::load(&w.pkg);
+        assert_eq!(loaded.is_ok(), ok, "{line}");
+        if ok {
+            assert_eq!(loaded.unwrap().seed_check(MSET), Some([0x71, 0xA7, 0xD2, 0x3C]));
+        }
+    }
+}
+
+#[test]
+fn title_left_by_a_cut_off_install_is_not_counted_as_installed() {
+    let (w, _source_rom, _target) = plaza_world();
+    let (mut tool, mut plat) = w.tool("20260103-000000");
+    forge_install(&w, &mut tool, &mut plat, &Quiet).unwrap();
+    assert_eq!(tool.state.forges[0].status, ForgeStatus::Done);
+    // 끝을 본 설치는 표식을 남기지 않는다
+    let mark = format!("{}/k3ee/installing/{UPDATE:016X}.txt", w.sd);
+    assert!(!util::exists(&mark) && !util::exists(&format!("{}/k3ee/installing", w.sd)));
+    // 설치 중에 전원이 꺼진 본체: 타이틀은 번호까지 보이지만 표식이 남아 있다
+    put(&mark, b"v14464 20260103-000001\n");
+    assert!(cia::interrupted(&w.sd, UPDATE));
+    let (mut tool, mut plat) = w.tool("20260103-000002");
+    assert_eq!(tool.state.forges[0].status, ForgeStatus::Ready, "{}", tool.state.forges[0].reason);   // 설치됨이 아니다
+    assert!(forge::has_changes(&tool, 0), "끊긴 설치는 되돌릴 수 있다");
+    assert_eq!(cia::settled_version(&mut plat, &w.sd, Media::Sd, UPDATE), None);
+    // 다시 하면 정발판부터 다시 설치해 끝내고 표식을 지운다
+    let plan = forge::plan(&mut tool, 0, &mut plat, &Quiet);
+    assert!(plan.problems.is_empty() && !plan.lines.iter().any(|l| l.contains("이미 설치됨")), "{:?} {:?}", plan.problems, plan.lines);
+    forge::install(&mut tool, 0, &plan, "20260103-000002", &mut plat, &Quiet).unwrap();
+    assert_eq!(tool.state.forges[0].status, ForgeStatus::Done);
+    assert!(!cia::interrupted(&w.sd, UPDATE));
+    assert_eq!(plat.title_version(Media::Sd, UPDATE), Some(14464));
+}
+
+#[test]
+fn rollback_goes_on_with_the_verified_copies_when_the_database_lags_or_cannot_be_read() {
+    // 설치 뒤에 데이터베이스 파일이 옛 내용 그대로이거나(본체가 아직 적지 않음) 아예 열리지 않아도,
+    // 구입 티켓의 서명 확인된 사본이 SD에 있으므로 되돌릴 수 있고 티켓 구성은 설치 전과 같아진다
+    for flag in ["stale-ticket-db", "no-ticket-db"] {
+        let (w, _) = owner_world(&[(ID_1, PERSONAL_1)]);
+        let (mut tool, mut plat) = w.tool("20260103-000000");
+        forge_install(&w, &mut tool, &mut plat, &Quiet).unwrap();
+        assert_eq!(w.tickets(UPDATE).iter().map(|(id, _)| *id).collect::<Vec<_>>(), vec![0, ID_1]);
+        w.flag(flag);
+        let (mut tool, mut plat) = w.tool("20260103-000001");
+        let plan = forge::rollback_plan(&mut tool, 0, &mut plat, &Quiet);
+        forge::rollback(&mut tool, 0, &plan, None, "20260103-000001", &mut plat, &Quiet).unwrap_or_else(|e| panic!("{flag}: {}", e.text()));
+        assert_eq!(plat.title_version(Media::Sd, UPDATE), Some(9216), "{flag}");
+        let now = w.tickets(UPDATE);
+        assert_eq!(now.len(), 1, "{flag}");
+        assert_eq!((now[0].0, now[0].1.as_slice()), (ID_1, PERSONAL_1), "{flag}");
+    }
+    // 사본이 없는 구입 티켓이 새로 생겼다면(도구가 모르는 티켓) 여전히 멈춘다
+    let (w, _) = owner_world(&[(ID_1, PERSONAL_1)]);
+    let (mut tool, mut plat) = w.tool("20260103-000000");
+    forge_install(&w, &mut tool, &mut plat, &Quiet).unwrap();
+    w.ticket(UPDATE, ID_2, PERSONAL_2);
+    w.flag("no-ticket-db");
+    let (mut tool, mut plat) = w.tool("20260103-000001");
+    let plan = forge::rollback_plan(&mut tool, 0, &mut plat, &Quiet);
+    let error = forge::rollback(&mut tool, 0, &plan, None, "20260103-000001", &mut plat, &Quiet).unwrap_err();
+    assert!(error.text().contains("티켓 사본을 뜨지 못했습니다"), "{}", error.text());
+    assert_eq!(plat.title_version(Media::Sd, UPDATE), Some(14464));
+    assert_eq!(w.tickets(UPDATE).len(), 3);
+}
+
+// ── 닌텐도 서버에서 받기(FakePlat의 http/ 폴더가 서버 노릇을 한다) ─────────
+const NUS_CONTENT_ID: u32 = 9;
+
+/// NNID 설정(v3072)의 서버 파일(TMD·티켓·콘텐츠)을 만들어 흉내 서버에 두고, 패치 묶음에 그 해시를 적은 본체.
+fn nus_world() -> (World, Vec<u8>) {
+    let w = World::new();
+    let content: Vec<u8> = (0..4000u32).map(|i| (i * 7) as u8).collect();
+    let mut tmd = vec![0u8; 0xB04 + 0x30];
+    tmd[..4].copy_from_slice(&[0, 1, 0, 4]);
+    tmd[0x18C..0x194].copy_from_slice(&NNID.to_be_bytes());
+    tmd[0x1DC..0x1DE].copy_from_slice(&3072u16.to_be_bytes());
+    tmd[0x1DE..0x1E0].copy_from_slice(&1u16.to_be_bytes());
+    tmd[0xB04..0xB08].copy_from_slice(&NUS_CONTENT_ID.to_be_bytes());
+    tmd[0xB0A..0xB0C].copy_from_slice(&1u16.to_be_bytes()); // 암호화된 콘텐츠(서버 원본처럼)
+    tmd[0xB0C..0xB14].copy_from_slice(&(content.len() as u64).to_be_bytes());
+    tmd[0xB14..0xB34].copy_from_slice(&sha256(&content));
+    let ca = vec![0xCA; 0x400];
+    tmd.extend_from_slice(&[0xC9; 0x300]);
+    tmd.extend_from_slice(&ca);
+    let mut cetk = loose_ticket(NNID, 0x33);
+    cetk.extend_from_slice(&[0x55; 0x300]);
+    cetk.extend_from_slice(&ca);
+    let index = String::from_utf8(get(&join(&w.pkg, "index.txt"))).unwrap();
+    let pins = format!(
+        "T {NNID:016X} 3072 N {} NNID Settings\nt {} {} {} {}\nc {NUS_CONTENT_ID:08x} 0 {} {}\n",
+        content.len(),
+        tmd.len(),
+        hex(&sha256(&tmd)),
+        cetk.len(),
+        hex(&sha256(&cetk)),
+        content.len(),
+        hex(&sha256(&content))
+    );
+    put(&join(&w.pkg, "index.txt"), index.replace(&format!("T {NNID:016X} 3072 N 1000 NNID Settings\n"), &pins).as_bytes());
+    for (name, data) in [("tmd.3072".to_string(), &tmd), ("cetk".to_string(), &cetk), (format!("{NUS_CONTENT_ID:08x}"), &content)] {
+        put(&w.server_file(&name), data);
+    }
+    put(&join(&w.console, "http-log.txt"), b"");
+    (w, content)
+}
+
+#[test]
+fn selftest_asks_the_servers_only_when_chosen_and_only_once() {
+    let (w, _) = nus_world();
+    let run = |w: &World, network: bool| -> String {
+        let (tool, mut plat) = w.tool("s");
+        let (path, _) = crate::core::selftest::run(&w.sd, &tool.pkg, &mut plat, &[], "20260102-030405", network, &Quiet).unwrap();
+        String::from_utf8(get(&path)).unwrap()
+    };
+    let gets = |log: &[String]| log.iter().filter(|l| l.starts_with("GET")).count();
+    // 고르지 않으면 붙지 않는다
+    let text = run(&w, false);
+    assert!(!text.contains("[서버 연결]"), "{text}");
+    assert_eq!(gets(&w.net_log()), 0);
+    // 고르면 TMD 하나를 받아 닌텐도 원본 해시와 견주고 통신을 닫는다(받은 것은 SD에 두지 않는다)
+    let text = run(&w, true);
+    assert!(text.contains(&format!("NUS {NNID:016X} tmd.3072 받음")) && text.contains("닌텐도 원본 해시와 같음"), "{text}");
+    assert!(text.contains("시드 서버: 시드 암호화 앱이 패키지에 없음"), "{text}");
+    let log = w.net_log();
+    assert!(gets(&log) == 1 && log.iter().any(|l| l.starts_with("CLOSE")), "{log:?}");
+    assert!(w.downloads().is_empty());
+    // 다른 것을 받으면(Nimbus 등이 다른 서버로 보냄) 다르다고 적는다
+    put(&w.server_file("tmd.3072"), b"not the tmd");
+    let text = run(&w, true);
+    assert!(text.contains("다름(다른 서버로 갔을 수 있음)"), "{text}");
+    w.net_log();
+    // 연결 없음: 실패를 적고 다시 시도하지 않는다
+    put(&join(&w.console, "offline"), b"");
+    let text = run(&w, true);
+    assert!(text.contains("받지 못함"), "{text}");
+    assert_eq!(gets(&w.net_log()), 1);
+}
+
+impl World {
+    fn server_file(&self, name: &str) -> String {
+        let host_path = crate::core::cdn::base().strip_prefix("http://").unwrap();
+        format!("{}/http/{host_path}/{NNID:016X}/{name}", self.console)
+    }
+
+    /// 흉내 서버의 기록을 읽고 비운다.
+    fn net_log(&self) -> Vec<String> {
+        let path = join(&self.console, "http-log.txt");
+        let text = String::from_utf8(get(&path)).unwrap();
+        put(&path, b"");
+        text.lines().map(str::to_string).collect()
+    }
+
+    fn downloads(&self) -> Vec<String> {
+        util::list_dir(&format!("{}/k3ee/downloads", self.sd)).unwrap_or_default().into_iter().map(|e| e.name).collect()
+    }
+}
+
+fn obtain_nnid(tool: &mut Tool, plat: &mut FakePlat, report: &dyn Report) -> Result<(), Fail> {
+    let wants = tool.missing(&tool.closure(tool.pkg.find_feature("nnid").unwrap()));
+    assert_eq!(wants.iter().map(|w| w.tid).collect::<Vec<_>>(), vec![NNID]);
+    tool.obtain_titles(&wants, plat, report)
+}
+
+#[test]
+fn downloads_all_before_installing_and_removes_the_download_afterwards() {
+    let (w, _) = nus_world();
+    let (mut tool, mut plat) = w.tool("s");
+    let want = tool.missing(&tool.closure(0)).remove(0);
+    assert!(tool.fetchable(&want).is_some());
+    let logs = Logs::default();
+    obtain_nnid(&mut tool, &mut plat, &logs).unwrap();
+    assert_eq!(plat.title_version(Media::Nand, NNID), Some(3072));
+    let lines = logs.0.borrow().clone();
+    assert!(lines.iter().any(|l| l.starts_with("받음: NNID Settings v3072")), "{lines:?}");
+    assert!(lines.iter().any(|l| l.contains("설치: ") && l.contains("닌텐도 원본과 같음")), "{lines:?}");
+    // 받기 셋 → 통신 닫기 → 설치. 다시 묻지 않는다
+    let log = w.net_log();
+    assert_eq!(log.len(), 5, "{log:?}");
+    assert!(log[0].ends_with("/tmd.3072") && log[1].ends_with("/cetk") && log[2].ends_with("/00000009"), "{log:?}");
+    assert_eq!((log[3].as_str(), log[4].as_str()), ("CLOSE", "INSTALL 000400100002C000"));
+    assert!(w.downloads().is_empty() && !util::exists(&format!("{}/k3ee/downloads", w.sd))); // 설치한 뒤 지웠다
+    assert_eq!(status(&tool, "nnid"), Status::Off);
+    enable(&mut tool, &mut plat, "nnid").unwrap();
+    assert_eq!(status(&tool, "nnid"), Status::On);
+}
+
+#[test]
+fn a_failed_download_leaves_the_console_as_it_was() {
+    let (w, content) = nus_world();
+    let refused = |what: &str| -> (String, Vec<String>) {
+        let (mut tool, mut plat) = w.tool("s");
+        let error = obtain_nnid(&mut tool, &mut plat, &Quiet).unwrap_err().text().to_string();
+        assert_eq!(plat.title_version(Media::Nand, NNID), None, "{what}");
+        assert!(!util::exists(&format!("{}/k3ee/downloads", w.sd)), "{what}: {:?}", w.downloads()); // 쓰던 파일(.part)도, 빈 폴더도 남지 않는다
+        let log = w.net_log();
+        assert!(!log.iter().any(|l| l.starts_with("INSTALL")), "{what}: {log:?}");
+        assert_eq!(log.last().map(String::as_str), Some("CLOSE"), "{what}: {log:?}"); // 실패해도 통신을 닫는다
+        (error, log)
+    };
+    // 콘텐츠가 원본과 한 바이트 다르다
+    let mut bad = content.clone();
+    bad[1234] ^= 1;
+    put(&w.server_file("00000009"), &bad);
+    let (error, log) = refused("damaged");
+    assert!(error.contains("닌텐도 원본과 다릅니다") && error.contains("NNID Settings"), "{error}");
+    assert_eq!(log.len(), 4);
+    // 서버가 더 긴 것을 준다
+    let mut long = content.clone();
+    long.push(0);
+    put(&w.server_file("00000009"), &long);
+    assert!(refused("long").0.contains("원본보다 큽니다"));
+    put(&w.server_file("00000009"), &content);
+    // 서버 오류: 한 번만 묻고 멈춘다(다시 시도하지 않는다)
+    w.flag("http-status");
+    put(&join(&w.console, "http-status"), b"503");
+    let (error, log) = refused("503");
+    assert!(error.contains("HTTP 503"), "{error}");
+    assert_eq!(log.iter().filter(|l| l.starts_with("GET")).count(), 1, "{log:?}");
+    put(&join(&w.console, "http-status"), b"404");
+    assert!(refused("404").0.contains("cias 폴더"));
+    util::remove_file(&join(&w.console, "http-status")).unwrap();
+    // 형식이 틀린 응답(조각 전송), 아무것도 오지 않음(20초): 한 번 묻고 멈춘다
+    put(&join(&w.console, "http-raw"), b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n5\r\nhello\r\n0\r\n\r\n");
+    let (error, log) = refused("chunked");
+    assert!(error.contains("transfer-encoding"), "{error}");
+    assert_eq!(log.iter().filter(|l| l.starts_with("GET")).count(), 1, "{log:?}");
+    util::remove_file(&join(&w.console, "http-raw")).unwrap();
+    w.flag("http-stall");
+    assert!(refused("stall").0.contains("응답이 끊겼습니다"));
+    util::remove_file(&join(&w.console, "http-stall")).unwrap();
+    // 무선은 붙어 있다는데 서버에 닿지 않는다(이름을 찾지 못함): 한 번 묻고 멈춘다
+    w.flag("no-route");
+    let (error, log) = refused("no route");
+    assert!(error.contains("연결하지 못했습니다(이름을 찾지 못함"), "{error}");
+    assert_eq!(log.iter().filter(|l| l.starts_with("GET")).count(), 1, "{log:?}");
+    util::remove_file(&join(&w.console, "no-route")).unwrap();
+    // 붙기 전에 막는 것: 서버에 묻지도 않는다
+    for (flag, word) in [("offline", "인터넷에 연결돼 있지 않습니다"), ("battery-low", "배터리"), ("free", "빈 공간")] {
+        if flag == "free" {
+            put(&join(&w.console, "free"), b"1000000");
+        } else {
+            w.flag(flag);
+        }
+        let (error, log) = refused(flag);
+        assert!(error.contains(word), "{flag}: {error}");
+        assert_eq!(log, vec!["CLOSE".to_string()], "{flag}");
+        util::remove_file(&join(&w.console, flag)).unwrap();
+    }
+    // 고친 뒤에는 된다
+    let (mut tool, mut plat) = w.tool("s");
+    obtain_nnid(&mut tool, &mut plat, &Quiet).unwrap();
+    assert_eq!(plat.title_version(Media::Nand, NNID), Some(3072));
+}
+
+#[test]
+fn a_cia_on_the_sd_card_is_used_without_going_online() {
+    let (w, _) = nus_world();
+    put(&format!("{}/cias/nnid.cia", w.sd), &plain_cia(NNID, 3072, &[(0, b"nnid settings app".to_vec())]));
+    let (mut tool, mut plat) = w.tool("s");
+    obtain_nnid(&mut tool, &mut plat, &Quiet).unwrap();
+    assert_eq!(plat.title_version(Media::Nand, NNID), Some(3072));
+    assert_eq!(w.net_log(), vec!["INSTALL 000400100002C000".to_string()]);
+    assert!(util::exists(&format!("{}/cias/nnid.cia", w.sd))); // 사용자의 파일은 지우지 않는다
+}
+
+#[test]
+fn a_kept_download_is_checked_again_and_replaced_when_damaged() {
+    let (w, _) = nus_world();
+    // 받아만 두고(설치 전에 멈춘 것처럼) 다시 고른다: 받지 않고, 처음부터 끝까지 다시 확인한 뒤 설치한다
+    let (tool, mut plat) = w.tool("s");
+    let title = &tool.pkg.titles[tool.pkg.find_title(NNID).unwrap()];
+    let paths = crate::core::cdn::download(&w.sd, &[title], &mut plat, &Quiet).unwrap();
+    assert_eq!(w.downloads(), vec!["000400100002C000-v3072.cia".to_string()]);
+    let kept = get(&paths[0]);
+    w.net_log();
+    let (mut tool, mut plat) = w.tool("s");
+    obtain_nnid(&mut tool, &mut plat, &Quiet).unwrap();
+    assert_eq!(w.net_log(), vec!["INSTALL 000400100002C000".to_string()]);
+    assert!(w.downloads().is_empty());
+
+    // 받아 둔 파일이 그사이 손상됐다: 지우고 새로 받는다
+    util::remove_tree(&format!("{}/titles/N/{NNID:016X}", w.console)).unwrap();
+    let mut broken = kept.clone();
+    let at = broken.len() - 10;
+    broken[at] ^= 1;
+    put(&paths[0], &broken);
+    let (mut tool, mut plat) = w.tool("s");
+    let logs = Logs::default();
+    obtain_nnid(&mut tool, &mut plat, &logs).unwrap();
+    assert!(logs.0.borrow().iter().any(|l| l.contains("새로 받습니다")), "{:?}", logs.0.borrow());
+    let log = w.net_log();
+    assert_eq!(log.iter().filter(|l| l.starts_with("GET")).count(), 3, "{log:?}");
+    assert_eq!(log.last().map(String::as_str), Some("INSTALL 000400100002C000"));
+    assert_eq!(plat.title_version(Media::Nand, NNID), Some(3072));
+}
+
+// ── 한꺼번에 켜기 ───────────────────────────────────────────────────────────────────
+
+fn ids(tool: &Tool, list: &[usize]) -> Vec<String> {
+    list.iter().map(|&i| tool.pkg.features[i].id.clone()).collect()
+}
+
+fn features(tool: &Tool, list: &[&str]) -> Vec<usize> {
+    list.iter().map(|id| tool.pkg.find_feature(id).unwrap()).collect()
+}
+
+#[test]
+fn batch_downloads_everything_first_then_installs_and_enables_one_at_a_time() {
+    let (w, _) = nus_world();
+    let (mut tool, mut plat) = w.tool("s");
+    // 권장 표시: 권장(r) 가운데 켤 수 있는 것만
+    assert_eq!(ids(&tool, &tool.recommended_marks()), vec!["nnid"]);
+    let marks = features(&tool, &["mcopy", "act-language"]);
+    let logs = Logs::default();
+    let batch = tool.plan_batch(&marks, &mut plat, &logs);
+    assert_eq!(ids(&tool, &batch.features), vec!["mcopy", "act-language"]);
+    assert!(batch.skipped.is_empty() && batch.found.is_empty());
+    // mcopy가 기대는 nnid의 소프트까지 계획에 든다(계획은 읽기만 한다)
+    assert_eq!(batch.fetch.iter().map(|&t| tool.pkg.titles[t].tid).collect::<Vec<_>>(), vec![NNID]);
+    assert!(w.net_log().is_empty());
+    assert_eq!(tool.enable_batch(&batch, &mut plat, &logs).unwrap(), 0);
+    // 받기 → 통신 닫기 → 설치. 겹쳐 돌리지 않는다
+    let log = w.net_log();
+    assert_eq!(log.iter().filter(|l| l.starts_with("GET")).count(), 3, "{log:?}");
+    assert_eq!(&log[3..], &["CLOSE".to_string(), "INSTALL 000400100002C000".to_string()]);
+    for id in ["nnid", "mcopy", "act-language"] {
+        assert_eq!(status(&tool, id), Status::On, "{id}");
+    }
+    assert!(w.downloads().is_empty());
+    let lines = logs.0.borrow().clone();
+    let at = |prefix: &str| lines.iter().position(|l| l.starts_with(prefix)).unwrap_or_else(|| panic!("{prefix}: {lines:?}"));
+    assert!(at("받음: ") < at("(1/2) microSD 관리") && at("(1/2) microSD 관리") < at("설치: ") && at("설치: ") < at("(2/2) 계정 언어"), "{lines:?}");
+    assert!(lines.last().unwrap().starts_with("한꺼번에 켜기를 마쳤습니다(2개)"), "{lines:?}");
+    // 다 켜졌으니 더 표시할 것이 없다
+    assert!(!tool.markable(marks[0]) && tool.recommended_marks().is_empty());
+}
+
+#[test]
+fn a_download_kept_by_a_stopped_run_is_used_by_the_next_run_without_restarting() {
+    let (w, _) = nus_world();
+    let (mut tool, mut plat) = w.tool("s");
+    let nnid = features(&tool, &["nnid"]);
+    let batch = tool.plan_batch(&nnid, &mut plat, &Quiet); // SD의 CIA 목록을 훑어 둔다(비어 있음)
+    assert_eq!(tool.state.cias.as_deref().map(<[_]>::len), Some(0));
+    w.flag("http-status");
+    put(&join(&w.console, "http-status"), b"503");
+    assert!(tool.enable_batch(&batch, &mut plat, &Quiet).is_err());
+    assert!(tool.state.cias.is_none()); // 받다가 멈추면 훑어 둔 목록을 버린다
+    util::remove_file(&join(&w.console, "http-status")).unwrap();
+    // 멈추기 전에 끝까지 받아 둔 파일이 있는 것과 같다(다른 도구 인스턴스로 받아 둠)
+    let (other, mut other_plat) = w.tool("s");
+    let title = &other.pkg.titles[other.pkg.find_title(NNID).unwrap()];
+    crate::core::cdn::download(&w.sd, &[title], &mut other_plat, &Quiet).unwrap();
+    w.net_log();
+    // 같은 도구로 다시 하면: SD를 다시 훑어 남은 파일을 찾고, 서버에 묻지 않고 확인한 뒤 설치한다
+    let batch = tool.plan_batch(&nnid, &mut plat, &Quiet);
+    assert!(batch.fetch.is_empty() && batch.found.len() == 1, "{batch:?}");
+    tool.enable_batch(&batch, &mut plat, &Quiet).unwrap();
+    assert_eq!(w.net_log(), vec!["INSTALL 000400100002C000".to_string()]);
+    assert_eq!(status(&tool, "nnid"), Status::On);
+}
+
+#[test]
+fn batch_leaves_out_what_cannot_be_obtained_and_says_why() {
+    let w = World::new(); // 서버에서 받을 수 있는 타이틀이 없다(원본 해시 없음)
+    let (mut tool, mut plat) = w.tool("s");
+    let marks = features(&tool, &["nnid", "act-language"]);
+    let batch = tool.plan_batch(&marks, &mut plat, &Quiet);
+    assert_eq!(ids(&tool, &batch.features), vec!["act-language"]);
+    assert_eq!(batch.skipped.len(), 1);
+    assert!(batch.skipped[0].1.contains("CIA 파일이 SD 카드에 없습니다"), "{}", batch.skipped[0].1);
+    tool.enable_batch(&batch, &mut plat, &Quiet).unwrap();
+    assert_eq!(status(&tool, "act-language"), Status::On);
+    assert_eq!(status(&tool, "nnid"), Status::Blocked);
+    // 켜진 기능과 이 본체에서 못 쓰는 기능은 다시 계획해도 빠진다
+    let again = tool.plan_batch(&marks, &mut plat, &Quiet);
+    assert!(again.features.is_empty());
+    assert!(again.skipped.iter().any(|(i, why)| tool.pkg.features[*i].id == "act-language" && why.contains("이미 켜져")));
+    // 구형 본체: New 3DS 전용은 표시할 수 없고 권장 표시에도 들지 않는다
+    let mut old = Tool::new(Env::new(&w.sd, "s"), Package::load(&w.pkg).unwrap(), true, false);
+    old.scan(&mut plat, false, &Quiet).unwrap();
+    assert!(!old.markable(old.pkg.find_feature("mcopy").unwrap()));
+}
+
+#[test]
+fn batch_stops_at_a_failure_and_keeps_what_was_already_done() {
+    // 받기에서 실패: 본체도 패치도 그대로다(먼저 켤 차례였던 기능도 켜지 않는다)
+    let (w, _) = nus_world();
+    w.flag("http-status");
+    put(&join(&w.console, "http-status"), b"503");
+    let (mut tool, mut plat) = w.tool("s");
+    let marks = features(&tool, &["act-language", "mcopy"]);
+    let batch = tool.plan_batch(&marks, &mut plat, &Quiet);
+    let error = tool.enable_batch(&batch, &mut plat, &Quiet).unwrap_err();
+    assert!(error.text().contains("HTTP 503"), "{}", error.text());
+    assert_eq!(status(&tool, "act-language"), Status::Off);
+    assert_eq!(plat.title_version(Media::Nand, NNID), None);
+    let log = w.net_log();
+    assert_eq!(log.iter().filter(|l| l.starts_with("GET")).count(), 1, "{log:?}"); // 한 번 묻고 멈춘다
+    assert!(!log.iter().any(|l| l.starts_with("INSTALL")), "{log:?}");
+
+    // 둘째 기능의 설치에서 실패(SD의 CIA가 손상됨): 첫째 기능은 켜진 채 남고, 어느 기능에서 멈췄는지 알린다
+    let w = World::new();
+    let mut data = plain_cia(NNID, 3072, &[(0, vec![5u8; 3000])]);
+    let at = data.len() - 100;
+    data[at] ^= 1;
+    put(&format!("{}/cias/nnid.cia", w.sd), &data);
+    let (mut tool, mut plat) = w.tool("s");
+    let marks = features(&tool, &["act-language", "nnid"]);
+    let batch = tool.plan_batch(&marks, &mut plat, &Quiet);
+    assert_eq!(ids(&tool, &batch.features), vec!["act-language", "nnid"]);
+    let error = tool.enable_batch(&batch, &mut plat, &Quiet).unwrap_err();
+    assert!(error.text().starts_with("닌텐도 네트워크 ID 설정: "), "{}", error.text());
+    assert_eq!(status(&tool, "act-language"), Status::On);
+    assert_eq!(plat.title_version(Media::Nand, NNID), None);
+    assert!(tool.markable(marks[1])); // 고친 뒤 다시 할 수 있게 표시할 수 있는 채로 남는다
+
+    // 멈춤(B): 다음 기능으로 넘어가지 않는다
+    struct Stop;
+    impl Report for Stop {
+        fn log(&self, _: &str) {}
+        fn step(&self, _: &str) {}
+        fn progress(&self, _: u64, _: u64) {}
+        fn cancelled(&self) -> bool {
+            true
+        }
+    }
+    let w = World::new();
+    let (mut tool, mut plat) = w.tool("s");
+    let batch = tool.plan_batch(&features(&tool, &["act-language"]), &mut plat, &Quiet);
+    assert!(matches!(tool.enable_batch(&batch, &mut plat, &Stop), Err(Fail::Cancelled)));
+    assert_eq!(status(&tool, "act-language"), Status::Off);
+}
+
+// ── 공존 대상(사용자가 따로 설치한 다른 프로젝트: 닌텐도 존의 SatellaZone) ─────────────────────────
+
+const ZONE: u64 = 0x0004001000020B00;
+const ZONE_MSG: &str = "romfs/messages/US_English/mars.msbt";
+const ZONE_PAGE: &str = "romfs/www/ko/offline.html";
+const ZONE_DETECT: &str = "romfs/www/SatellaZone/index.html";
+const KO_MSG: &[u8] = b"korean messages";
+const KO_PAGE: &[u8] = b"korean offline page";
+const SZ_PAGE: &[u8] = b"korean offline page with an entrance to the pack";
+const THEIRS_LITE: &[u8] = b"their messages (lite)";
+const MERGED_LITE: &[u8] = b"korean messages fitted to lite";
+const THEIRS_HQ: &[u8] = b"their messages (hq)";
+const MERGED_HQ: &[u8] = b"korean messages fitted to hq, longer";
+
+impl World {
+    /// 닌텐도 존 모듈(문구·페이지 파일)과 공존 대상, 그 기능을 패키지에 더한다.
+    fn add_zone(&self) {
+        let index_path = join(&self.pkg, "index.txt");
+        let mut index = String::from_utf8(get(&index_path)).unwrap();
+        let file = |path: &str, data: &[u8]| {
+            put(&format!("{}/files/nintendo-zone/{path}", self.pkg), data);
+            format!("F {} {} {path}\n", data.len(), hex(&sha256(data)))
+        };
+        let alt = |theirs: Option<&[u8]>, data: &[u8], path: &str| {
+            put(&format!("{}/alt/nintendo-zone/{}", self.pkg, hex(&sha256(data))), data);
+            let theirs = theirs.map_or("-".to_string(), |t| hex(&sha256(t)));
+            format!("a {theirs} {} {} {path}\n", data.len(), hex(&sha256(data)))
+        };
+        index += &format!("M nintendo-zone {ZONE:016X} {ZONE:016X} 1034 N 닌텐도 존\n");
+        index += &file(ZONE_MSG, KO_MSG);
+        index += &file(ZONE_PAGE, KO_PAGE);
+        index += &format!("x {ZONE_DETECT} SatellaZone\n");
+        index += &alt(None, SZ_PAGE, ZONE_PAGE);
+        index += &alt(Some(THEIRS_LITE), MERGED_LITE, ZONE_MSG);
+        index += &alt(Some(THEIRS_HQ), MERGED_HQ, ZONE_MSG);
+        index += "E zone-patch - 닌텐도 존 뷰어\nP nintendo-zone -\n";
+        put(&index_path, index.as_bytes());
+        self.title(Media::Nand, ZONE, 1034);
+    }
+
+    /// 사용자가 SatellaZone을 설치한다(그쪽 페이지와, 우리와 겹치는 문구 파일).
+    fn install_satellazone(&self, messages: &[u8]) {
+        put(&self.luma(ZONE, ZONE_DETECT), b"<html>their start page</html>");
+        put(&self.luma(ZONE, "romfs/www/SatellaZone/media/a.moflex"), b"their video");
+        put(&self.luma(ZONE, ZONE_MSG), messages);
+    }
+
+    fn zone_sidecar(&self) -> String {
+        self.luma(ZONE, &format!("{ZONE_MSG}.before-k3ee"))
+    }
+}
+
+fn zone_status(w: &World, stamp: &str, deep: bool) -> Status {
+    let (mut tool, mut plat) = w.tool(stamp);
+    if deep {
+        tool.scan(&mut plat, true, &Quiet).unwrap();
+    }
+    status(&tool, "zone-patch")
+}
+
+#[test]
+fn companion_installed_first_is_kept_aside_and_restored_byte_for_byte() {
+    let w = World::new();
+    w.add_zone();
+    w.install_satellazone(THEIRS_LITE);
+    let (mut tool, mut plat) = w.tool("s1");
+    // 그쪽 파일만 있는 자리는 켠 것으로 세지 않는다
+    assert_eq!(status(&tool, "zone-patch"), Status::Off);
+    let zone = tool.pkg.find_module("nintendo-zone").unwrap();
+    assert!(tool.state.mods[zone].companion);
+    assert_eq!(enable(&mut tool, &mut plat, "zone-patch").unwrap(), 0);
+    assert_eq!(status(&tool, "zone-patch"), Status::On);
+    assert_eq!(get(&w.luma(ZONE, ZONE_MSG)), MERGED_LITE);
+    assert_eq!(get(&w.zone_sidecar()), THEIRS_LITE);
+    assert_eq!(get(&w.luma(ZONE, ZONE_PAGE)), SZ_PAGE);
+    assert_eq!(zone_status(&w, "s2", false), Status::On);
+    assert_eq!(zone_status(&w, "s3", true), Status::On);
+
+    // 끄면 그쪽 파일이 바이트 그대로 제자리에 돌아오고, 그쪽의 다른 파일은 건드리지 않는다
+    let (mut tool, _plat) = w.tool("s4");
+    tool.remove_all(&Quiet).unwrap();
+    assert_eq!(status(&tool, "zone-patch"), Status::Off);
+    assert_eq!(get(&w.luma(ZONE, ZONE_MSG)), THEIRS_LITE);
+    assert!(!util::exists(&w.zone_sidecar()));
+    assert!(!util::exists(&w.luma(ZONE, ZONE_PAGE)));
+    assert!(!util::exists(&w.luma(ZONE, ".k3ee-manifest.json")));
+    assert!(util::exists(&w.luma(ZONE, ZONE_DETECT)) && util::exists(&w.luma(ZONE, "romfs/www/SatellaZone/media/a.moflex")));
+}
+
+#[test]
+fn companion_installed_updated_and_removed_after_enable_is_followed_by_repair() {
+    let w = World::new();
+    w.add_zone();
+    let (mut tool, mut plat) = w.tool("s1");
+    enable(&mut tool, &mut plat, "zone-patch").unwrap();
+    assert_eq!((get(&w.luma(ZONE, ZONE_MSG)), get(&w.luma(ZONE, ZONE_PAGE))), (KO_MSG.to_vec(), KO_PAGE.to_vec()));
+
+    // 켠 뒤에 SatellaZone을 설치했다(우리 문구 파일을 덮어씀): 손볼 곳으로 보이고, 점검하면 그쪽 파일을 보관하고 맞춘다
+    w.install_satellazone(THEIRS_HQ);
+    let (mut tool, mut plat) = w.tool("s2");
+    assert_eq!(status(&tool, "zone-patch"), Status::Partial);
+    assert_eq!(tool.repair(&mut plat, &Quiet).unwrap(), 0);
+    assert_eq!(status(&tool, "zone-patch"), Status::On);
+    assert_eq!(get(&w.luma(ZONE, ZONE_MSG)), MERGED_HQ);
+    assert_eq!(get(&w.zone_sidecar()), THEIRS_HQ);
+    assert_eq!(get(&w.luma(ZONE, ZONE_PAGE)), SZ_PAGE);
+
+    // 그쪽을 다른 판으로 다시 설치했다: 새 파일을 보관본으로 삼는다(옛 보관본은 이번 실행의 백업 폴더로)
+    put(&w.luma(ZONE, ZONE_MSG), THEIRS_LITE);
+    let (mut tool, mut plat) = w.tool("s3");
+    assert_eq!(status(&tool, "zone-patch"), Status::Partial);
+    tool.repair(&mut plat, &Quiet).unwrap();
+    assert_eq!(get(&w.luma(ZONE, ZONE_MSG)), MERGED_LITE);
+    assert_eq!(get(&w.zone_sidecar()), THEIRS_LITE);
+    assert_eq!(get(&format!("{}/k3ee/backup/s3/luma/titles/{ZONE:016X}/{ZONE_MSG}.before-k3ee", w.sd)), THEIRS_HQ);
+
+    // 그쪽을 지웠다(시작 페이지 폴더를 지움): 점검하면 표준 한국어 파일로 돌아가고 낡은 보관본을 치운다
+    util::remove_tree(&w.luma(ZONE, "romfs/www/SatellaZone")).unwrap();
+    let (mut tool, mut plat) = w.tool("s4");
+    assert_eq!(status(&tool, "zone-patch"), Status::Partial);
+    tool.repair(&mut plat, &Quiet).unwrap();
+    assert_eq!(status(&tool, "zone-patch"), Status::On);
+    assert_eq!((get(&w.luma(ZONE, ZONE_MSG)), get(&w.luma(ZONE, ZONE_PAGE))), (KO_MSG.to_vec(), KO_PAGE.to_vec()));
+    assert!(!util::exists(&w.zone_sidecar()));
+}
+
+#[test]
+fn unknown_companion_release_keeps_its_own_file() {
+    let w = World::new();
+    w.add_zone();
+    let theirs: &[u8] = b"their messages from a release this package does not know";
+    w.install_satellazone(theirs);
+    let (mut tool, mut plat) = w.tool("s1");
+    let logs = Logs::default();
+    let index = tool.pkg.find_feature("zone-patch").unwrap();
+    assert_eq!(tool.enable(index, &mut plat, &logs).unwrap(), 0);
+    assert!(logs.0.borrow().iter().any(|l| l.contains("그쪽 파일을 그대로")), "{:?}", logs.0.borrow());
+    assert_eq!(status(&tool, "zone-patch"), Status::On);
+    assert_eq!(get(&w.luma(ZONE, ZONE_MSG)), theirs);
+    assert!(!util::exists(&w.zone_sidecar()));
+    assert_eq!(get(&w.luma(ZONE, ZONE_PAGE)), SZ_PAGE);
+    assert_eq!(zone_status(&w, "s2", true), Status::On);
+    let (mut tool, _plat) = w.tool("s3");
+    tool.disable(index, &Quiet).unwrap();
+    assert_eq!(status(&tool, "zone-patch"), Status::Off);
+    assert_eq!(get(&w.luma(ZONE, ZONE_MSG)), theirs);
+    assert!(!util::exists(&w.luma(ZONE, ZONE_PAGE)));
+}
+
+// ── 다른 프로젝트에 양보하는 경로(BadgeCade의 studio-stamp가 받는 배지 뽑기 센터 모델, docs/TESTING.md T63 7번) ──────
+
+const BADGE: u64 = 0x0004000000153500;
+const SEAL: &str = "romfs/region_USA/model/CrObSealNew.bch.szs";
+const SEAL_DETECT: &str = "romfs/region_common/model/CrObSealNew.bch.szs";
+const KO_SEAL: &[u8] = b"korean seal model";
+const KO_TALK: &[u8] = b"korean talk picture";
+const BC_SEAL: &[u8] = b"their studio stamp seal model";
+
+impl World {
+    fn add_badge(&self) {
+        let index_path = join(&self.pkg, "index.txt");
+        let mut index = String::from_utf8(get(&index_path)).unwrap();
+        let file = |path: &str, data: &[u8]| {
+            put(&format!("{}/files/badge/{path}", self.pkg), data);
+            format!("F {} {} {path}\n", data.len(), hex(&sha256(data)))
+        };
+        index += &format!("M badge {BADGE:016X} {BADGE:016X} 5136 S 배지 뽑기 센터\n");
+        index += &file(SEAL, KO_SEAL);
+        index += &file("romfs/region_USA/talkpic/desk.sarc.szs", KO_TALK);
+        index += &format!("x {SEAL_DETECT} BadgeCade studio-stamp\nh {SEAL}\n");
+        index += "E badge - 배지 뽑기 센터\nP badge -\n";
+        put(&index_path, index.as_bytes());
+        self.title(Media::Sd, BADGE, 5136);
+    }
+
+    /// BadgeCade의 studio-stamp 켜기·끄기(그쪽 동작: 두 모델 파일을 받아 덮어쓰고, 끌 때 지운다)
+    fn studio_stamp(&self, on: bool) {
+        for path in [SEAL, SEAL_DETECT] {
+            if on {
+                put(&self.luma(BADGE, path), BC_SEAL);
+            } else {
+                std::fs::remove_file(self.luma(BADGE, path)).unwrap();
+            }
+        }
+    }
+}
+
+#[test]
+fn a_yielded_path_uses_their_file_whichever_comes_first() {
+    // 그쪽이 먼저: 그쪽 모델을 그대로 두고 나머지만 올린다
+    let w = World::new();
+    w.add_badge();
+    w.studio_stamp(true);
+    let (mut tool, mut plat) = w.tool("s1");
+    assert_eq!(enable(&mut tool, &mut plat, "badge").unwrap(), 0);
+    assert_eq!(status(&tool, "badge"), Status::On);
+    assert_eq!(get(&w.luma(BADGE, SEAL)), BC_SEAL);
+    assert_eq!(get(&w.luma(BADGE, "romfs/region_USA/talkpic/desk.sarc.szs")), KO_TALK);
+    assert_eq!(zone_like_status(&w, "s2", true), Status::On);
+    // 그쪽을 끄면(그쪽 파일을 지움) 우리 모델이 빠진 것으로 보이고, 손보면 우리 것을 둔다
+    w.studio_stamp(false);
+    let (mut tool, mut plat) = w.tool("s3");
+    assert_eq!(status(&tool, "badge"), Status::Partial);
+    assert_eq!(tool.repair(&mut plat, &Quiet).unwrap(), 0);
+    assert_eq!(get(&w.luma(BADGE, SEAL)), KO_SEAL);
+
+    // 우리가 먼저: 그쪽이 덮어써도 손볼 곳이 아니고, 손보거나 꺼도 그쪽 파일을 바꾸거나 지우지 않는다(충돌도 아니다)
+    w.studio_stamp(true);
+    let (mut tool, mut plat) = w.tool("s4");
+    assert_eq!(status(&tool, "badge"), Status::On);
+    let logs = Logs::default();
+    assert_eq!(tool.repair(&mut plat, &logs).unwrap(), 0);
+    assert_eq!(get(&w.luma(BADGE, SEAL)), BC_SEAL);
+    let (mut tool, _plat) = w.tool("s5");
+    let index = tool.pkg.find_feature("badge").unwrap();
+    assert_eq!(tool.disable(index, &Quiet).unwrap(), 0);
+    assert_eq!(status(&tool, "badge"), Status::Off);
+    assert_eq!((get(&w.luma(BADGE, SEAL)), get(&w.luma(BADGE, SEAL_DETECT))), (BC_SEAL.to_vec(), BC_SEAL.to_vec()));
+    assert!(!util::exists(&w.luma(BADGE, "romfs/region_USA/talkpic/desk.sarc.szs")));
+
+    // 손보기 없이 바로 꺼도(매니페스트에 우리 모델이 적힌 채) 그쪽 파일은 남기고 충돌로 세지 않는다
+    let w = World::new();
+    w.add_badge();
+    let (mut tool, mut plat) = w.tool("s1");
+    enable(&mut tool, &mut plat, "badge").unwrap();
+    w.studio_stamp(true);
+    let (mut tool, _plat) = w.tool("s2");
+    let index = tool.pkg.find_feature("badge").unwrap();
+    let logs = Logs::default();
+    assert_eq!(tool.disable(index, &logs).unwrap(), 0, "{:?}", logs.0.borrow());
+    assert_eq!(get(&w.luma(BADGE, SEAL)), BC_SEAL);
+    assert!(logs.0.borrow().iter().any(|l| l.contains("BadgeCade studio-stamp의 파일")), "{:?}", logs.0.borrow());
+}
+
+fn zone_like_status(w: &World, stamp: &str, deep: bool) -> Status {
+    let (mut tool, mut plat) = w.tool(stamp);
+    if deep {
+        tool.scan(&mut plat, true, &Quiet).unwrap();
+    }
+    status(&tool, "badge")
+}
+
+#[test]
+fn companion_lines_are_checked() {
+    let base = "k3ee-pkg 1\nbuild x\n! 1 1 1 1\nM z 0004001000020B00 0004001000020B00 1034 N 존\n\
+F 3 1111111111111111111111111111111111111111111111111111111111111111 romfs/a.bin\nx romfs/www/S/index.html SatellaZone\n";
+    let sha = "2222222222222222222222222222222222222222222222222222222222222222";
+    let ok = format!("{base}a - 4 {sha} romfs/a.bin\n");
+    let pkg = Package::parse("pkg", &ok).unwrap();
+    let c = pkg.modules[0].companion.as_ref().unwrap();
+    assert_eq!((c.name.as_str(), c.detect.as_str(), c.alts.len()), ("SatellaZone", "romfs/www/S/index.html", 1));
+    assert!(!c.adopts("romfs/a.bin"));
+    assert_eq!(pkg.alt_path(&pkg.modules[0], &c.alts[0]), format!("pkg/alt/z/{sha}"));
+    assert!(Package::parse("pkg", &format!("{base}a - 4 {sha} romfs/b.bin\n")).is_err()); // 모듈에 없는 파일
+    assert!(Package::parse("pkg", &format!("{ok}a - 4 {sha} romfs/a.bin\n")).is_err()); // 같은 조건 두 번
+    assert!(Package::parse("pkg", &format!("{ok}a {sha} 4 {sha} romfs/a.bin\n")).is_err()); // 언제나와 조건부를 섞음
+    assert!(Package::parse("pkg", &format!("{base}x romfs/other.html Other\n")).is_err()); // 공존 대상은 모듈마다 하나
+    assert!(Package::parse("pkg", &base.replace("x romfs/www", "x ../www")).is_err());
+    // 양보하는 경로: 모듈 파일이어야 하고, 두 번 적거나 바꿔 쓸 파일(a 줄)과 겹치면 안 된다
+    let yielded = Package::parse("pkg", &format!("{base}h romfs/a.bin\n")).unwrap();
+    assert!(yielded.modules[0].companion.as_ref().unwrap().yields("romfs/a.bin"));
+    assert!(Package::parse("pkg", &format!("{base}h romfs/b.bin\n")).is_err());
+    assert!(Package::parse("pkg", &format!("{base}h romfs/a.bin\nh romfs/a.bin\n")).is_err());
+    assert!(Package::parse("pkg", &format!("{ok}h romfs/a.bin\n")).is_err());
+    assert!(Package::parse("pkg", &format!("{base}h romfs/a.bin\na - 4 {sha} romfs/a.bin\n")).is_err());
+}
+
+// ── 우리 코드 패치가 있어야 Luma가 romfs를 쓰는 타이틀(전자 설명서 뷰어, docs/TESTING.md T64) ──────
+
+const MANUAL: u64 = 0x000400300000AC02;
+const MANUAL_FILE: &str = "romfs/k3/00027000";
+const KO_MANUAL: &[u8] = b"korean manual pages";
+const FRAG_HOOK: &[(u32, u8)] = &[(0x2F7D0, 0xE9), (0x2F7D1, 0x2D)];
+
+impl World {
+    fn add_manual(&self) {
+        let index_path = join(&self.pkg, "index.txt");
+        let mut index = String::from_utf8(get(&index_path)).unwrap();
+        let data = ips(FRAG_HOOK);
+        put(&format!("{}/frags/manual/all.ips", self.pkg), &data);
+        put(&format!("{}/files/manual/{MANUAL_FILE}", self.pkg), KO_MANUAL);
+        index += &format!("M manual {MANUAL:016X} {MANUAL:016X} 6144 N 전자 설명서 뷰어\n");
+        index += &format!("F {} {} {MANUAL_FILE}\n", KO_MANUAL.len(), hex(&sha256(KO_MANUAL)));
+        index += &format!("G all {} {}\nr all\n", data.len(), hex(&sha256(&data)));
+        index += "E manual - 전자 설명서 한글화\nP manual *\n";
+        put(&index_path, index.as_bytes());
+        self.title(Media::Nand, MANUAL, 6144);
+    }
+}
+
+#[test]
+fn romfs_that_needs_our_code_is_never_left_without_it() {
+    let w = World::new();
+    w.add_manual();
+    let (mut tool, mut plat) = w.tool("s1");
+    assert_eq!(tool.pkg.modules[tool.pkg.find_module("manual").unwrap()].romfs_hook, 1);
+    enable(&mut tool, &mut plat, "manual").unwrap();
+    assert_eq!(status(&tool, "manual"), Status::On);
+    assert_eq!(get(&w.luma(MANUAL, "code.ips")), ips(FRAG_HOOK));
+
+    // 끌 때 치우지 못하는 파일(다른 프로젝트의 것)이 romfs에 남으면 코드 패치는 남긴다
+    put(&w.luma(MANUAL, "romfs/k3/theirs.bin"), b"another project");
+    let index = tool.pkg.find_feature("manual").unwrap();
+    let logs = Logs::default();
+    assert_eq!(tool.disable(index, &logs).unwrap(), 1);
+    assert!(!util::exists(&w.luma(MANUAL, MANUAL_FILE)));
+    assert_eq!(get(&w.luma(MANUAL, "code.ips")), ips(FRAG_HOOK));
+    assert!(logs.0.borrow().iter().any(|l| l.starts_with("남김") && l.contains("code.ips")), "{:?}", logs.0.borrow());
+    let st = &tool.state.feats[index];
+    assert_eq!((st.status, st.held, st.reason.as_str()), (Status::Partial, true, crate::core::feature::HELD_TEXT));
+    // 점검·손보기는 사용자가 끈 기능을 다시 켜지 않는다
+    tool.repair(&mut plat, &Quiet).unwrap();
+    assert!(!util::exists(&w.luma(MANUAL, MANUAL_FILE)));
+
+    // 그 파일이 없어지면 그때 뺀다
+    std::fs::remove_file(w.luma(MANUAL, "romfs/k3/theirs.bin")).unwrap();
+    let (mut tool, _plat) = w.tool("s2");
+    let index = tool.pkg.find_feature("manual").unwrap();
+    assert_eq!(tool.disable(index, &Quiet).unwrap(), 0);
+    assert!(!util::exists(&format!("{}/luma/titles/{MANUAL:016X}", w.sd)));
+}
+
+#[test]
+fn romfs_is_not_written_when_the_hook_fragment_cannot_go_in() {
+    let w = World::new();
+    w.add_manual();
+    put(&w.luma(MANUAL, "code.ips"), &ips(&[(0x2F7D0, 0x11)])); // 다른 프로젝트가 같은 자리를 다르게 고친다
+    let (mut tool, mut plat) = w.tool("s");
+    let index = tool.pkg.find_feature("manual").unwrap();
+    let logs = Logs::default();
+    assert_eq!(tool.enable(index, &mut plat, &logs).unwrap(), 1);
+    assert!(!util::exists(&w.luma(MANUAL, MANUAL_FILE)), "코드 패치 없이 romfs만 올리면 설명서를 열 때 Luma가 멈춘다");
+    assert_eq!(get(&w.luma(MANUAL, "code.ips")), ips(&[(0x2F7D0, 0x11)]));
+    assert!(logs.0.borrow().iter().any(|l| l.starts_with("보류") && l.contains("교체 파일")), "{:?}", logs.0.borrow());
+}
+
+#[test]
+fn romfs_left_without_its_code_is_shown_and_repaired() {
+    let w = World::new();
+    w.add_manual();
+    let (mut tool, mut plat) = w.tool("s1");
+    enable(&mut tool, &mut plat, "manual").unwrap();
+    // 누가 code.ips만 지웠다(다른 앱, 손으로)
+    std::fs::remove_file(w.luma(MANUAL, "code.ips")).unwrap();
+    let (mut tool, mut plat) = w.tool("s2");
+    let st = &tool.state.feats[tool.pkg.find_feature("manual").unwrap()];
+    assert_eq!((st.status, st.unhooked), (Status::Partial, true));
+    assert_eq!(st.reason, crate::core::feature::UNHOOKED_TEXT);
+    tool.repair(&mut plat, &Quiet).unwrap();
+    assert_eq!(status(&tool, "manual"), Status::On);
+    assert_eq!(get(&w.luma(MANUAL, "code.ips")), ips(FRAG_HOOK));
+
+    // 기록까지 사라져 켠 적이 없는 것으로 보여도 같다(romfs만 남은 상태는 손볼 것으로 보인다)
+    std::fs::remove_file(w.luma(MANUAL, "code.ips")).unwrap();
+    std::fs::remove_file(w.luma(MANUAL, ".k3ee-manifest.json")).unwrap();
+    let (mut tool, mut plat) = w.tool("s3");
+    let st = &tool.state.feats[tool.pkg.find_feature("manual").unwrap()];
+    assert_eq!((st.status, st.enabled, st.unhooked), (Status::Partial, false, true));
+    tool.repair(&mut plat, &Quiet).unwrap();
+    assert_eq!(status(&tool, "manual"), Status::On);
+    assert_eq!(get(&w.luma(MANUAL, MANUAL_FILE)), KO_MANUAL);
+}
+
+#[test]
+fn romfs_hook_lines_are_checked() {
+    let base = "k3ee-pkg 1\nbuild x\n! 1 1 1 1\nM v 000400300000AC02 000400300000AC02 6144 N 뷰어\n\
+G all 9 1111111111111111111111111111111111111111111111111111111111111111\n";
+    assert_eq!(Package::parse("pkg", &format!("{base}r all\n")).unwrap().modules[0].romfs_hook, 1);
+    assert!(Package::parse("pkg", &format!("{base}r none\n")).is_err()); // 없는 조각
+    assert!(Package::parse("pkg", &format!("{base}r all\nr all\n")).is_err()); // 두 번
+    assert!(Package::parse("pkg", &format!("{}r all\n", base.replace("N 뷰어\n", "N 뷰어\nS -\n"))).is_err()); // 시스템 모듈
+}

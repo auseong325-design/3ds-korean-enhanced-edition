@@ -43,6 +43,53 @@ def _paragraphs(text: str) -> list[str]:
     return text.split("\n\n")
 
 
+def decide(korean: bytes, theirs: bytes, originals: list[bytes], known: dict[str, dict[str, str]]
+           ) -> tuple[dict[str, str], dict[str, str]]:
+    """그쪽이 바꾼 레이블마다 어떤 한국어를 쓸지 정한다. (판단, 한국어가 없어 그쪽 문구를 그대로 둘 레이블 → 그쪽 문구).
+
+    판단은 `key:<영어 원문 SHA-256 앞 16자리>`(설정 파일의 아는 문구) 또는 `para:<n>`(원문 앞 n문단만 남긴 것 →
+    우리 한국어의 같은 수 문단)이다. 그쪽 문장은 판단에 담기지 않는다.
+    """
+    ours = read_msbt(korean)
+    bases = [read_msbt(o) for o in originals]
+    decisions: dict[str, str] = {}
+    kept: dict[str, str] = {}
+    for label, text in read_msbt(theirs).items():
+        if label not in ours or any(b.get(label) == text for b in bases):
+            continue                                   # 닌텐도 원문 그대로인 레이블 — 한국어 그대로
+        if text_key(text) in known.get(label, {}):
+            decisions[label] = f"key:{text_key(text)}"
+            continue
+        n = len(_paragraphs(text))
+        if any(n < len(paras) and paras[:n] == _paragraphs(text) and n <= len(_paragraphs(ours[label]))
+               for paras in (_paragraphs(b.get(label, "")) for b in bases)):
+            decisions[label] = f"para:{n}"             # 원문의 앞 문단만 남긴 것
+            continue
+        kept[label] = text
+    return decisions, kept
+
+
+def apply_decisions(korean: bytes, decisions: dict[str, str], known: dict[str, dict[str, str]],
+                    kept: dict[str, str] | None = None) -> bytes:
+    """한국어 MSBT에 판단(decide)대로 한국어를, kept에는 그쪽 문구를 넣는다."""
+    ours = read_msbt(korean)
+    changes: dict[str, str] = {}
+    for label, decision in decisions.items():
+        kind, _, value = decision.partition(":")
+        if kind == "key":
+            ko = known[label][value]
+        elif kind == "para" and value.isdigit() and 0 < int(value) <= len(_paragraphs(ours[label])):
+            ko = "\n\n".join(_paragraphs(ours[label])[:int(value)])
+        else:
+            raise ValueError(f"{label}: 알 수 없는 판단 {decision}")
+        if ko != ours[label]:
+            changes[label] = ko
+    for label, text in (kept or {}).items():
+        if text != ours[label]:
+            changes[label] = text
+    return patch_msbt(korean, changes)
+
+
 def merge_messages(korean: bytes, theirs: bytes, originals: list[bytes], known: dict[str, dict[str, str]]
                    ) -> tuple[bytes, list[str], list[str]]:
     """(새 MSBT, 한국어로 바꾼 레이블, 그쪽 문구를 그대로 둔 레이블).
@@ -50,31 +97,8 @@ def merge_messages(korean: bytes, theirs: bytes, originals: list[bytes], known: 
     korean: 이 프로젝트의 한국어 US_English, theirs: 사용자가 설치한 그쪽 파일,
     originals: 닌텐도 원본 메시지(그쪽이 바탕으로 삼았을 수 있는 US_English·EU_English).
     """
-    ours = read_msbt(korean)
-    them = read_msbt(theirs)
-    bases = [read_msbt(o) for o in originals]
-    changes: dict[str, str] = {}
-    translated: list[str] = []
-    kept: list[str] = []
-    for label, text in them.items():
-        if label not in ours or any(b.get(label) == text for b in bases):
-            continue                                   # 닌텐도 원문 그대로인 레이블 — 한국어 그대로
-        ko = known.get(label, {}).get(text_key(text))
-        if ko is None:
-            for b in bases:                            # 원문의 앞 문단만 남긴 것
-                paras, kparas = _paragraphs(b.get(label, "")), _paragraphs(ours[label])
-                n = len(_paragraphs(text))
-                if n < len(paras) and paras[:n] == _paragraphs(text) and n <= len(kparas):
-                    ko = "\n\n".join(kparas[:n])
-                    break
-        if ko is None:
-            ko = text
-            kept.append(label)
-        else:
-            translated.append(label)
-        if ko != ours[label]:
-            changes[label] = ko
-    return patch_msbt(korean, changes), sorted(translated), sorted(kept)
+    decisions, kept = decide(korean, theirs, originals, known)
+    return apply_decisions(korean, decisions, known, kept), sorted(decisions), sorted(kept)
 
 
 class SatellaZone:
@@ -108,6 +132,18 @@ class SatellaZone:
                 OFFLINE_DST + "offline_mode.gif": _save(img, "offline_mode.gif", b""),
             }
         return self._entry
+
+    def alternates(self, wanted: dict[str, bytes]) -> list[tuple[str, str | None, bytes]]:
+        """본체 도구(apps/k3ee-rs) 패키지용: SatellaZone이 있을 때 바꿔 쓸 파일을 미리 만든다.
+
+        (경로, 그쪽 파일의 SHA-256 또는 None(언제나), 쓸 내용). 문구는 설정 파일 `variants`에 적은 아는 판마다
+        판단(decide)대로 만든 한국어 병합본이다. 그쪽 파일·문장은 담지 않는다. 모르는 판이면 도구가 그쪽 파일을 그대로 둔다.
+        """
+        out: list[tuple[str, str | None, bytes]] = [(rel, None, data) for rel, data in self.entry_page().items() if rel in wanted]
+        if MESSAGES in wanted:
+            for digest, variant in self.cfg["variants"].items():
+                out.append((MESSAGES, digest, apply_decisions(wanted[MESSAGES], variant["labels"], self.cfg["messages"])))
+        return out
 
     def overrides(self, wanted: dict[str, bytes], theirs: dict[str, bytes]) -> tuple[dict[str, bytes], list[str]]:
         """SatellaZone이 있을 때 바꿔 쓸 파일과 알릴 말. wanted: 이 프로젝트의 원래 파일, theirs: 그쪽 보관본."""

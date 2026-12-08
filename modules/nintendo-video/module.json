@@ -1,0 +1,20 @@
+{
+  "name": "nintendo-video",
+  "summary": "닌텐도 비디오(일본판 v3072, 사용자가 가진 원본을 설치): 앱 문구(message/JP/EasterWorld.msbt)와 시작 로고 아래 줄(logo.arc의 logo_jp)을 한국어로 바꾼다. 코드 패치 없음",
+  "status": "문구·로고 완료, 에뮬레이터 확인 전, 실기 미검증. 영상 서비스(SpotPass)는 끝나 목록은 비어 있다(docs/NINTENDO_VIDEO.md)",
+  "title_id": "000400000004A900",
+  "version": 3072,
+  "code_sha256": "7f8ed66ec7095654859a125f859df2216d14ebb4c51cfd10659ee53d5a43c9b4",
+  "no_code_patch": "일본판은 본체 언어와 상관없이 rom:/message/JP/EasterWorld.msbt 하나만 읽고(코드의 문구 경로 문자열이 그것뿐), 글자는 본체 공유 글꼴로 그린다. 그래서 그 파일과 로고 그림만 바꾼다(docs/NINTENDO_VIDEO.md 5절)",
+  "strings": [
+    {
+      "file": "message/JP/EasterWorld.msbt",
+      "source": "strings/EasterWorld.json"
+    }
+  ],
+  "generated": [
+    {
+      "builder": "k3ee.nintendo_video:romfs_files"
+    }
+  ]
+}

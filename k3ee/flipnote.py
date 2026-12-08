@@ -73,4 +73,25 @@ def romfs_files(romfs: Path) -> dict[str, bytes]:
     for name in ARCHIVES:
         rel = f"{FOLDER}/{name}.blz"
         out[rel] = localize_archive((romfs / rel).read_bytes(), load_strings(name))
+    from .flipnote_title import PACK, korean_pack       # 타이틀 로고 ｢플립노트 스튜디오｣(k3ee/flipnote_title.py)
+
+    out[PACK] = korean_pack((romfs / PACK).read_bytes())
+    return out
+
+
+def romfs_files_jpn(romfs: Path) -> dict[str, bytes]:
+    """한국 본체에서 일본판이 읽는 순정 이름 그대로 앱 자료를 교체한다."""
+    from .flipnote_title import PACK, japanese_reference_pack
+    from .regional_reference import reference_file
+
+    extra = ROOT / "modules" / "flipnote-jpn" / "strings"
+    out = {}
+    for name in ARCHIVES:
+        table = load_strings(name)
+        for member, labels in load_strings(name, extra.parent).items():
+            table.setdefault(member, {}).update(labels)
+        rel = f"messageData/JP_Japanese/{name}.blz"
+        out[rel] = localize_archive((romfs / rel).read_bytes(), table)
+    pack = "TexturePack/JP/JPTexturePack.blz"
+    out[pack] = japanese_reference_pack((romfs / pack).read_bytes(), reference_file("flipnote-jpn", "romfs", PACK))
     return out

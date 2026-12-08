@@ -31,11 +31,17 @@ def source_cia(root: Path, env_var: str = "K3EE_CIA_DIR") -> Path:
     import json
     import os
 
+    from .paths import DUMPS
+
     info = json.loads((root / "info.json").read_text("utf8"))
     folder = Path(os.environ.get(env_var, Path.home() / "Downloads"))
     path = folder / info["source"]
     if not path.exists():
-        raise FileNotFoundError(f"원본 CIA가 없음: {path}")
+        # 소유자가 준 CIA를 workspace/dumps/<지역>/로 옮겨 둔 경우(2군 앱, 2026-11-29~)
+        found = sorted(DUMPS.glob(f"*/{info['source']}"))
+        if not found:
+            raise FileNotFoundError(f"원본 CIA가 없음: {path} (workspace/dumps/*/에도 없음)")
+        path = found[0]
     digest = hashlib.sha256()
     with path.open("rb") as stream:
         for block in iter(lambda: stream.read(1 << 22), b""):
@@ -212,15 +218,17 @@ def encrypt_ncch_like(plain: bytes, original_header: bytes) -> bytes:
     HOME 메뉴 배너가 안 뜨고 Luma loader가 .code를 못 읽어 멈췄다(TESTING T22, 2026-11-29). SD 타이틀(광장 업데이트)은
     SD 암호 층을 거쳐 이 버그를 피한다. 그래서 NAND에 들어가는 NCCH는 원본처럼 암호화해 둔다.
 
-    지원: crypto method 0(키슬롯 0x2C), 고정 키·시드 없음. 머리의 해시들은 평문 기준이라 plain 것을 그대로 쓰고, 플래그만 원본으로 돌린다.
+    지원: 고정 키·시드를 쓰지 않는 버전 0/2 NCCH. RomFS와 ExeFS의 icon·banner 외 파일은 선행 판에 맞는 보조 키슬롯을 쓴다.
+    머리의 해시들은 평문 기준이라 plain 것을 그대로 쓰고, 플래그만 원본으로 돌린다.
     머리의 서명(앞 0x100)은 plain 것을 쓰므로 키Y도 plain 머리에서 읽는다(원본 서명을 그대로 둔 NCCH라면 원본과 같다).
     """
     from pyctr.crypto import CryptoEngine, Keyslot
+    from pyctr.type.ncch import extra_cryptoflags
 
     from k3ee.paths import ensure_boot9
 
     flags = original_header[0x188:0x190]
-    if flags[7] & 0x4 or flags[7] & 0x1 or flags[7] & 0x20 or flags[3] != 0:
+    if flags[7] & 0x25 or flags[3] not in extra_cryptoflags or original_header[0x112:0x114] not in (b"\0\0", b"\x02\0"):
         raise ValueError(f"이 방식이 지원하지 않는 원본 NCCH 암호 플래그: {flags.hex()}")
     if not plain[0x18F] & 0x4:
         raise ValueError("plain이 NoCrypto NCCH가 아니다")
@@ -231,24 +239,64 @@ def encrypt_ncch_like(plain: bytes, original_header: bytes) -> bytes:
     partition_id = int.from_bytes(out[0x108:0x110], "little")
     engine = CryptoEngine()
     engine.set_keyslot("y", Keyslot.NCCH, key_y)
+    secondary = extra_cryptoflags[flags[3]]
+    engine.set_keyslot("y", secondary, key_y)
 
-    def region(section: int, unit_off: int, unit_size: int) -> None:
+    def region(section: int, unit_off: int, unit_size: int, slot: Keyslot) -> None:
         start, size = unit_off * 0x200, unit_size * 0x200
         if not size:
             return
-        cipher = engine.create_ctr_cipher(Keyslot.NCCH, partition_id << 64 | (section << 56))
+        cipher = engine.create_ctr_cipher(slot, partition_id << 64 | (section << 56))
         out[start:start + size] = cipher.encrypt(bytes(out[start:start + size]))
 
     u32 = lambda off: int.from_bytes(out[off:off + 4], "little")
     if u32(0x180) == 0x400:
-        region(1, 1, 4)                              # 확장 헤더 + AccessDesc(0x800)
-    region(2, u32(0x1A0), u32(0x1A4))                # ExeFS
-    region(3, u32(0x1B0), u32(0x1B4))                # RomFS
+        region(1, 1, 4, Keyslot.NCCH)                # 확장 헤더 + AccessDesc(0x800)
+    exefs_offset, exefs_units = u32(0x1A0), u32(0x1A4)
+    region(2, exefs_offset, exefs_units, Keyslot.NCCH)
+    if exefs_units and secondary != Keyslot.NCCH:
+        start = exefs_offset * 0x200
+        for at in range(start, start + 0xA0, 0x10):
+            name, offset, size = struct.unpack_from("<8sII", plain, at)
+            if not name.strip(b"\0") or name.rstrip(b"\0") in (b"icon", b"banner"):
+                continue
+            offset += 0x200
+            if offset + size > exefs_units * 0x200:
+                raise ValueError("ExeFS 파일이 영역 밖에 있다")
+            block, skip = divmod(offset, 16)
+            data = plain[start + offset:start + offset + size]
+            counter = (partition_id << 64 | 2 << 56) + block
+            cipher = engine.create_ctr_cipher(secondary, counter)
+            out[start + offset:start + offset + size] = cipher.encrypt(bytes(skip) + data)[skip:]
+    region(3, u32(0x1B0), u32(0x1B4), secondary)
     return bytes(out)
 
 
 def build_romfs(tool: Path, tree: Path, out: Path):
     subprocess.run([str(tool), "-ctf", "romfs", str(out), "--romfs-dir", str(tree)], check=True, capture_output=True)
+
+
+def rebuild_romfs_ncch(tool: Path, path: Path, romfs_dir: Path, replacements: dict[str, bytes], work: Path):
+    """복호화된 NCCH(path)의 RomFS만 다시 만든다: 풀어 둔 RomFS(romfs_dir)에 replacements(상대 경로 → 내용)를 덮어
+    묶고, 머리·ExeFS 등 나머지 영역은 그대로 둔 채 암호화하지 않은 NCCH로 path를 바꾼다. romfs_dir는 건드리지 않는다."""
+    if work.exists():
+        shutil.rmtree(work)
+    parts = ncch_parts(tool, path, work / "parts")
+    if "romfs" not in parts:
+        raise ValueError(f"RomFS가 없는 NCCH: {path}")
+    tree = work / "romfs"
+    shutil.copytree(romfs_dir, tree)
+    for rel, data in replacements.items():
+        target = tree / rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(data)
+    build_romfs(tool, tree, parts["romfs"])
+    with path.open("rb") as stream:
+        kind = "cxi" if stream.read(0x200)[0x18D] & 0x02 else "cfa"
+    rebuilt = work / f"out.{kind}"
+    assemble_ncch(tool, kind, rebuilt, parts)
+    shutil.copyfile(rebuilt, path)
+    shutil.rmtree(work)
 
 
 def set_ncch_identity(path: Path, title_id: int, product_code: bytes | None = None):

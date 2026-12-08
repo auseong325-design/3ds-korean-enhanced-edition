@@ -1,0 +1,13 @@
+{
+  "name": "activity-log",
+  "summary": "발자취 수첩: 해외 소프트웨어와 애플릿의 SMDH 이름",
+  "title_ref": ["Activity Log", "kor", "app"],
+  "version": 16,
+  "code_sha256": "8bd22ddcb549f43bad6f76721cb037c445bebd8379bfede4265a0bdbc2a026f5",
+  "code_patch": "patch/code.s",
+  "patch_format": "ips",
+  "code_includes": [
+    {"name": "title-media-name.s", "builder": "k3ee.title_media:write_assembly"},
+    {"name": "title-media-names.s", "builder": "k3ee.title_media:name_table"}
+  ]
+}

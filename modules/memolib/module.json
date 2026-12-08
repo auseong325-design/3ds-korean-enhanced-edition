@@ -10,6 +10,7 @@
   ],
   "code_patch": "patch/code.s",
   "patch_format": "ips",
+  "layeredfs": false,
   "code_includes": [
     {
       "name": "memo3ds_kr.msbt",

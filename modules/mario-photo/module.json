@@ -1,0 +1,14 @@
+{
+  "name": "mario-photo",
+  "summary": "마리오와 함께 사진(미국판 v0, 사용자가 가진 것): 한국 본체가 읽는 LocalizedData/UsEnglish의 문구 2묶음과 글꼴 묶음, 시작 화면 제목 그림(LayoutData/TitleLogo.szs)을 한국어로 바꾼다. 코드 패치 없음",
+  "status": "문구·글꼴 완료, 에뮬레이터 확인, 실기 미검증(TESTING T26)",
+  "title_id": "0004000000130500",
+  "version": 0,
+  "code_sha256": "e9c20f36296b92d61054ec54b68dc4d026131f320cdc79fe33fac6dfb6b407f2",
+  "no_code_patch": "미국판은 빌드의 지역 문자열 Us와 본체 언어로 폴더를 고르고 언어 7(한국어)은 UsEnglish(0x21)로 간다(0x100C38, 언어 = 본체 설정 블록 0xA0002). 그래서 그 자리 파일만 바꾼다(docs/MARIO_PHOTO.md 3절)",
+  "generated": [
+    {
+      "builder": "k3ee.mario_photo:romfs_files"
+    }
+  ]
+}

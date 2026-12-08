@@ -1,0 +1,8 @@
+{
+  "name": "pikmin-photo",
+  "title_ref": ["Photos with Pikmin", "jpn", "eshop-app"],
+  "version": 0,
+  "code_sha256": "46bcadad325022d139b1c6d600d08e85bba39eab982afc01fb6f56c8351b31b9",
+  "summary": "피크민과 함께 사진 일본판: 문구·글꼴·시작 화면을 한국어로 표시합니다.",
+  "generated": [{"builder": "k3ee.ar_photo:pikmin_romfs"}]
+}

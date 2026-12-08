@@ -1,10 +1,10 @@
 """닌텐도 존 뷰어(일본판 0004001000020B00 v1034)의 한국어 본편 CIA.
 
 LayeredFS로는 HOME 메뉴가 보는 ExeFS(배너·아이콘)를 못 바꾼다. 그래서 닌텐도 CDN 원본 CIA를 풀어
-- 배너(CBMD)의 공통 모델 텍스처 `JPN_JP`(｢ニンテンドーゾーン｣ 글자, 256×32 ETC1A4)를 ｢닌텐도 존｣으로 다시 그리고,
+- 배너(CBMD)의 공통 모델 텍스처 `JPN_JP`(｢ニンテンドーゾーン｣ 글자, 256×32 ETC1A4)를 ｢닌텐도 존｣으로 다시 그리고 자막의 UV를 맞추고,
 - 아이콘(SMDH)의 한국어 칸(7)에 이름을 넣고 지역 비트에 한국(0x20)을 더하고,
 - RomFS에 modules/nintendo-zone의 교체 파일(문구·그림)을 미리 넣어
-같은 타이틀 ID의 자작 CIA(버전을 하나 올림)를 만든다. 실행 코드(.code)와 확장 헤더는 원본 바이트 그대로다.
+같은 타이틀 ID로 버전을 올린 자작 CIA를 만든다. 실행 코드(.code)와 확장 헤더는 원본 바이트 그대로다.
 NCCH는 원본처럼 암호화한다(NAND 타이틀의 NoCrypto NCCH는 Process9 버그로 ExeFS를 못 읽는다 — plaza_cia.encrypt_ncch_like).
 닌텐도 파일이 들어 있으므로 배포물이 아니다(시험용, Flipnote 업데이트 CIA와 같은 처지). 배포는 LayeredFS 모듈이다.
 """
@@ -15,22 +15,26 @@ import shutil
 import struct
 from pathlib import Path
 
-from PIL import Image, ImageDraw, ImageFilter
+from PIL import Image, ImageFilter
 
 from .cgfx import textures
 from .ctrtex import decode, encode
 from .lz import compress, decompress
 from .paths import ROOT
+from .zone_logo import LOGO_TEXT, wordmark_mask
 
 LOGO_TEXTURE = "JPN_JP"
-KOREAN_NAME = ("닌텐도 존", "닌텐도 존", "Nintendo")         # 짧은 이름, 긴 이름, 발매원
+# v1034 공통 CGFX의 JPN_JP1 메쉬. 붉은 정점 세 개는 자막에만 쓰이고,
+# 다른 색의 정점은 JPN_JP 텍스처 오른쪽 끝도 참조해 영문 로고를 그린다.
+WORDMARK_VERTICES = (0x30F84, 0x30FAC, 0x30FD4)
+WORDMARK_GUARD = 8
+KOREAN_NAME = (LOGO_TEXT, LOGO_TEXT, "Nintendo")         # 짧은 이름, 긴 이름, 발매원
 SMDH_TITLE = 0x8
 SMDH_REGION = 0x2018
 KOREAN_SLOT = 7
 REGION_KOREA = 0x20
-# 1034 → 1036. 1035는 NCCH를 NoCrypto로 만들어 실기에서 배너가 안 뜨고 실행 때 loader가 멈춘 빌드(2026-11-29)다.
-# 이미 그것을 설치한 본체에서 HOME 메뉴가 아이콘·배너를 다시 읽도록 버전을 하나 더 올린다.
-VERSION_STEP = 2
+# v1036을 설치한 본체에서 HOME 메뉴가 새 배너를 다시 읽도록 v1037로 올린다.
+VERSION_STEP = 3
 
 
 # ── 배너 ──────────────────────────────────────────────────────────────
@@ -47,32 +51,18 @@ def read_cbmd(data: bytes) -> tuple[list[int], int]:
 
 
 def draw_logo(size: tuple[int, int], original: Image.Image) -> Image.Image:
-    """원본처럼 회색 글자 + 흰 테두리로 ｢닌텐도 존｣(RGBA, 화면 방향)."""
-    from .badge_pics import font
-
-    w, h = size
-    bbox = original.getchannel("A").getbbox() or (0, 0, w, h)
-    scale = 4
-    box_w, box_h = (bbox[2] - bbox[0]) * scale, (bbox[3] - bbox[1]) * scale
-    stroke = 2 * scale
-    f = font(int(box_h * 1.05), weight=700)
-    probe = Image.new("L", (box_w * 3, box_h * 3), 0)
-    ImageDraw.Draw(probe).text((stroke, stroke), KOREAN_NAME[0], font=f, fill=255)
-    glyph = probe.crop(probe.getbbox())
-    target_h = box_h - 2 * stroke
-    glyph = glyph.resize((max(1, round(glyph.width * target_h / glyph.height)), target_h), Image.LANCZOS)
-    if glyph.width > box_w - 2 * stroke:
-        glyph = glyph.resize((box_w - 2 * stroke, target_h), Image.LANCZOS)
-    fill = Image.new("L", (w * scale, h * scale), 0)
-    x = bbox[0] * scale + (box_w - glyph.width) // 2
-    y = bbox[1] * scale + (box_h - glyph.height) // 2
-    fill.paste(glyph, (x, y))
-    outline = fill.filter(ImageFilter.MaxFilter(2 * stroke + 1))
+    """원본 글자의 오른쪽 끝과 아래쪽에 회색 글자와 흰 테두리를 그린다."""
+    _, _, right, bottom = original.getchannel("A").getbbox()
+    # HOME 모델의 축소율에 맞춰 24화소로 그리면 앱의 34화소 글자와 화면에서 높이가 같다.
+    fill = wordmark_mask(size, height=24, right=right - WORDMARK_GUARD - 2, bottom=bottom - 3)
+    outline = Image.new("RGBA", size, (255, 255, 255))
+    outline.putalpha(fill.filter(ImageFilter.MaxFilter(5)))
     gray = tuple(round(c) for c in _ink_color(original))
-    big = Image.new("RGBA", fill.size, (255, 255, 255, 0))
-    big.paste(Image.new("RGBA", fill.size, (255, 255, 255, 255)), (0, 0), outline)
-    big.paste(Image.new("RGBA", fill.size, (*gray, 255)), (0, 0), fill)
-    return big.resize(size, Image.LANCZOS)
+    ink = Image.new("RGBA", size, gray)
+    ink.putalpha(fill)
+    logo = Image.alpha_composite(outline, ink)
+    logo.paste((0, 0, 0, 0), mask=logo.getchannel("A").point(lambda a: 255 if a == 0 else 0))
+    return logo
 
 
 def _ink_color(img: Image.Image) -> tuple[float, float, float]:
@@ -84,7 +74,7 @@ def _ink_color(img: Image.Image) -> tuple[float, float, float]:
 
 
 def localize_banner(data: bytes) -> tuple[bytes, Image.Image, Image.Image]:
-    """(새 CBMD, 원본 로고, 새 로고). 공통 모델의 텍스처만 바꾸고, 지역 모델·CWAV는 그대로 옮긴다."""
+    """(새 CBMD, 원본 로고, 새 로고). 공통 모델의 자막 그림과 위치를 바꾼다."""
     offsets, cwav = read_cbmd(data)
     common_end = min(o for o in offsets[1:] if o) if any(offsets[1:]) else cwav
     common = decompress(data[offsets[0]:common_end])
@@ -96,6 +86,14 @@ def localize_banner(data: bytes) -> tuple[bytes, Image.Image, Image.Image]:
         raise ValueError("로고 텍스처 크기가 다르다")
     new_common = bytearray(common)
     new_common[at:at + size] = raw
+    # 영문 로고가 참조하는 오른쪽 여백을 비워 두고, 자막 삼각형의 U 좌표로 위치를 보정한다.
+    for vertex in WORDMARK_VERTICES:
+        if new_common[vertex + 12:vertex + 16] != b"\xff\x00\x00\xff":
+            raise ValueError("닌텐도 존 배너의 자막 정점이 예상과 다르다")
+        uv = vertex + 16
+        u, = struct.unpack_from("<f", new_common, uv)
+        struct.pack_into("<f", new_common, uv, u - WORDMARK_GUARD / width)
+
     packed = compress(bytes(new_common))
 
     head = bytearray(data[:offsets[0]])

@@ -1,0 +1,12 @@
+{
+  "name": "badge-arcade-jpn",
+  "summary": "배지 뽑기 센터 일본판 기본 문구",
+  "title_ref": ["Nintendo Badge Arcade", "jpn", "eshop-update"],
+  "luma_title_ref": ["Nintendo Badge Arcade", "jpn", "eshop-app"],
+  "version": 5200,
+  "code_sha256": "ee533a05a1dcb15236b63e0391147a94f2da7da6c675812b65b76cdd8738d42b",
+  "code_patch": "patch/code.s",
+  "patch_format": "ips",
+  "luma_code": "bps",
+  "generated": [{"builder": "k3ee.badge_jpn:romfs_files"}]
+}

@@ -1,7 +1,7 @@
 {
   "name": "flipnote",
-  "summary": "Flipnote Studio 3D(미국판, 사용자가 가진 것): 한국 본체가 미국 자원을 읽게 하고(코드 1곳) 문구 482개를 한국어로",
-  "status": "PC 검증. 에뮬레이터·실기 미검증",
+  "summary": "Flipnote Studio 3D(미국판, 사용자가 가진 것): 한국 본체가 미국 자원을 읽게 하고(코드 1곳) 문구 482개와 타이틀 로고를 한국어로",
+  "status": "PC 검증·에뮬레이터 확인. 실기 미검증",
   "title_id": "00040000000C6600",
   "version": 2128,
   "code_sha256": "028d378c4b31130fdc167c4429dfd1425719e8216cd4324b85dbf07673bdf3d6",

@@ -1,7 +1,8 @@
 {
-  "_comment": "타이틀 ID 목록. 출처: 3dbrew Title list + ninupdates CSV (2026-11-25 대조). 버전은 ninupdates 기준 최신.",
+  "_comment": "타이틀 ID 목록. 출처: 3dbrew Title list + ninupdates CSV (2026-11-25 대조). 버전은 ninupdates 기준 최신. seed: 시드 암호화 앱, seed_check: 그 NCCH 머리(0x114)의 시드 확인값(SHA-256(시드‖타이틀 ID LE) 앞 4바이트, 시드 자체가 아님. 본체 도구가 받은 시드를 이것으로 확인한다).",
   "titles": [
     {"id": "000400300000A902", "region": "kor", "kind": "applet", "name": "HOME Menu", "latest": 15361},
+    {"id": "000400300000AC02", "region": "kor", "kind": "applet", "name": "Electronic Manual Viewer", "latest": 6144},
     {"id": "0004003000008202", "region": "jpn", "kind": "applet", "name": "HOME Menu", "latest": 31745},
     {"id": "0004003000008F02", "region": "usa", "kind": "applet", "name": "HOME Menu", "latest": 30720},
     {"id": "0004003000009802", "region": "eur", "kind": "applet", "name": "HOME Menu", "latest": 29696},
@@ -10,6 +11,7 @@
     {"id": "0004001000020000", "region": "jpn", "kind": "app", "name": "System Settings (mset)", "latest": 12289},
     {"id": "0004001000021000", "region": "usa", "kind": "app", "name": "System Settings (mset)"},
     {"id": "0004001000022000", "region": "eur", "kind": "app", "name": "System Settings (mset)"},
+    {"id": "0004000E00027000", "region": "kor", "kind": "update", "name": "System Settings (mset)", "note": "닌텐도가 낸 적 없는 업데이트 ID. HOME 메뉴가 계산하는 업데이트 ID(0x2262A4: 상위 0004000E, 하위의 New 3DS 표시 비트를 지움)를 따른다. 이 프로젝트의 본체 설정 설명서 CIA가 쓴다"},
 
     {"id": "000400100002BF00", "region": "jpn", "kind": "app", "name": "Nintendo Network ID Settings (act)", "missing_in_kor": true},
     {"id": "000400100002C000", "region": "usa", "kind": "app", "name": "Nintendo Network ID Settings (act)", "missing_in_kor": true},
@@ -46,6 +48,7 @@
     {"id": "0004001020025100", "region": "eur", "kind": "app", "name": "microSD Management (mcopy, New 3DS)", "missing_in_kor": true},
 
     {"id": "0004001000027700", "region": "kor", "kind": "app", "name": "Mii Maker", "latest": 16},
+    {"id": "0004001000027200", "region": "kor", "kind": "app", "name": "Activity Log", "source": "owner KOR NAND title"},
 
     {"id": "0004001000027800", "region": "kor", "kind": "app", "name": "StreetPass Mii Plaza", "latest": 5120},
     {"id": "0004001000020800", "region": "jpn", "kind": "app", "name": "StreetPass Mii Plaza"},
@@ -64,15 +67,18 @@
     {"id": "0004001000020B00", "region": "jpn", "kind": "app", "name": "Nintendo Zone", "missing_in_kor": true},
     {"id": "0004001000021B00", "region": "usa", "kind": "app", "name": "Nintendo Zone", "missing_in_kor": true},
     {"id": "0004001000022B00", "region": "eur", "kind": "app", "name": "Nintendo Zone", "missing_in_kor": true},
-    {"id": "000400000004AA00", "region": "usa", "kind": "eshop-app", "name": "Nintendo Video", "source": "3dbrew Title list/eShop Titles", "cdn": false},
-    {"id": "000400000004AB00", "region": "eur", "kind": "eshop-app", "name": "Nintendo Video", "source": "3dbrew Title list/eShop Titles", "cdn": false},
-    {"id": "0004000000051600", "region": "jpn", "kind": "eshop-app", "name": "Swapnote", "source": "3dbrew Title list/eShop Titles", "cdn": false},
+    {"id": "0004000000051600", "region": "jpn", "kind": "eshop-app", "name": "Swapnote (いつの間に交換日記)", "input_version": 3120, "source": "owner CIA (2026-11-29)", "cdn": false},
+    {"id": "00040000000CC900", "region": "kor", "kind": "eshop-app", "name": "Swapnote (어느새 교환 일기)", "input_version": 1056, "source": "owner SD (CTR-N-JFRK)", "cdn": false},
     {"id": "0004000000051700", "region": "usa", "kind": "eshop-app", "name": "Swapnote", "source": "3dbrew Title list/eShop Titles", "cdn": false},
     {"id": "0004000000051800", "region": "eur", "kind": "eshop-app", "name": "Nintendo Letter Box (Swapnote)", "source": "3dbrew Title list/eShop Titles", "cdn": false},
+    {"id": "0004000000056C00", "region": "jpn", "kind": "eshop-app", "name": "Flipnote Studio 3D", "input_version": 7200, "source": "owner CIA (CTR-N-JKZJ)", "cdn": false},
+    {"id": "0004000E00056C00", "region": "jpn", "kind": "eshop-update", "name": "Flipnote Studio 3D", "input_version": 6160, "source": "owner CIA (CTR-U-JKZJ)", "cdn": false},
     {"id": "00040000000C6600", "region": "usa", "kind": "eshop-app", "name": "Flipnote Studio 3D", "source": "owner SD (CTR-N-JKZE v2128)", "cdn": false},
+    {"id": "0004000E000C6600", "region": "usa", "kind": "update", "name": "Flipnote Studio 3D", "source": "k3ee 한국어 업데이트 v3073", "cdn": false},
 
     {"id": "0004000000134600", "region": "jpn", "kind": "eshop-app", "name": "Nintendo Badge Arcade", "source": "kor HOME Menu FUN_00200AA0", "cdn": false},
     {"id": "0004000000153500", "region": "usa", "kind": "eshop-app", "name": "Nintendo Badge Arcade", "source": "kor HOME Menu FUN_00200AA0", "cdn": false},
+    {"id": "000400000BADCA00", "region": "other", "kind": "homebrew", "name": "BadgeCade", "source": "owner SD, CTR-H-BCDE", "cdn": false},
     {"id": "0004000000153600", "region": "eur", "kind": "eshop-app", "name": "Nintendo Badge Arcade", "source": "kor HOME Menu FUN_00200AA0", "cdn": false},
     {"id": "0004000000153700", "region": "kor", "kind": "eshop-app", "name": "Nintendo Badge Arcade (unreleased)", "source": "kor HOME Menu FUN_00200AA0", "cdn": false},
     {"id": "0004000E00134600", "region": "jpn", "kind": "eshop-update", "name": "Nintendo Badge Arcade", "latest": 5200, "source": "owner CIA", "cdn": false},
@@ -84,10 +90,13 @@
     {"id": "0004009B00014102", "region": "common", "kind": "data", "name": "Shared font (CHN)"},
     {"id": "000400102002D700", "region": "kor", "kind": "app", "name": "HOME Menu manual (New 3DS)", "latest": 32},
     {"id": "000400102002C800", "region": "jpn", "kind": "app", "name": "HOME Menu manual (New 3DS)", "latest": 65},
-    {"id": "0004000E2002D700", "region": "kor", "kind": "update", "name": "HOME Menu manual (New 3DS)", "note": "닌텐도가 낸 적 없는 업데이트 ID. 이 프로젝트의 한국어 설명서 CIA가 쓴다"},
+    {"id": "0004000E2002D700", "region": "kor", "kind": "update", "name": "HOME Menu manual (New 3DS)", "note": "닌텐도가 낸 적 없는 업데이트 ID. 이 프로젝트의 한국어 설명서 CIA가 쓴다. NS는 이 앱(고유 ID 0x2D7)에 업데이트를 찾지 않는다(docs/MANUAL.md 5절, 정적 분석)"},
 
     {"id": "0004009B00014202", "region": "common", "kind": "data", "name": "Shared font (KOR)"},
     {"id": "0004009B00014302", "region": "common", "kind": "data", "name": "Shared font (TWN)"},
+    {"id": "0004009B00012202", "region": "jpn", "kind": "data", "name": "Error message archive (msg:)"},
+    {"id": "0004009B00012302", "region": "usa", "kind": "data", "name": "Error message archive (msg:)"},
+    {"id": "0004009B00012502", "region": "kor", "kind": "data", "name": "Error message archive (msg:)"},
 
     {"id": "0004013000001502", "region": "common", "kind": "sysmodule", "name": "am", "latest": 10245},
     {"id": "0004013000001702", "region": "common", "kind": "sysmodule", "name": "cfg", "latest": 15360},
@@ -99,7 +108,28 @@
     {"id": "0004013000003402", "region": "common", "kind": "sysmodule", "name": "boss", "latest": 14337},
     {"id": "0004013000003502", "region": "common", "kind": "sysmodule", "name": "news", "latest": 7168},
     {"id": "0004013000003802", "region": "common", "kind": "sysmodule", "name": "act", "latest": 9216},
-    {"id": "0004013000008002", "region": "common", "kind": "sysmodule", "name": "ns", "latest": 23553}
+    {"id": "0004013000008002", "region": "common", "kind": "sysmodule", "name": "ns", "latest": 23553},
+    {"id": "00040000001A2C00", "region": "jpn", "kind": "eshop-app", "name": "Swapdoodle (イラスト交換日記)", "input_version": 4176, "source": "owner CIA (2026-11-29)", "cdn": false, "missing_in_kor": true, "seed": true, "seed_check": "71a7d23c"},
+    {"id": "00040000001A2D00", "region": "usa", "kind": "eshop-app", "name": "Swapdoodle", "input_version": 4160, "source": "owner CIA (2026-11-29)", "cdn": false, "missing_in_kor": true, "seed": true, "seed_check": "f67f9f48"},
+    {"id": "00040000001A2E00", "region": "eur", "kind": "eshop-app", "name": "Swapdoodle", "input_version": 4160, "source": "owner CIA (2026-11-29)", "cdn": false, "missing_in_kor": true, "seed": true, "seed_check": "c5edcfd6"},
+    {"id": "0004008C001A2C00", "region": "jpn", "kind": "dlc", "name": "Swapdoodle (イラスト交換日記)", "input_version": 48, "source": "owner CIA (2026-11-29)", "cdn": false, "missing_in_kor": true},
+    {"id": "0004000E001A2C00", "region": "jpn", "kind": "update", "name": "Swapdoodle (イラスト交換日記)", "note": "본편이 e숍 본편 갱신(v4176)이라 닌텐도 업데이트 타이틀은 없다. 이 프로젝트의 한국어 설명서 CIA가 쓴다(HOME 메뉴 업데이트 ID 식으로 0004000E001A2C00)"},
+    {"id": "0004008C001A2D00", "region": "usa", "kind": "dlc", "name": "Swapdoodle", "input_version": 48, "source": "owner CIA (2026-11-29)", "cdn": false, "missing_in_kor": true},
+    {"id": "0004008C001A2E00", "region": "eur", "kind": "dlc", "name": "Swapdoodle", "input_version": 48, "source": "owner CIA (2026-11-29)", "cdn": false, "missing_in_kor": true},
+    {"id": "00040000000B4600", "region": "jpn", "kind": "eshop-app", "name": "Photos with Mario (いっしょにフォト スーパーマリオ)", "input_version": 0, "source": "owner CIA (2026-11-29)", "cdn": false, "missing_in_kor": true},
+    {"id": "0004000000130500", "region": "usa", "kind": "eshop-app", "name": "Photos with Mario", "input_version": 0, "source": "owner CIA (2026-11-29)", "cdn": false, "missing_in_kor": true},
+    {"id": "0004000E00130500", "region": "usa", "kind": "update", "name": "Photos with Mario", "note": "닌텐도가 낸 적 없는 업데이트 ID. 이 프로젝트의 한국어 설명서 CIA가 쓴다. HOME 메뉴·NS의 업데이트 ID 식이 모두 이 ID를 내고, NS(0x111454)는 이 앱(고유 ID 0x1305)에 업데이트 버전이 본편(v0)보다 높으면 업데이트의 설명서를 쓴다(docs/MARIO_PHOTO.md 7절, 정적 분석)"},
+    {"id": "0004000000130600", "region": "eur", "kind": "eshop-app", "name": "Photos with Mario (CTR-N-NAKP)", "input_version": 0, "source": "owner CIA (2026-11-29)", "cdn": false, "missing_in_kor": true, "seed": true, "seed_check": "9701331b"},
+    {"id": "000400000010CD00", "region": "jpn", "kind": "eshop-app", "name": "Photos with Animal Crossing", "input_version": 0, "source": "owner CIA (CTR-N-JFKJ)", "cdn": false, "missing_in_kor": true},
+    {"id": "000400000010D000", "region": "jpn", "kind": "eshop-app", "name": "Photos with Pikmin", "input_version": 0, "source": "owner CIA (CTR-N-JAWJ)", "cdn": false, "missing_in_kor": true},
+    {"id": "0004000000051E00", "region": "jpn", "kind": "eshop-app", "name": "Pokédex 3D Pro", "edition": "공용판", "input_version": 1040, "source": "owner world CIA (CTR-P-AQ9A)", "cdn": false, "missing_in_kor": true},
+    {"id": "000400000004A900", "region": "jpn", "kind": "eshop-app", "name": "Nintendo Video (ニンテンドービデオ)", "input_version": 3072, "source": "owner CIA (2026-11-29)", "cdn": false, "missing_in_kor": true},
+    {"id": "000400000004AA00", "region": "usa", "kind": "eshop-app", "name": "Nintendo Video", "input_version": 0, "source": "owner CIA (2026-11-29)", "cdn": false, "missing_in_kor": true},
+    {"id": "000400000004AB00", "region": "eur", "kind": "eshop-app", "name": "Nintendo Video (CTR-N-JESP)", "input_version": 3072, "source": "owner CIA (2026-11-29)", "cdn": false, "missing_in_kor": true},
+    {"id": "0004000000141200", "region": "eur", "kind": "eshop-app", "name": "Nintendo Anime Channel", "input_version": 16, "source": "owner CIA (2026-11-29)", "cdn": false, "missing_in_kor": true},
+    {"id": "0004000000034700", "region": "jpn", "kind": "eshop-app", "name": "Itsunoma TV (いつの間にテレビ)", "input_version": 3072, "source": "owner CIA (2026-11-29)", "cdn": false, "missing_in_kor": true},
+
+    {"id": "000400000FD3EE00", "region": "common", "kind": "homebrew", "name": "k3ee manager (installed dev build)", "unique_id": "0xFD3EE", "note": "이 프로젝트가 정한 ID(닌텐도 타이틀 아님). 관리 앱 설치형 CIA(SD). 고유 ID는 순정 NS(0x111454)가 소매용 판단에서 빼는 0xF8000~0xFEFFF 안에서 골랐고, 이 파일·소유자 NAND 사본·풀어 둔 원본·격리 에뮬레이터의 모든 타이틀과 고유 ID가 겹치지 않는다(k3ee/manager_cia.check_title_id, 2026-11-30). 다른 홈브류와의 충돌은 인터넷 목록 대조를 하지 않아 확인하지 않았다(docs/MANAGER.md 10절)"}
   ],
   "groups": {
     "pnid": {
@@ -133,6 +163,10 @@
       "description": "공유 시스템 글꼴 4종 (한글 출력 가능 범위 확인용)",
       "titles": ["0004009B00014002", "0004009B00014102", "0004009B00014202", "0004009B00014302"]
     },
+    "errmsg": {
+      "description": "에러 문구 자료(msg:): 한국판의 빈 문구(NNID 022 등)를 채울 원본과 대조본",
+      "titles": ["0004009B00012202", "0004009B00012302", "0004009B00012502"]
+    },
     "kor-base": {
       "description": "한국판 기준선: HOME·설정·친구·알림·브라우저·e숍·오류 애플릿",
       "titles": [
@@ -147,6 +181,16 @@
         "0004013000001502", "0004013000001702", "0004013000002402", "0004013000002902",
         "0004013000002C02", "0004013000002F02", "0004013000003202", "0004013000003402",
         "0004013000003502", "0004013000003802", "0004013000008002"
+      ]
+    },
+    "group2": {
+      "description": "2군: 한국판에 없는 닌텐도 e숍 앱(소유자 CIA, workspace/dumps/<지역>/). docs/GROUP2.md 0절",
+      "titles": [
+        "00040000001A2C00", "00040000001A2D00", "00040000001A2E00",
+        "0004008C001A2C00", "0004008C001A2D00", "0004008C001A2E00",
+        "00040000000B4600", "0004000000130500", "0004000000130600",
+        "000400000004A900", "000400000004AA00", "000400000004AB00",
+        "0004000000141200", "0004000000034700"
       ]
     },
     "later": {

@@ -1,0 +1,8 @@
+{
+  "name": "nintendo-video-usa",
+  "title_ref": ["Nintendo Video", "usa", "eshop-app"],
+  "version": 0,
+  "code_sha256": "b431517ed4366ea308ed1691c603534c5980049b2556e27bad9afdfa3bc1d0c7",
+  "summary": "닌텐도 비디오 미국판",
+  "generated": [{"builder": "k3ee.nintendo_video:romfs_files_usa"}]
+}

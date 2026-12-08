@@ -1,0 +1,8 @@
+{
+  "name": "mario-photo-jpn",
+  "title_ref": ["Photos with Mario (いっしょにフォト スーパーマリオ)", "jpn", "eshop-app"],
+  "version": 0,
+  "code_sha256": "81b149e475d7b878c0e35096150e8115c4100e94ed89986b88a3847f75a730ef",
+  "summary": "마리오와 함께 사진 일본판",
+  "generated": [{"builder": "k3ee.mario_photo:romfs_files_jpn"}]
+}

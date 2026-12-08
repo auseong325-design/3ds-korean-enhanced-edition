@@ -1,7 +1,7 @@
 {
   "name": "mset",
-  "summary": "본체 설정: 닌텐도 네트워크 ID 설정 진입, 비어 있는 한국어 문자열 채우기",
-  "status": "실기 확인(2026-11-26): NNID 설정 버튼·진입, 약관 검사, microSD 관리 진입, 한국어 문자열",
+  "summary": "본체 설정: 닌텐도 네트워크 ID 설정, microSD 관리, Miiverse 제한, 라쿠라쿠 무선 스타트",
+  "status": "기존 NNID·microSD 관리 진입은 실기 확인. 좁힌 NNID 약관 예외, Miiverse 제한, 라쿠라쿠 무선 스타트는 실기 미검증.",
   "title_id": "0004001000027000",
   "version": 7168,
   "code_sha256": "0e09c8138426d69a49d7300fc78b5761950c72da74e77dd7f44603cc485e2f5b",
@@ -10,12 +10,25 @@
   ],
   "code_patch": "patch/code.s",
   "patch_format": "ips",
+  "code_includes": [
+    {"name": "title-media-open.s", "builder": "k3ee.title_media:open_assembly"},
+    {"name": "title-media-paths.s", "builder": "k3ee.title_media:icon_paths"}
+  ],
   "fragments": {
     "nnid": [
       "OPT_NNID"
     ],
     "mcopy": [
       "OPT_MCOPY"
+    ],
+    "miiverse-parental": [
+      "OPT_MVS_PARENTAL"
+    ],
+    "raku-raku": [
+      "OPT_RAKU"
+    ],
+    "title-media": [
+      "OPT_TITLE_MEDIA"
     ]
   },
   "strings": [

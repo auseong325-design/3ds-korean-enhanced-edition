@@ -1,7 +1,10 @@
 r"""HOME 메뉴 설명서(New 3DS ｢HOME 메뉴 설명서｣ 앱)의 한국어 완전판을 만들고, 업데이트 CIA로 묶는다.
 
-    .venv\Scripts\python.exe scripts\build_home_manual.py          설명서만(workspace/build/home-manual/Manual.bcma)
-    .venv\Scripts\python.exe scripts\build_home_manual.py --cia    + 업데이트 CIA(workspace/build/home-manual/cia/home-manual-kor.cia)
+    .venv\Scripts\python.exe scripts\build_home_manual.py          설명서만(workspace/build/home-manual/v<버전>/Manual.bcma)
+    .venv\Scripts\python.exe scripts\build_home_manual.py --cia    + 업데이트 CIA(workspace/build/home-manual/v<버전>/cia/home-manual-kor-v<버전>.cia)
+
+버전마다 폴더를 따로 둔다. 첫 빌드 v1024는 workspace/build/home-manual/ 바로 아래(Manual.bcma, cia/home-manual-kor.cia)에 그대로 둔다.
+이미 있는 CIA는 덮어쓰지 않고 멈춘다.
 
 본편(000400102002D700 v32)은 닌텐도 CDN 덤프(workspace/dumps/nus)에서 읽는다. 업데이트 타이틀 0004000E2002D700은
 SD에 설치되고 지우면 본편의 정발 설명서로 돌아간다. 만든 뒤 다시 읽어 실행 코드가 본편과 같은지, 설명서가 만든 것과 같은지 확인한다.
@@ -24,12 +27,12 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from k3ee.bcma import BcmaError, check_bcma  # noqa: E402
-from k3ee.home_manual import SOURCES, UPDATE_TITLE, build, build_update_cia  # noqa: E402
+from k3ee.home_manual import SOURCES, UPDATE_TITLE, UPDATE_VERSION, build, build_update_cia  # noqa: E402
 from k3ee.paths import BUILD, EXTRACTED  # noqa: E402
 from k3ee.plaza_cia import tmd_chunks  # noqa: E402
 from k3ee.plaza_manual import read_plain_cia  # noqa: E402
 
-OUT = BUILD / "home-manual"
+OUT = BUILD / "home-manual" / f"v{UPDATE_VERSION}"
 
 
 def unpack(ncch: bytes, kind: str) -> dict[str, bytes]:
@@ -66,7 +69,10 @@ def main() -> int:
     if not args.cia:
         return 0
 
-    out = OUT / "cia" / "home-manual-kor.cia"
+    out = OUT / "cia" / f"home-manual-kor-v{UPDATE_VERSION}.cia"
+    if out.exists():
+        print(f"[멈춤] {out}이 이미 있다(덮어쓰지 않는다)")
+        return 1
     info = build_update_cia(manual, out, OUT / "cia-work")
     print(f"CIA: {out}  {info}")
 

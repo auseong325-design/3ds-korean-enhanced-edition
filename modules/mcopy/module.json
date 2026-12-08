@@ -9,6 +9,10 @@
   "installs": [
     "0004001020023100"
   ],
+  "launch_files": [
+    "message_KR_LZ.bin",
+    "font/Hud_KR.bcfnt"
+  ],
   "files": [
     {
       "file": "font/Hud_KR.bcfnt",

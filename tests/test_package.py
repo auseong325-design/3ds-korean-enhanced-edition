@@ -68,12 +68,11 @@ def test_home_menu_theme_fragment_alone_changes_only_theme_code():
 
 
 @needs_workspace
-def test_package_index_pins_cdn_files_and_lists_every_file(tmp_path):
-    out = tmp_path / "pkg"
-    summary = build_package(out, stamp="test")
+def test_package_index_pins_cdn_files_and_lists_every_file(stock_package):
+    out, summary = stock_package                 # tests/conftest.py: build_package(stamp="test")를 실행마다 한 번
     lines = (out / "index.txt").read_text(encoding="utf-8").splitlines()
     assert lines[0] == "k3ee-pkg 1" and lines[1] == "build test"
-    assert all(line.isascii() or line[0] in "TMEsnAJLODm" for line in lines)
+    assert all(line.isascii() or line[0] in "TMEsnAJjLODmHhYZz" for line in lines)
 
     module = None
     listed = 0

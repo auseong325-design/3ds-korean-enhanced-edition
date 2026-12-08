@@ -1,0 +1,9 @@
+{
+ "_note": "일본판에만 있는 문장(묶음 플레이 횟수·가격 삽입 인수 <4.1>·<4.2>가 미국판과 다르다). 공용 번역(modules/badge-arcade/strings)보다 앞선다.",
+ "GamePlayEnd_UnlockPlays_010": "<0.3:FF0000FF><4.1:02CD>회 플레이 <4.2:02CD> 묶음<0.3:000000FF>으로\n바꾸시려면 저를 터치해 주세요!<2.0:1F2B2BCD>",
+ "GamePlayEnd_UnlockPlays_014": "<0.3:FF0000FF><4.1:03CD>회 플레이 <4.2:03CD> 묶음<0.3:000000FF>도\n사실 수 있게 해 봤어요!<2.0:171D1DCD>",
+ "GamePlayEnd_UnlockPlays_021": "<0.3:FF0000FF><4.1:04CD>회 플레이 <4.2:04CD> 묶음<0.3:000000FF>도\n새로 만들어 봤어요!<2.0:171D1DCD>",
+ "GamePlayEnd_UnlockPlays_027": "<0.3:FF0000FF><4.1:01CD>회 플레이 <4.2:01CD> 묶음<0.3:000000FF>으로\n되돌리시려면 저를 터치해 주세요!<2.0:1F2B2BCD>",
+ "GamePlayEnd_UnlockPlays_031": "<0.3:FF0000FF><4.1:03CD>회 플레이 <4.2:03CD> 묶음<0.3:000000FF>으로\n바꾸시려면 저를 터치해 주세요!<2.0:1F2B2BCD>",
+ "GamePlayEnd_UnlockPlays_037": "<0.3:FF0000FF><4.1:04CD>회 플레이 <4.2:04CD> 묶음<0.3:000000FF>으로\n바꾸시려면 저를 터치해 주세요!<2.0:1F2B2BCD>"
+}

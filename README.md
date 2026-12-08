@@ -52,13 +52,28 @@ boot9.bin을 `workspace\private\`에 둔 뒤:
 .venv\Scripts\python.exe scripts\deploy_sd.py D:\           # 올리기(백업·병합 포함). --remove 로 되돌리기
 ```
 
-CIA(`cias/k3ee/`)는 본체에서 FBI로 설치한다.
-
-관리 앱(설치 상태 보기)과 배지 시험 앱(미검증)은 WSL Ubuntu의 devkitPro로 빌드한다. 결과 `workspace\build\manager\k3ee.3dsx`·`k3ee-badge.3dsx`를 SD의 `3ds/`에 넣고 Homebrew Launcher에서 실행한다.
+위 명령은 개발·검증용이다. 사용자가 쓰는 것은 본체 도구 하나다([docs/TOOL.md](docs/TOOL.md), Rust, 실기 미검증):
+배포 묶음(`scripts/build_release.py`)을 SD 맨 위에 풀고(`3ds/k3ee.3dsx`, `k3ee/packs/*.k3k`, `k3ee-안내서.txt` 등) Homebrew Launcher에서 실행하면 준비·적용·되돌리기를 본체에서 한다.
+기능에 필요한 시스템 소프트 9개는 도구가 닌텐도 업데이트 서버에서 받아 원본 해시로 확인한 뒤 설치하고(실기 미검증), 그 밖의 소프트(광장 재료 등)는 CIA를 `cias/`에 넣는다.
+WSL Ubuntu의 devkitPro와 고정한 Rust 야간 컴파일러로 빌드한다.
 
 ```powershell
-.venv\Scripts\python.exe scripts\build_manager.py
+.venv\Scripts\python.exe scripts\build_tool.py              # workspace\build\tool\k3ee.3dsx
+.venv\Scripts\python.exe scripts\build_release.py --tool tool   # 배포 묶음(workspace\build 아래 빌드 폴더 이름): release-<빌드>\sd(SD 맨 위 그대로)·zip, 안내서·고지·해시
+.venv\Scripts\python.exe scripts\build_pack.py --help       # 만들어 설치용 팩(*.k3k)
+.venv\Scripts\python.exe scripts\planb_archive.py collect   # 플랜 B: 받는 시스템 타이틀 원본을 workspace\planb에 모으기(check로 대조)
 ```
+
+시험은 병렬로 돌린다(pytest-xdist). 8코어·16스레드 PC에서 전체 620개가 약 8분이다(한 줄로 돌리면 약 1시간).
+패키지 빌드와 시험용 호스트 빌드는 `tests/conftest.py`가 실행마다 한 번만 하고 작업자들이 함께 쓴다.
+
+```powershell
+.venv\Scripts\python.exe -m pytest -q -n 12 --dist worksteal tests     # 전체
+.venv\Scripts\python.exe -m pytest -q tests\test_tool_rs.py             # 파일 하나
+```
+
+이전의 C 관리 앱(`apps/k3ee-manager`, [docs/MANAGER.md](docs/MANAGER.md))은 개발 흔적으로 남기고 더 개발하지 않는다(소유자 결정, 2026-12-07, AGENTS 4절).
+그 앱의 시험은 `-m "not c_manager"`로 뺄 수 있다.
 
 ## 구조
 
@@ -68,7 +83,8 @@ configs/titles.json  타이틀 ID 목록과 그룹 (3dbrew·ninupdates 대조)
 configs/tools.lock.json  PC 도구 고정 버전
 k3ee/                공용 Python 모듈 (추출, code.bin→ELF, IPS, LZ11·darc·MSBT 읽기/쓰기, 모듈 빌드)
 modules/<이름>/      기능 모듈: module.json, armips 패치, 한국어 문자열 → Luma용 code.bps·RomFS 교체 파일
-apps/k3ee-manager/   관리 앱(3DS 홈브류, libctru·citro2d). 지금은 설치 상태 보기만 한다(scripts/build_manager.py)
+apps/k3ee-rs/        본체 도구(3DS 홈브류, Rust + libctru·citro2d 얇은 C 층): 준비·켜기·끄기·만들어 설치·되돌리기·백업 관리(scripts/build_tool.py)
+apps/k3ee-manager/   이전의 C 관리 앱(개발 흔적으로 남김, 더 개발하지 않음)
 apps/k3ee-badge/     배지 시험 앱: HOME 메뉴 배지 extdata에 시험 배지 넣기·내보내기·가져오기·되돌리기
 scripts/             fetch_nus · extract_title · code2elf · setup_tools · check_env · build_modules · make_cia · deploy_sd · build_font
 scripts/analysis/    정적 분석 도구 (역어셈블, 참조 검색, Ghidra headless, NS 표 에뮬레이션)
