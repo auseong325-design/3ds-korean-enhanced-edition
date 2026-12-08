@@ -31,16 +31,18 @@ pub trait SaveArchive {
 
 pub trait Plat {
     fn title_version(&mut self, media: Media, tid: u64) -> Option<u16>;
+    /// 쓰기 전에 확인하는 상태. 타이틀이 없다는 AM 응답만 `Ok(None)`으로 받는다.
+    fn checked_title_version(&mut self, media: Media, tid: u64) -> Res<Option<u16>>;
     /// SD 타이틀의 티켓이 지금 켠 NAND에 있는가. 알 수 없으면 true(막지 않는다).
     fn title_ticket(&mut self, tid: u64) -> bool;
     fn title_running(&mut self, tid: u64) -> bool;
     fn free_space(&mut self, media: Media) -> Option<u64>;
     /// 배터리가 얼마 남지 않았고 충전 중도 아니다.
     fn battery_low(&mut self) -> bool;
-    /// 타이틀만 지운다. 티켓은 건드리지 않는다(본체 설정의 소프트 삭제와 같다).
-    fn delete_title(&mut self, media: Media, tid: u64) -> Res<()>;
-    /// 설치 창구를 연다. 같은 타이틀이 있으면 먼저 지운다(AM은 있는 타이틀 위에 CIA를 받지 않는다). 티켓은 건드리지 않는다.
-    fn install_begin(&mut self, media: Media, tid: u64) -> Res<()>;
+    /// 예상 버전과 일치하는 SD 타이틀을 지운다. 티켓은 남긴다.
+    fn delete_title(&mut self, media: Media, tid: u64, expected: u16) -> Res<()>;
+    /// 예상 상태가 일치할 때 설치를 시작한다. 기존 타이틀의 교체는 SD에서만 허용한다.
+    fn install_begin(&mut self, media: Media, tid: u64, expected: Option<u16>) -> Res<()>;
     /// 타이틀의 티켓 ID 목록(없으면 빈 목록). 이 본체에서 티켓을 한 장씩 다룰 수 없으면(am:net 없음) None.
     fn ticket_ids(&mut self, tid: u64) -> Option<Vec<u64>>;
     /// 이 본체에만 발급된 티켓(e숍에서 받은 것)의 (타이틀 ID, 티켓 ID). 알 수 없으면 None.
@@ -57,6 +59,8 @@ pub trait Plat {
     fn install_finish(&mut self) -> Res<()>;
     fn install_cancel(&mut self);
     fn content_open(&mut self, media: Media, tid: u64, index: u16) -> Res<Box<dyn ContentReader>>;
+    /// 설치된 SD 업데이트의 콘텐츠 0 RomFS에서 파일 하나를 읽는다.
+    fn resource_open(&mut self, tid: u64, path: &str) -> Res<Box<dyn ContentReader>>;
     /// 설치된 타이틀의 ExeFS 구역 하나(`.code` 등)를 통째로 읽는다(`limit`바이트를 넘으면 실패).
     /// 본체 FS는 구역을 저장된 그대로(코드는 압축된 채) 주고, 에뮬레이터(Azahar)는 코드를 풀어서 준다: 쓰는 쪽이 둘 다 받는다.
     fn exefs_read(&mut self, media: Media, tid: u64, name: &str, limit: usize) -> Res<Vec<u8>>;

@@ -21,6 +21,7 @@
     l <지역 언어>                                          └ 그대로 쓸 수 있는 기존 Luma locale.txt의 값
     S -                                                      └ 시스템 모듈 IPS
     F <크기> <sha256> <경로>                                 └ 모듈 파일
+    D <결과 크기> <결과 sha256> <경로>                       └ 설치된 SD 업데이트에서 만드는 RomFS 파일. 변경 팩은 deltas/<모듈>/<경로>.k3k
     G <조각> <크기> <sha256>                                 └ 코드 조각
     o <조각> <크기> <sha256>                                 └ 그 조각이 쓰는 바이트 전체(순정과 값이 같은 바이트 포함)를 담은
                                                                `frags/<모듈>/<조각>.span`(본체 도구 패키지만): 다른 프로젝트의 패치와
@@ -78,6 +79,7 @@ from pathlib import Path
 from .build import BuildError, bps_patch, build_fragments, build_module, find_extracted, load_companion, module_meta, romfs_hook_fragments
 from .cia import parse_tmd_chunks
 from .ips import apply_ips, ips_ranges
+from .pack import sarc_resource_pack
 from .paths import BUILD, CONFIGS, DUMPS, ROOT
 from .titles import find as find_title
 
@@ -509,16 +511,31 @@ def build_package(out: Path, *, features_path: Path | None = None, stamp: str | 
             build_module(module_dir, Path(tmp))
             built = Path(tmp) / "luma" / "titles" / luma
             files = sorted(p for p in built.rglob("*") if p.is_file() and p.name != f"code.{meta.get('patch_format', 'bps')}")
+            deltas = {f"romfs/{path}" for path in meta.get("romfs_delta", [])} if tool else set()
             for path in files:
                 rel = path.relative_to(built).as_posix()
                 if " " in rel or not rel.isascii():
                     raise BuildError(f"{name}: 경로에 공백이나 ASCII가 아닌 글자가 있다: {rel}")
                 data = path.read_bytes()
+                if rel in deltas:
+                    if media != "S":
+                        raise BuildError(f"{name}: RomFS 변경분은 SD 타이틀이어야 합니다")
+                    deltas.remove(rel)
+                    stock = (find_extracted(meta["title_id"], meta["version"]) / rel).read_bytes()
+                    pack = sarc_resource_pack(stock, data, int(meta["title_id"], 16), meta["version"])
+                    target = out / "deltas" / name / (rel + ".k3k")
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    target.write_bytes(pack)
+                    module_lines.append(f"D {len(data)} {_sha(data)} {rel}")
+                    summary["bytes"] += len(pack)
+                    continue
                 target = out / "files" / name / rel
                 target.parent.mkdir(parents=True, exist_ok=True)
                 target.write_bytes(data)
                 module_lines.append(f"F {len(data)} {_sha(data)} {rel}")
                 summary["bytes"] += len(data)
+            if deltas:
+                raise BuildError(f"{name}: 교체 파일이 없습니다: {sorted(deltas)}")
             if tool and meta.get("companions"):
                 alt_lines, alt_bytes = _companion_lines(name, meta, built, files, out)
                 module_lines += alt_lines

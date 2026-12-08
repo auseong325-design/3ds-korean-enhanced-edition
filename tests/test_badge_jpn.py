@@ -96,8 +96,8 @@ def test_exit_sign_is_the_common_arrow_sign(built, jp_romfs):
         assert (built / target).read_bytes() == (jp_romfs / source).read_bytes()
 
 
-def test_prize_and_category_names_are_korean_in_every_slot(built):
-    files = sarc.read((built / jpn_pics.PRIZE_COLLECTION).read_bytes())
+def test_prize_and_category_names_are_korean_in_every_slot(jp_romfs):
+    files = sarc.read(badge_jpn.romfs_files(jp_romfs)[jpn_pics.PRIZE_COLLECTION])
     counted = 0
     for name, packed in files.items():
         if name.endswith((".prb.szs", ".cab.szs")):

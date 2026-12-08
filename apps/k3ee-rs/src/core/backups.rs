@@ -5,6 +5,7 @@
 
 use super::feature::Tool;
 use super::pkg::Package;
+use super::savebak;
 use super::sha256::Sha256;
 use super::util::{self, join};
 use super::{check_cancel, Fail, Report, Res};
@@ -124,6 +125,9 @@ fn find(sd: &str, item: &Backup) -> Res<String> {
 /// 백업 하나를 지운다. 먼저 이름을 바꿔 두므로 지우다 꺼져도 반쯤 남은 백업이 온전한 것처럼 보이지 않는다.
 pub fn delete(sd: &str, item: &Backup) -> Res<()> {
     let path = find(sd, item)?;
+    if !item.set.is_empty() && savebak::recovery_uses(sd, &item.set, &item.name)? {
+        fail!("중단된 세이브 복구에 쓰는 백업입니다. 복구를 마치기 전에는 지울 수 없습니다.");
+    }
     if item.deleting {
         return util::remove_tree(&path);
     }

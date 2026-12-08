@@ -25,6 +25,7 @@ from contextlib import ExitStack
 from dataclasses import dataclass
 from pathlib import Path
 
+from . import sarc
 from .build import BuildError
 
 MAGIC = b"K3EEPAK3"
@@ -210,6 +211,74 @@ def _zero_run(data, at: int, end: int) -> int:
 
 def _probe(source: int, index: int, data, base: int, offset: int, length: int) -> bytes:
     return _PROBE.pack(source, index, length, offset, hashlib.sha256(data[base + offset:base + offset + length]).digest())
+
+
+def _member_copies(source: bytes, target: bytes):
+    """바뀐 멤버 안에서도 같은 구간을 찾는다. 재압축으로 위치가 바뀔 수 있다."""
+    if source == target:
+        if source:
+            yield 0, 0, len(source)
+        return
+    anchor = 16
+    anchors = {source[at:at + anchor]: at for at in range(0, len(source) - anchor + 1, 16)}
+    position = written = 0
+    while position + anchor <= len(target):
+        at = anchors.get(target[position:position + anchor])
+        if at is not None:
+            back = _common_suffix(target, position, source, at, min(position - written, at))
+            bound = min(len(source) - at, len(target) - position)
+            forward = anchor + _common_prefix(target, position + anchor, source, at + anchor, bound - anchor)
+            if back + forward >= 48:
+                yield position - back, at - back, back + forward
+                written = position = position + forward
+                continue
+        position += 1
+
+
+def sarc_resource_pack(stock: bytes, target: bytes, tid: int, version: int) -> bytes:
+    """설치된 SD 업데이트의 SARC에서 같은 멤버를 복사해 교체 파일을 만드는 팩."""
+    before, after = sarc.read(stock), sarc.read(target)
+    source_positions = sarc.file_starts(stock)
+    target_positions = sarc.file_starts(target)
+    copies = sorted((target_positions[name] + start, source_positions[name] + offset, length)
+                    for name, data in after.items() if name in before
+                    for start, offset, length in _member_copies(before[name], data))
+    if not copies:
+        raise BuildError("원본과 동일한 SARC 멤버를 찾지 못했습니다.")
+    ops, literals = bytearray(), bytearray()
+
+    def literal(start: int, end: int) -> None:
+        for offset in range(start, end, BLOCK_MAX):
+            raw = target[offset:min(offset + BLOCK_MAX, end)]
+            packed = zlib.compress(raw, 9)
+            if len(packed) < len(raw):
+                ops.extend(_OP.pack(OP_DEFLATE, 0, len(raw), len(packed)))
+                literals.extend(packed)
+            else:
+                ops.extend(_OP.pack(OP_STORED, 0, len(raw), 0))
+                literals.extend(raw)
+
+    position = 0
+    need = 0
+    for start, offset, length in copies:
+        if start < position:
+            raise BuildError("SARC 멤버의 범위가 겹칩니다.")
+        literal(position, start)
+        ops.extend(_OP.pack(OP_COPY, 0, length, offset))
+        position = start + length
+        need = max(need, offset + length)
+    literal(position, len(target))
+    op_count = len(ops) // _OP.size
+    if op_count > MAX_OPS:
+        raise BuildError("SARC 변경분 지시가 너무 많습니다.")
+    probes = b"".join(_probe(0, 0, stock, 0, offset, min(PROBE, len(stock) - offset))
+                      for offset in sorted({0, len(stock) // 2, max(0, len(stock) - PROBE)}))
+    table = _SOURCE.pack(tid, version, 0, b"S", need) + probes + bytes(ops)
+    head = bytearray(HEAD)
+    struct.pack_into("<8sQHHIIc3xQQ32s", head, 0, MAGIC, tid, version, 1, len(probes) // _PROBE.size,
+                     op_count, b"S", len(target), len(literals), hashlib.sha256(target).digest())
+    head[0x50:0x70] = hashlib.sha256(head + table).digest()
+    return bytes(head) + table + bytes(literals)
 
 
 def build_pack(target_path: Path, source_paths: list[Path], out: Path, *, official: int | None = None, undo: bool = False) -> dict:

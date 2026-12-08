@@ -303,6 +303,40 @@ int ks_title_version(int nand, u64 tid)
     return -1;
 }
 
+// 설치·삭제 판단에는 조회 실패를 '없음'으로 쓰지 않는다. 버전을 읽지 못했다면 AM 목록에서 부재를 확인한다.
+s32 ks_title_state(int nand, u64 tid, int *version)
+{
+    if (!g_am)
+        return -1;
+    *version = ks_title_version(nand, tid);
+    if (*version >= 0)
+        return 0;
+
+    FS_MediaType type = media_type(nand);
+    u32 count = 0, read = 0;
+    Result rc = AM_GetTitleCount(type, &count);
+    if (R_FAILED(rc) || count == 0)
+        return rc;
+    if (count > SIZE_MAX / sizeof(u64))
+        return -1;
+    u64 *ids = malloc(count * sizeof(*ids));
+    if (!ids)
+        return -1;
+    rc = AM_GetTitleList(&read, type, count, ids);
+    if (R_SUCCEEDED(rc)) {
+        if (read != count)
+            rc = -1;
+        else
+            for (u32 i = 0; i < read; i++)
+                if (ids[i] == tid) {
+                    rc = -1; // 있다. 버전은 알 수 없다.
+                    break;
+                }
+    }
+    free(ids);
+    return rc;
+}
+
 // 이 본체(지금 켠 NAND)의 티켓 목록. 다른 NAND에서 설치한 SD 타이틀은 목록에는 보여도 티켓이 없다.
 static u64 *g_tickets;
 static u32 g_ticket_count;
@@ -337,9 +371,17 @@ int ks_ticket_known(u64 tid)
 }
 
 // 타이틀만 지운다. 티켓은 남긴다(본체 설정의 소프트 삭제와 같다): e숍에서 받은 티켓은 다시 만들 수 없다.
-s32 ks_title_delete(int nand, u64 tid)
+s32 ks_title_delete(int nand, u64 tid, int expected)
 {
-    return AM_DeleteTitle(media_type(nand), tid);
+    if (nand || expected < 0)
+        return -1;
+    int have;
+    Result rc = ks_title_state(nand, tid, &have);
+    if (R_FAILED(rc))
+        return rc;
+    if (have != expected)
+        return -1;
+    return AM_DeleteTitle(MEDIATYPE_SD, tid);
 }
 
 // ── 티켓 ────────────────────────────────────────────────────────────────
@@ -428,19 +470,27 @@ static Handle g_cia;
 static u64 g_cia_offset;
 static bool g_cia_open;
 
-s32 ks_cia_begin(int nand, u64 tid)
+s32 ks_cia_begin(int nand, u64 tid, int expected)
 {
     if (!g_am || g_cia_open)
         return -1;
     FS_MediaType type = media_type(nand);
-    // 타이틀을 지우고 설치한다(AM은 있는 타이틀 위에 CIA를 받지 않는다).
-    // 티켓은 여기서 지우지 않는다: 무엇을 지울지는 부르는 쪽(core/tickets)이 사본을 뜬 뒤에 정한다.
-    if (ks_title_version(nand, tid) >= 0)
-        AM_DeleteTitle(type, tid);
-    g_tickets_known = false;
     if (type == MEDIATYPE_SD)
         AM_QueryAvailableExternalTitleDatabase(NULL);
-    Result rc = AM_StartCiaInstall(type, &g_cia);
+    int have;
+    Result rc = ks_title_state(nand, tid, &have);
+    if (R_FAILED(rc))
+        return rc;
+    if (have != expected || (nand && have >= 0))
+        return -1;
+    // 기존 SD 타이틀은 호출자가 복원 가능한 상태를 확인한 뒤에만 바꾼다. 티켓은 여기서 지우지 않는다.
+    if (have >= 0) {
+        rc = AM_DeleteTitle(type, tid);
+        if (R_FAILED(rc))
+            return rc;
+    }
+    g_tickets_known = false;
+    rc = AM_StartCiaInstall(type, &g_cia);
     if (R_FAILED(rc))
         return rc;
     g_cia_offset = 0;
@@ -490,6 +540,16 @@ int ks_title_running(u64 tid)
 }
 
 // ── 설치된 타이틀의 RomFS ───────────────────────────────────────────────
+s32 ks_resource_mount(u64 tid)
+{
+    return romfsMountFromTitle(tid, MEDIATYPE_SD, "k3src");
+}
+
+void ks_resource_unmount(void)
+{
+    romfsUnmount("k3src");
+}
+
 // 본체가 풀어 주는 RomFS(레벨 3)를 연다: 아카이브 {타이틀 ID 아래·위, 미디어, 0}, 파일 {0, 콘텐츠 번호, 0(RomFS), 이름 8바이트}.
 s32 ks_content_open(int nand, u64 tid, u32 index, u32 *handle)
 {

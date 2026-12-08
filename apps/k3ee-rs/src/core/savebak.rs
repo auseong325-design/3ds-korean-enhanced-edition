@@ -10,7 +10,7 @@ use std::io::Write;
 use super::pkg::{Media, SaveSet};
 use super::sha256::Sha256;
 use super::util::{self, join};
-use super::{check_cancel, Fail, Report, Res};
+use super::{check_cancel, Fail, Quiet, Report, Res};
 use crate::fail;
 use crate::plat::{Plat, SaveArchive, SaveKind};
 
@@ -283,6 +283,14 @@ pub fn verify(folder: &str, report: &dyn Report) -> Res<Manifest> {
     Ok(manifest)
 }
 
+pub fn verify_for(set: &SaveSet, folder: &str, report: &dyn Report) -> Res<Manifest> {
+    let manifest = verify(folder, report)?;
+    if manifest.set != set.id || manifest.title != set.title || manifest.system_save != set.system_save || manifest.extdata != set.extdata {
+        fail!("이 백업은 ｢{}｣의 것이 아닙니다", set.label);
+    }
+    Ok(manifest)
+}
+
 fn write_in(archive: &mut dyn SaveArchive, folder: &str, file: &SaveFile, done: &mut u64, total: u64, report: &dyn Report) -> Res<()> {
     let src = join(folder, &file.path);
     let mut input = File::open(&src).map_err(|e| Fail::Msg(format!("백업 파일을 열 수 없습니다: {src} ({e})")))?;
@@ -294,6 +302,7 @@ fn write_in(archive: &mut dyn SaveArchive, folder: &str, file: &SaveFile, done: 
         at += next + 1;
     }
     archive.write(inner, file.size, &mut |buffer| {
+        check_cancel(report)?;
         let got = util::read_full(&mut input, buffer).map_err(|e| Fail::Msg(format!("백업 파일을 읽지 못했습니다: {src} ({e})")))?;
         *done += got as u64;
         report.progress(*done, total);
@@ -301,49 +310,32 @@ fn write_in(archive: &mut dyn SaveArchive, folder: &str, file: &SaveFile, done: 
     })
 }
 
-/// 백업 `folder`를 본체의 세이브에 되돌려 쓴다. 쓰기 전에 지금 세이브를 새 백업으로 떠 두고 그 폴더를 돌려준다.
-pub fn restore(sd: &str, set: &SaveSet, folder: &str, stamp: &str, region_ok: bool, plat: &mut dyn Plat, report: &dyn Report) -> Res<Option<String>> {
-    check(region_ok, set, plat)?;
-    report.step("백업 사본을 확인하는 중");
-    let manifest = verify(folder, report)?;
-    if manifest.set != set.id || manifest.title != set.title || manifest.system_save != set.system_save || manifest.extdata != set.extdata {
-        fail!("이 백업은 ｢{}｣의 것이 아닙니다", set.label);
-    }
-    // 되돌릴 자리가 본체에 있어야 한다(세이브를 새로 만들지는 않는다)
-    {
-        let mut archives = Archives::open(set, plat)?;
-        for file in &manifest.files {
-            if archives.of(file.kind()).is_none() {
-                fail!("본체에 이 소프트의 세이브가 아직 없습니다. 소프트를 한 번 실행해 세이브를 만든 뒤 복원하십시오");
-            }
-        }
-    }
-    // 지금 세이브를 먼저 떠 둔다(복원이 마음에 들지 않으면 이것으로 되돌린다)
-    let kept = backup(sd, set, stamp, plat, report)?.map(|b| b.folder);
-    check_cancel(report)?;
-
-    report.step(&format!("세이브 복원: {}", set.label));
-    let total: u64 = manifest.files.iter().map(|f| f.size).sum();
+fn apply_backup(set: &SaveSet, folder: &str, files: &[SaveFile], kinds: u8, plat: &mut dyn Plat, report: &dyn Report) -> Res<()> {
+    let total: u64 = files.iter().map(|f| f.size).sum();
     let mut done = 0;
     let mut archives = Archives::open(set, plat)?;
     let current = archives.list()?;
-    for kind in [SaveKind::Extdata, SaveKind::System] {
-        let Some(archive) = archives.of(kind) else { continue };
-        let wanted: Vec<&SaveFile> = manifest.files.iter().filter(|f| f.kind() == kind).collect();
-        if wanted.is_empty() {
-            continue; // 이 종류는 백업에 없었다: 건드리지 않는다
+    for (bit, kind) in [(1, SaveKind::Extdata), (2, SaveKind::System)] {
+        if kinds & bit == 0 {
+            continue;
         }
+        let Some(archive) = archives.of(kind) else {
+            fail!("본체에 되돌릴 세이브 아카이브가 없습니다: {}", set.label);
+        };
+        let wanted: Vec<&SaveFile> = files.iter().filter(|f| f.kind() == kind).collect();
         for file in &wanted {
+            check_cancel(report)?;
             write_in(archive.as_mut(), folder, file, &mut done, total, report)?;
         }
         for old in current.iter().filter(|f| f.kind() == kind && !wanted.iter().any(|w| w.path == f.path)) {
+            check_cancel(report)?;
             archive.delete(old.inner())?;
             report.log(&format!("지움: {}(백업에 없던 파일)", old.path));
         }
         // 확정하기 전에 다시 읽어 대조한다
         for file in &wanted {
             if measure(archive.as_mut(), file.inner())? != (file.size, file.sha) {
-                fail!("복원한 세이브를 다시 읽어 보니 백업과 다릅니다: {}. 확정하지 않았습니다", file.path);
+                fail!("복원한 세이브를 다시 읽어 보니 백업과 다릅니다: {}", file.path);
             }
         }
         archive.commit()?;
@@ -351,5 +343,75 @@ pub fn restore(sd: &str, set: &SaveSet, folder: &str, stamp: &str, region_ok: bo
             report.log(&format!("복원: {} ({}바이트)", file.path, file.size));
         }
     }
+    Ok(())
+}
+
+fn recovery_path(sd: &str, id: &str) -> String {
+    format!("{sd}/k3ee/save-backup/{id}/restore.txt")
+}
+
+fn recovery_record(sd: &str, id: &str) -> Res<Option<(u8, String)>> {
+    let path = recovery_path(sd, id);
+    if !util::exists(&path) {
+        return Ok(None);
+    }
+    let data = util::read_file(&path, 256)?;
+    if let Some((mask, name)) = std::str::from_utf8(&data).ok().and_then(|s| s.trim().split_once(' ')) {
+        if let Ok(mask @ 1..=3) = mask.parse::<u8>() {
+            if simple_id(name) {
+                return Ok(Some((mask, name.to_string())));
+            }
+        }
+    }
+    fail!("세이브 복구 기록을 확인하지 못했습니다: {path}");
+}
+
+pub fn recovery_uses(sd: &str, id: &str, name: &str) -> Res<bool> {
+    Ok(recovery_record(sd, id)?.is_some_and(|(_, backup)| backup == name))
+}
+
+fn recover(sd: &str, set: &SaveSet, kinds: u8, name: &str, plat: &mut dyn Plat) -> Res<()> {
+    let folder = format!("{sd}/k3ee/save-backup/{}/{name}", set.id);
+    let files = if name == "-" { Vec::new() } else { verify_for(set, &folder, &Quiet)?.files };
+    // 전부 비어 있었던 아카이브라면, 복원 시도 중 새로 만든 파일을 뺀다.
+    apply_backup(set, &folder, &files, kinds, plat, &Quiet)?;
+    util::remove_file(&recovery_path(sd, &set.id))
+}
+
+/// 쓰기 직전의 사본을 남긴다. 실패하면 즉시 복구하고, 그 복구까지 실패하면 다음 시도를 위해 기록을 둔다.
+pub fn restore(sd: &str, set: &SaveSet, folder: &str, stamp: &str, region_ok: bool, plat: &mut dyn Plat, report: &dyn Report) -> Res<Option<String>> {
+    check(region_ok, set, plat)?;
+    report.step("백업 사본을 확인하는 중");
+    let manifest = verify_for(set, folder, report)?;
+    if let Some((kinds, name)) = recovery_record(sd, &set.id)? {
+        report.step("중단된 세이브 복구를 마치는 중");
+        recover(sd, set, kinds, &name, plat)?;
+    }
+    let mut kinds = 0;
+    {
+        let mut archives = Archives::open(set, plat)?;
+        for file in &manifest.files {
+            let kind = file.kind();
+            if archives.of(kind).is_none() {
+                fail!("본체에 이 소프트의 세이브가 아직 없습니다. 소프트를 한 번 실행해 세이브를 만든 뒤 복원하십시오");
+            }
+            kinds |= if kind == SaveKind::Extdata { 1 } else { 2 };
+        }
+    }
+    let kept = backup(sd, set, stamp, plat, report)?.map(|b| b.folder);
+    check_cancel(report)?;
+    let name = kept.as_deref().and_then(|p| p.rsplit('/').next()).unwrap_or("-");
+    let pending = recovery_path(sd, &set.id);
+    util::write_file(&pending, format!("{kinds} {name}\n").as_bytes())?;
+    report.step(&format!("세이브 복원: {}", set.label));
+    if let Err(error) = apply_backup(set, folder, &manifest.files, kinds, plat, report) {
+        report.step("복원 직전 세이브로 다시 되돌리는 중");
+        if let Err(recovery) = recover(sd, set, kinds, name, plat) {
+            fail!("세이브 복원에 실패했고 직전 상태도 아직 복구하지 못했습니다: {} / {}. SD의 백업과 복구 기록을 보관하고 같은 메뉴에서 다시 시도하십시오.", error.text(), recovery.text());
+        }
+        report.log("복원 직전 세이브로 되돌렸습니다.");
+        return Err(error);
+    }
+    util::remove_file(&pending)?;
     Ok(kept)
 }

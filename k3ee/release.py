@@ -24,6 +24,7 @@ from .build import BuildError
 from .pack import PackInfo, read_pack
 from .package import tool_forges
 from .paths import CONFIGS, ROOT
+from .theme_icon import THEME_ICON, romfs_files as theme_icon_files
 from .titles import load_catalog, lookup
 
 NUS_URL = b"http://nus.cdn.c.shop.nintendowifi.net/ccs/download"
@@ -187,6 +188,33 @@ def select_packs(config: dict, pack_dir: Path) -> dict[PackKey, tuple[Path, Pack
     return chosen
 
 
+def _check_resources(package: Path, lines: list[str], artifact: bytes) -> None:
+    module = ""
+    files = {}
+    for line in lines:
+        if line.startswith("M "):
+            module = line.split()[1]
+        elif line.startswith(("D ", "F ")):
+            tag, size, sha, rel = line.split(" ", 3)
+            files[module, rel] = (tag, int(size), sha)
+    expected = {(name, f"romfs/{rel}") for name, meta in _modules().items() for rel in meta.get("romfs_delta", [])}
+    if {key for key, (tag, _, _) in files.items() if tag == "D"} != expected:
+        raise BuildError("배포용 RomFS 변경 팩 목록이 맞지 않습니다. 본체 도구를 새로 빌드하십시오.")
+    for name, rel in sorted(expected):
+        _, size, sha = files[name, rel]
+        path = package / "deltas" / name / (rel + ".k3k")
+        if (package / "files" / name / rel).exists() or not path.is_file():
+            raise BuildError(f"{name}: 교체 파일은 RomFS 변경 팩으로만 포함해야 합니다: {rel}")
+        blob = path.read_bytes()
+        pack = read_pack(blob)
+        if pack.output_size != size or pack.output_sha.hex() != sha or blob not in artifact:
+            raise BuildError(f"{name}: 3dsx의 RomFS 변경 팩이 색인과 다릅니다: {rel}")
+    icon = theme_icon_files(None)[THEME_ICON]
+    if (files.get(("home-menu", f"romfs/{THEME_ICON}")) != ("F", len(icon), hashlib.sha256(icon).hexdigest())
+            or icon not in artifact):
+        raise BuildError("3dsx에 배포용 HOME 테마 아이콘이 없습니다.")
+
+
 def check_tool(tool_dir: Path, config: dict) -> str:
     """도구 빌드가 배포용인지 확인하고 패키지 색인을 돌려준다."""
     index_path = tool_dir / "romfs" / "pkg" / "index.txt"
@@ -208,6 +236,7 @@ def check_tool(tool_dir: Path, config: dict) -> str:
         raise BuildError(f"기능 목록이 배포용과 다릅니다: {sorted(features ^ expected)}")
     if data.count(NUS_URL) != 1:
         raise BuildError("닌텐도 업데이트 서버 주소가 도구에 한 번 들어 있지 않습니다(시험용 빌드?).")
+    _check_resources(index_path.parent, lines, data)
     return index.decode("utf-8")
 
 

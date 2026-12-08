@@ -17,9 +17,11 @@ use super::pkg::{Forge, ForgeItem, Media};
 use super::savebak;
 use super::tickets;
 use super::util;
-use super::{check_cancel, Report, Res};
+use super::{check_cancel, Fail, Report, Res};
 use crate::fail;
 use crate::plat::Plat;
+use std::fs::File;
+use std::io::{Read, Seek, SeekFrom};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum ForgeStatus {
@@ -70,6 +72,53 @@ fn memo_path(sd: &str, forge: &Forge) -> String {
     format!("{sd}/k3ee/forge/{}.txt", forge.id)
 }
 
+fn item_record(sd: &str, forge: &Forge, item: &ForgeItem, suffix: &str) -> String {
+    format!("{sd}/k3ee/forge/{}/{:016X}.{suffix}", forge.id, item.tid)
+}
+
+fn rollback_record(sd: &str, forge: &Forge) -> String {
+    format!("{sd}/k3ee/forge/{}/rollback.txt", forge.id)
+}
+
+fn read_record(path: &str) -> Res<Option<String>> {
+    match util::read_file(path, 4096) {
+        Ok(data) => String::from_utf8(data).map(|text| Some(text.trim().to_string()))
+            .map_err(|_| Fail::Msg(format!("기록을 읽을 수 없습니다: {path}"))),
+        Err(_) if !util::exists(path) => Ok(None),
+        Err(e) => Err(e),
+    }
+}
+
+#[derive(Clone, Copy)]
+enum Before {
+    Absent,
+    Installed(u16, [u8; 32]),
+}
+
+impl Before {
+    fn read(sd: &str, forge: &Forge, item: &ForgeItem) -> Res<Option<Self>> {
+        let path = item_record(sd, forge, item, "before");
+        let Some(text) = read_record(&path)? else { return Ok(None) };
+        if text == "absent" {
+            return Ok(Some(Self::Absent));
+        }
+        if let Some((version, hash)) = text.split_once(' ') {
+            if let (Ok(version), Some(hash)) = (version.parse(), util::unhex32(hash)) {
+                return Ok(Some(Self::Installed(version, hash)));
+            }
+        }
+        fail!("설치 전 기록이 손상됐습니다: {path}");
+    }
+
+    fn write(self, sd: &str, forge: &Forge, item: &ForgeItem) -> Res<()> {
+        let text = match self {
+            Self::Absent => "absent\n".into(),
+            Self::Installed(version, hash) => format!("{version} {}\n", util::hex(&hash)),
+        };
+        util::write_file(&item_record(sd, forge, item, "before"), text.as_bytes())
+    }
+}
+
 /// 만들어 설치하기 직전에 떠 둔 세이브 백업 폴더(지워졌으면 None).
 pub fn saved_before(sd: &str, forge: &Forge) -> Option<String> {
     let set = forge.save.as_deref()?;
@@ -99,11 +148,16 @@ fn item_state(tool: &Tool, item: &ForgeItem, plat: &mut dyn Plat) -> ItemState {
     ItemState { have, done, pack }
 }
 
-/// 이 항목은 정발 그대로다: 정발 번호이고, 이 도구가 만든 것으로 확인되지 않았고, 끊긴 설치의 표식도 없다.
-/// 되돌릴 것이 없으므로 되돌리기가 이 항목을 지우거나 다시 설치하지 않는다
-/// (정발 CIA가 SD에 없으면 지우게 되어 산 추가 콘텐츠를 잃는다 — 2026-12-07 촬영 중 발견).
-fn is_stock(tool: &Tool, item: &ForgeItem, st: &ItemState) -> bool {
-    st.have.is_some() && st.have == item.official && !st.done && !cia::interrupted(&tool.env.sd, item.tid)
+// 예전 도구나 수동 설치로 올린 판은 삭제하지 않는다. 확실한 목표판인 경우에만 정발 CIA로 되돌릴 수 있다.
+fn legacy_target(tool: &Tool, item: &ForgeItem, st: &ItemState, plat: &mut dyn Plat) -> bool {
+    st.have.is_some_and(|v| item.accepts(v))
+        && (st.pack.is_some_and(|p| tool.state.packs[p].probes_match(plat, TARGET) == Some(true))
+            || (st.have != item.official && tickets::load(&tool.env.sd, item.tid).ok().flatten().is_some()))
+}
+
+fn unfinished_tickets(sd: &str, item: &ForgeItem, st: &ItemState) -> bool {
+    (st.have.is_none() || st.have == item.official) && !st.done && !cia::interrupted(sd, item.tid)
+        && tickets::load(sd, item.tid).is_ok_and(|journal| journal.is_some_and(|j| !j.added.is_empty()))
 }
 
 /// 되돌릴 것이 있다: 이 도구가 바꾼 버전이나 끊긴 설치가 남은 항목이 하나라도 있다(마지막 평가 때의 값).
@@ -115,7 +169,13 @@ fn evaluate(tool: &Tool, index: usize, plat: &mut dyn Plat) -> ForgeState {
     let forge = &tool.pkg.forges[index];
     let mut st = ForgeState { stale: stale_dirs(tool, forge), ..ForgeState::default() };
     st.items = forge.items.iter().map(|item| item_state(tool, item, plat)).collect();
-    st.changed = forge.items.iter().zip(&st.items).any(|(item, s)| s.have.is_some() && !is_stock(tool, item, s));
+    let sd = &tool.env.sd;
+    st.changed = util::exists(&rollback_record(sd, forge)) || forge.items.iter().zip(&st.items).any(|(item, s)| {
+        util::exists(&item_record(sd, forge, item, "before"))
+            || util::exists(&item_record(sd, forge, item, "tickets"))
+            || unfinished_tickets(sd, item, s)
+            || legacy_target(tool, item, s, plat)
+    });
     let done = st.items.iter().filter(|i| i.done).count();
     let base_missing = forge.base.is_some_and(|(tid, media)| plat.title_version(media, tid).is_none());
     st.base_missing = base_missing;
@@ -188,6 +248,10 @@ pub fn plan(tool: &mut Tool, index: usize, plat: &mut dyn Plat, report: &dyn Rep
         out.problems.push(st.reason);
         return out;
     }
+    if util::exists(&rollback_record(&tool.env.sd, &forge)) {
+        out.problems.push("되돌리기가 끝나지 않았습니다. 먼저 ｢원래대로 되돌리기｣를 이어서 하십시오.".into());
+        return out;
+    }
     let mut borrowed: Vec<String> = Vec::new();
     for (k, item) in forge.items.iter().enumerate() {
         if st.items[k].done {
@@ -199,68 +263,96 @@ pub fn plan(tool: &mut Tool, index: usize, plat: &mut dyn Plat, report: &dyn Rep
             continue;
         };
         let pack = tool.state.packs[p].clone();
+        match Before::read(&tool.env.sd, &forge, item) {
+            Ok(Some(_)) => {}
+            Ok(None) => {
+                if let Some(have) = st.items[k].have {
+                    if Some(have) != item.official || cia::interrupted(&tool.env.sd, item.tid) {
+                        out.problems.push(format!("{}: 기존 v{have}의 설치 전 상태를 확인할 수 없습니다. 이 항목을 바꾸지 않습니다.", item.label));
+                        continue;
+                    }
+                    let undo = tool.state.packs.iter().position(|p| p.undo && p.tid == item.tid && p.version == have);
+                    if let Some(u) = undo {
+                        let ready = {
+                            let undo = &tool.state.packs[u];
+                            (0..undo.sources.len()).all(|s| undo.source_ready(plat, s))
+                        };
+                        if !ready {
+                            out.problems.push(format!("{}: 기존 정발 v{have}의 복원 사본을 만들 수 없습니다(일부만 설치됐거나 원본이 다릅니다). 설치를 시작하지 않습니다.", item.label));
+                            continue;
+                        }
+                        let size = tool.state.packs[u].output_size;
+                        out.lines.push(format!("{}: 되돌리기용 정발 v{have} 파일을 SD에 만들어 둠({})", item.label, util::format_size(size)));
+                        out.space += size;
+                        out.undo.push((k, u));
+                    } else if official_cia(tool, item.tid, have, report).is_none() {
+                        out.problems.push(format!("{}: 기존 정발 v{have}를 복원할 파일을 확인하거나 만들 수 없습니다. 설치를 시작하지 않습니다.", item.label));
+                        continue;
+                    }
+                }
+            }
+            Err(e) => {
+                out.problems.push(e.text().to_string());
+                continue;
+            }
+        }
         let made = work_path(&tool.env.sd, &pack);
         if util::file_size(&made) == Some(pack.output_size) {
             out.lines.push(format!("{}: 만들어 둔 파일을 확인한 뒤 설치", item.label));
-            out.space = out.space.max(pack.output_size);
-            continue;
-        }
-        let mut needed: Vec<(u64, u16, Media)> = Vec::new();
-        for s in 0..pack.sources.len() {
-            let source = &pack.sources[s];
-            if !pack.source_ready(plat, s) && !needed.contains(&(source.tid, source.version, source.media)) {
-                needed.push((source.tid, source.version, source.media));
-            }
-        }
-        for (tid, version, media) in needed {
-            let same = tid == item.tid;
-            let name = material_name(&forge, item, tid, version);
-            if media == Media::Nand && !same {
-                out.problems.push(format!("본체에 {name} 설치가 필요합니다(본체를 11.16.0-42K로 업데이트했는지 확인하십시오)."));
-                continue;
-            }
-            // 설치돼 있는 것을 그대로 쓰고(어떻게 설치했든), 없거나 온전하지 않으면 SD의 CIA를 설치해 쓴다
-            let have = plat.title_version(media, tid);
-            match cia::pick(tool.find_cias(report), tid, &[version]).cloned() {
-                Some(info) => {
-                    let how = if have == Some(version) { "설치된 것이 온전하지 않아 SD의 CIA로 다시 설치" } else { "SD의 CIA로 먼저 설치" };
-                    out.lines.push(format!("{name}: {how}({})", short(&info.path, &tool.env.sd)));
-                    out.space += info.size;
-                    out.sources.push((k, info));
+        } else {
+            let mut needed: Vec<(u64, u16, Media)> = Vec::new();
+            for s in 0..pack.sources.len() {
+                let source = &pack.sources[s];
+                if !pack.source_ready(plat, s) && !needed.contains(&(source.tid, source.version, source.media)) {
+                    needed.push((source.tid, source.version, source.media));
                 }
-                None => out.problems.push(match have {
-                    Some(v) if v == version => format!("{name}: 설치돼 있지만 일부만 설치됐거나 내용이 다릅니다. 전부를 다시 설치하거나 그 CIA 파일을 SD 카드의 cias 폴더에 넣으십시오."),
-                    Some(v) => format!("{name}: 다른 버전(v{v})이 설치돼 있습니다. v{version}을 설치하거나 그 CIA 파일을 SD 카드의 cias 폴더에 넣으십시오."),
-                    None => format!("{name}: 본체에 설치돼 있지 않고 SD 카드에 CIA 파일도 없습니다. 본체에 설치하거나 CIA 파일을 SD 카드의 cias 폴더에 넣으십시오."),
-                }),
             }
-        }
-        for source in &pack.sources {
-            let name = material_name(&forge, item, source.tid, source.version);
-            if source.tid != item.tid && !borrowed.contains(&name) {
-                borrowed.push(name);
+            for (tid, version, media) in needed {
+                let same = tid == item.tid && media == item.media;
+                let name = material_name(&forge, item, tid, version);
+                if media == Media::Nand && !same {
+                    out.problems.push(format!("본체에 {name} 설치가 필요합니다(본체를 11.16.0-42K로 업데이트했는지 확인하십시오)."));
+                    continue;
+                }
+                let have = match plat.checked_title_version(media, tid) {
+                    Ok(have) => have,
+                    Err(e) => {
+                        out.problems.push(format!("{name}: {}", e.text()));
+                        continue;
+                    }
+                };
+                if !same {
+                    if let Some(have) = have {
+                        out.problems.push(if have == version {
+                            format!("{name}: 일부만 설치됐거나 내용이 다릅니다. 기존 타이틀을 보존하기 위해 여기서 교체하지 않습니다.")
+                        } else {
+                            format!("{name}: 다른 버전(v{have})이 설치돼 있습니다. 기존 타이틀을 보존하기 위해 여기서 교체하지 않습니다.")
+                        });
+                        continue;
+                    }
+                }
+                match cia::pick(tool.find_cias(report), tid, &[version]).cloned() {
+                    Some(info) => {
+                        let how = if have == Some(version) { "설치된 것이 온전하지 않아 SD의 CIA로 다시 설치" } else { "SD의 CIA로 먼저 설치" };
+                        out.lines.push(format!("{name}: {how}({})", short(&info.path, &tool.env.sd)));
+                        out.space += info.size;
+                        out.sources.push((k, info));
+                    }
+                    None => out.problems.push(match have {
+                        Some(v) if v == version => format!("{name}: 설치돼 있지만 일부만 설치됐거나 내용이 다릅니다. 전부를 다시 설치하거나 그 CIA 파일을 SD 카드의 cias 폴더에 넣으십시오."),
+                        Some(v) => format!("{name}: 다른 버전(v{v})이 설치돼 있습니다. v{version}을 설치하거나 그 CIA 파일을 SD 카드의 cias 폴더에 넣으십시오."),
+                        None => format!("{name}: 본체에 설치돼 있지 않고 SD 카드에 CIA 파일도 없습니다. 본체에 설치하거나 CIA 파일을 SD 카드의 cias 폴더에 넣으십시오."),
+                    }),
+                }
             }
-        }
-        out.lines.push(format!("{}: v{} 만들어 설치({})", item.label, item.version, util::format_size(pack.output_size)));
-        out.space += pack.output_size * 2;
-        // 되돌릴 때 쓸 정발판: SD에 CIA가 있으면 그것, 없으면 지금 설치된 정발판에서 만들어 둔다
-        if let Some(official) = item.official {
-            let from_user = out.sources.iter().any(|(job, info)| *job == k && info.tid == item.tid && info.version == official);
-            let kept = from_user || official_cia(tool, item.tid, official, report).is_some();
-            let undo = tool.state.packs.iter().position(|p| p.undo && p.tid == item.tid && p.version == official);
-            let ready = undo.is_some_and(|u| (0..tool.state.packs[u].sources.len()).all(|s| tool.state.packs[u].source_ready(plat, s)));
-            if kept {
-                // 그 파일을 그대로 쓴다
-            } else if st.items[k].have != Some(official) {
-                // 정발판이 설치돼 있지 않다: 되돌리면 이 항목은 지워진다(원래 없던 것)
-            } else if let (true, Some(u)) = (ready, undo) {
-                let size = tool.state.packs[u].output_size;
-                out.lines.push(format!("{}: 되돌리기용 정발 v{official} 파일을 SD에 만들어 둠({})", item.label, util::format_size(size)));
-                out.space += size;
-                out.undo.push((k, u));
-            } else {
-                out.lines.push(format!("{}: 정발 v{official}의 CIA가 SD에 없고 만들어 둘 수도 없습니다. 되돌리면 이 항목은 지워집니다", item.label));
+            for source in &pack.sources {
+                let name = material_name(&forge, item, source.tid, source.version);
+                if source.tid != item.tid && !borrowed.contains(&name) {
+                    borrowed.push(name);
+                }
             }
+            out.lines.push(format!("{}: v{} 만들어 설치({})", item.label, item.version, util::format_size(pack.output_size)));
+            out.space += pack.output_size * 2;
         }
     }
     if !st.stale.is_empty() {
@@ -291,6 +383,115 @@ fn official_cia(tool: &mut Tool, tid: u64, version: u16, report: &dyn Report) ->
     cia::pick(&all, tid, &[version]).cloned()
 }
 
+fn installed_matches(plat: &mut dyn Plat, media: Media, info: &CiaInfo, report: &dyn Report) -> Res<()> {
+    let mut buffer = util::chunk_buffer()?;
+    let mut on_sd = util::chunk_buffer()?;
+    let mut cia = File::open(&info.path).map_err(|e| Fail::Msg(format!("되돌리기 파일을 열 수 없습니다: {e}")))?;
+    let mut start = info.layout.content_off;
+    for chunk in &info.chunks {
+        let mut source = plat.content_open(media, info.tid, chunk.index)?;
+        let (file_offset, length) = cia::ncch_level3(&mut cia, start, chunk.size).unwrap_or((start, chunk.size));
+        cia.seek(SeekFrom::Start(file_offset)).map_err(|e| Fail::Msg(format!("되돌리기 파일을 읽을 수 없습니다: {e}")))?;
+        let mut offset = 0;
+        while offset < length {
+            check_cancel(report)?;
+            let size = (length - offset).min(buffer.len() as u64) as usize;
+            cia.read_exact(&mut on_sd[..size]).map_err(|e| Fail::Msg(format!("되돌리기 파일을 읽을 수 없습니다: {e}")))?;
+            if source.read_at(offset, &mut buffer[..size])? != size || buffer[..size] != on_sd[..size] {
+                fail!("설치된 콘텐츠 {}가 되돌리기 파일과 다릅니다", chunk.index);
+            }
+            offset += size as u64;
+            report.progress(offset, length);
+        }
+        if source.read_at(length, &mut buffer[..1])? != 0 {
+            fail!("설치된 콘텐츠 {}가 되돌리기 파일과 다릅니다", chunk.index);
+        }
+        start += chunk.size;
+    }
+    Ok(())
+}
+
+fn checked_original(info: &CiaInfo, pin: Option<&[u8; 32]>, report: &dyn Report) -> Res<[u8; 32]> {
+    if cia::verify_file(info, None, pin, report)? == cia::Checked::Structure {
+        fail!("되돌리기 파일의 암호화된 내용을 확인할 수 없습니다: {}. 설치된 정발판에서 복원 파일을 만들거나 검증 가능한 사본을 준비하십시오.", info.path);
+    }
+    pin.copied().map_or_else(|| util::sha_file(&info.path).map(|(sha, _)| sha), Ok)
+}
+
+fn original_for_rollback(tool: &mut Tool, item: &ForgeItem, version: u16, hash: Option<&[u8; 32]>, report: &dyn Report) -> Res<(CiaInfo, [u8; 32])> {
+    let kept = undo_path(&tool.env.sd, item.tid, version);
+    let undo = tool.state.packs.iter().find(|p| p.undo && p.tid == item.tid && p.version == version).map(|p| p.output_sha);
+    let target = tool.state.packs.iter().find(|p| !p.undo && p.tid == item.tid && p.version == version).map(|p| p.output_sha);
+    let candidates = tool.find_cias(report);
+    // 도구가 만든 파일을 먼저 보고, 사용자가 옮겨 둔 같은 사본도 찾는다.
+    let mut last_error = None;
+    for info in candidates.iter().filter(|i| i.tid == item.tid && i.version == version && i.path == kept)
+        .chain(candidates.iter().filter(|i| i.tid == item.tid && i.version == version && i.path != kept && !i.path.contains("/k3ee/work/")))
+    {
+        check_cancel(report)?;
+        let pin = hash.or_else(|| (info.path == kept).then_some(undo.as_ref()).flatten());
+        match checked_original(info, pin, report) {
+            Ok(sha) if Some(sha) != target => return Ok((info.clone(), sha)),
+            Ok(_) => last_error = Some(Fail::Msg(format!("한국어로 만든 파일은 정발 복원 사본으로 쓸 수 없습니다: {}", info.path))),
+            Err(e) => last_error = Some(e),
+        }
+    }
+    match last_error {
+        Some(error) => Err(error),
+        None => fail!("{}: 정발 v{version}의 검증된 되돌리기 파일이 없습니다. SD의 cias 또는 k3ee/rollback 폴더를 확인하십시오.", item.label),
+    }
+}
+
+fn prepare_originals(tool: &mut Tool, forge: &Forge, plan: &Plan, plat: &mut dyn Plat, report: &dyn Report) -> Res<Vec<Option<(Before, Option<u16>)>>> {
+    let sd = tool.env.sd.clone();
+    let mut before = Vec::with_capacity(forge.items.len());
+    for (k, item) in forge.items.iter().enumerate() {
+        check_cancel(report)?;
+        let current = item_state(tool, item, plat);
+        if current.done {
+            before.push(None);
+            continue;
+        }
+        let have = plat.checked_title_version(item.media, item.tid)?;
+        if let Some(old) = Before::read(&sd, forge, item)? {
+            if have.is_some_and(|v| item.official != Some(v) && !item.accepts(v)) {
+                fail!("{}: 설치를 시작한 뒤 다른 버전으로 바뀌었습니다.", item.label);
+            }
+            if let Before::Installed(version, sha) = old {
+                original_for_rollback(tool, item, version, Some(&sha), report)?;
+            }
+            before.push(Some((old, have)));
+            continue;
+        }
+        let Some(version) = have else {
+            if cia::interrupted(&sd, item.tid) {
+                fail!("{}: 끊긴 설치의 이전 상태를 알 수 없습니다. 먼저 되돌리기를 확인하십시오.", item.label);
+            }
+            before.push(Some((Before::Absent, None)));
+            continue;
+        };
+        if item.official != Some(version) || cia::interrupted(&sd, item.tid) {
+            fail!("{}: 기존 v{version}의 설치 전 상태를 확인할 수 없습니다.", item.label);
+        }
+        report.step(&format!("원래 설치된 {} v{version} 확인", item.label));
+        let generated = plan.undo.iter().find(|(job, _)| *job == k)
+            .and_then(|(_, u)| tool.state.packs.get(*u)).cloned();
+        let sha = if let Some(undo) = generated {
+            let path = undo_path(&sd, item.tid, undo.version);
+            undo.build(plat, &path, report)?;
+            tool.state.cias = None;
+            undo.output_sha
+        } else {
+            let (original, sha) = original_for_rollback(tool, item, version, None, report)?;
+            // 사용자가 준 평문 원본은 설치된 RomFS와 끝까지 대조한다.
+            installed_matches(plat, item.media, &original, report)?;
+            sha
+        };
+        before.push(Some((Before::Installed(version, sha), Some(version))));
+    }
+    Ok(before)
+}
+
 fn move_stale(tool: &Tool, forge: &Forge, report: &dyn Report) -> Res<()> {
     for tid in stale_dirs(tool, forge) {
         let dst = format!("{}/luma/titles/{tid:016X}", tool.env.backup_dir);
@@ -310,13 +511,18 @@ pub fn install(tool: &mut Tool, index: usize, plan: &Plan, stamp: &str, plat: &m
     if plat.battery_low() {
         fail!("배터리가 얼마 남지 않았습니다. 충전기를 꽂은 뒤 다시 하십시오(설치 중 전원이 꺼지면 위험합니다)");
     }
+    if util::exists(&rollback_record(&sd, &forge)) {
+        fail!("되돌리기가 끝나지 않았습니다. 먼저 ｢원래대로 되돌리기｣를 이어서 하십시오.");
+    }
+    tool.state.cias = None;
+    let originals = prepare_originals(tool, &forge, plan, plat, report)?;
     // 본체의 타이틀을 건드리기 전에 세이브를 떠 둔다
     let pending = tool.state.forges[index].items.iter().any(|i| !i.done);
     if let (true, Some(set)) = (pending, forge.save.as_deref().and_then(|id| tool.pkg.find_save(id)).cloned()) {
         savebak::check(tool.state.region_ok, &set, plat)?;
         match savebak::backup(&sd, &set, stamp, plat, report)? {
             // 아직 하나도 설치하지 않았을 때의 백업만 "설치 전 세이브"로 적어 둔다(이어서 하는 설치의 백업은 이미 바뀐 세이브다)
-            Some(made) if !tool.state.forges[index].items.iter().any(|i| i.done) => {
+            Some(made) if saved_before(&sd, &forge).is_none() && !tool.state.forges[index].items.iter().any(|i| i.done) => {
                 let name = made.folder.rsplit('/').next().unwrap_or_default();
                 util::write_file(&memo_path(&sd, &forge), format!("save {name}\n").as_bytes())?;
             }
@@ -324,12 +530,13 @@ pub fn install(tool: &mut Tool, index: usize, plan: &Plan, stamp: &str, plat: &m
             None => report.log(&format!("{}: 본체에 세이브가 아직 없어 백업을 건너뜁니다", set.label)),
         }
     }
-    for (k, item) in forge.items.iter().enumerate() {
+    for (k, (item, original)) in forge.items.iter().zip(originals).enumerate() {
         check_cancel(report)?;
         let state = item_state(tool, item, plat);
         if state.done {
             continue;
         }
+        let (before, mut previous) = original.ok_or_else(|| Fail::Msg("설치 전 상태가 바뀌었습니다. 계획을 다시 확인하십시오.".into()))?;
         let Some(p) = state.pack else {
             fail!("｢{}｣ 팩 파일이 SD 카드의 k3ee/packs 폴더에 없습니다", item.label);
         };
@@ -343,30 +550,26 @@ pub fn install(tool: &mut Tool, index: usize, plan: &Plan, stamp: &str, plat: &m
             ready = cia::verify_file(&info, None, Some(&pack.output_sha), report).is_ok();
             check_cancel(report)?;
         }
-        // 되돌리기용 정발 CIA: 설치된 정발판을 건드리기 전에 만들어 둔다
-        for (_, u) in plan.undo.iter().filter(|(job, _)| *job == k) {
-            let Some(undo) = tool.state.packs.get(*u).cloned().filter(|p| p.undo && p.tid == item.tid) else {
-                continue;
-            };
-            let kept = undo_path(&sd, undo.tid, undo.version);
-            if util::file_size(&kept) == Some(undo.output_size) {
-                continue;
-            }
-            report.step(&format!("되돌리기용 정발 파일 만드는 중: {} v{}", item.label, undo.version));
-            undo.build(plat, &kept, report)?;
-            tool.state.cias = None;
-            report.log(&format!("되돌리기용 정발 v{} 파일을 만듦: k3ee/rollback({})", undo.version, util::format_size(undo.output_size)));
+        // 정발 자료를 재료로 먼저 설치하는 경우도 원래 상태를 기록한 뒤에 시작한다.
+        if Before::read(&sd, &forge, item)?.is_none() {
+            before.write(&sd, &forge, item)?;
         }
         if !ready {
             for (_, info) in plan.sources.iter().filter(|(job, _)| *job == k) {
-                let source = pack.sources.iter().position(|s| s.tid == info.tid && s.version == info.version);
-                if source.is_some_and(|s| pack.source_ready(plat, s)) {
+                let source = pack.sources.iter().position(|s| s.tid == info.tid && s.version == info.version)
+                    .ok_or_else(|| Fail::Msg("재료 파일이 팩의 대상과 다릅니다".into()))?;
+                if pack.source_ready(plat, source) {
                     continue;
                 }
                 let name = material_name(&forge, item, info.tid, info.version);
                 report.step(&format!("원본 설치: {name}"));
-                let media = source.map_or(item.media, |s| pack.sources[s].media);
-                cia::install_file(plat, &sd, info, media, None, None, report)?;
+                let media = pack.sources[source].media;
+                let same = media == item.media && info.tid == item.tid;
+                let target = cia::InstallTarget { media, previous: if same { previous } else { None } };
+                cia::install_file(plat, &sd, info, target, None, None, report)?;
+                if same {
+                    previous = Some(info.version);
+                }
                 report.log(&format!("설치: 원본 {name}({})", short(&info.path, &sd)));
             }
             for s in 0..pack.sources.len() {
@@ -386,7 +589,8 @@ pub fn install(tool: &mut Tool, index: usize, plan: &Plan, stamp: &str, plat: &m
         if info.tid != pack.tid || info.version != pack.version {
             fail!("만든 파일이 팩의 대상과 다릅니다");
         }
-        cia::install_file(plat, &sd, &info, pack.media, None, Some(&pack.output_sha), report)?;
+        let target = cia::InstallTarget { media: pack.media, previous };
+        cia::install_file(plat, &sd, &info, target, None, Some(&pack.output_sha), report)?;
         util::remove_file(&made)?;
         report.log(&format!("설치: {} v{}", item.label, pack.version));
     }
@@ -398,57 +602,200 @@ pub fn install(tool: &mut Tool, index: usize, plan: &Plan, stamp: &str, plat: &m
     Ok(())
 }
 
-/// 되돌리기 계획: 이 도구가 바꾼 항목마다 SD에서 찾은 정발 CIA(없으면 지우기만 한다). 정발 그대로인 항목은 넣지 않는다.
-pub fn rollback_plan(tool: &mut Tool, index: usize, plat: &mut dyn Plat, report: &dyn Report) -> Vec<(usize, Option<CiaInfo>)> {
-    let forge = tool.pkg.forges[index].clone();
-    tool.state.cias = None; // 만들어 설치한 뒤 SD가 바뀌었을 수 있다
-    let mut out = Vec::new();
-    for (k, item) in forge.items.iter().enumerate() {
-        let st = item_state(tool, item, plat);
-        if st.have.is_none() || is_stock(tool, item, &st) {
-            continue;
-        }
-        let found = item.official.and_then(|version| official_cia(tool, item.tid, version, report));
-        out.push((k, found));
-    }
-    out
+#[derive(Clone, Debug)]
+pub enum Revert {
+    Install(CiaInfo, [u8; 32]),
+    Remove,
+    Tickets(Option<u64>),
 }
 
-/// 계획대로 되돌린다: 정발 CIA가 있으면 그것을 설치하고, 없으면 타이틀을 지운다
-/// (업데이트를 지우면 본체에 들어 있는 원래 버전으로 돌아가고, 추가 콘텐츠는 없어진다).
-/// 티켓은 설치 전 구성으로 돌린다. `save`가 있으면 그 세이브 백업으로도 되돌린다.
-pub fn rollback(tool: &mut Tool, index: usize, plan: &[(usize, Option<CiaInfo>)], save: Option<&str>, stamp: &str, plat: &mut dyn Plat, report: &dyn Report) -> Res<()> {
+#[derive(Clone, Debug, Default)]
+pub struct RollbackPlan {
+    pub steps: Vec<(usize, Revert)>,
+    /// None: 새 작업. Some(None): 이전에 세이브를 그대로 두기로 했다.
+    pub resume: Option<Option<String>>,
+    have: Vec<Option<u16>>,
+}
+
+impl RollbackPlan {
+    pub fn is_empty(&self) -> bool {
+        self.steps.is_empty() && self.resume.is_none()
+    }
+}
+
+fn ticket_to_keep(sd: &str, tid: u64, plat: &mut dyn Plat) -> Res<Option<u64>> {
+    let Some(journal) = tickets::load(sd, tid)? else { return Ok(None) };
+    if !journal.before.is_empty() {
+        return Ok(None);
+    }
+    let Some(now) = plat.ticket_ids(tid) else { return Ok(None) };
+    // 이전 판의 도중 기록도 처리하되, 실행에 쓰는 티켓 한 장은 남긴다.
+    Ok(match now.as_slice() {
+        [only] if journal.added.contains(only) => Some(*only),
+        _ => None,
+    })
+}
+
+pub fn rollback_plan(tool: &mut Tool, index: usize, plat: &mut dyn Plat, report: &dyn Report) -> Res<RollbackPlan> {
     let forge = tool.pkg.forges[index].clone();
     let sd = tool.env.sd.clone();
+    tool.state.cias = None;
+    let resume = read_record(&rollback_record(&sd, &forge))?.map(|name| {
+        if name == "-" {
+            return Ok(None);
+        }
+        let set = forge.save.as_deref().filter(|_| simple_name(&name))
+            .ok_or_else(|| Fail::Msg("되돌리기 기록의 세이브 이름이 올바르지 않습니다.".into()))?;
+        Ok(Some(format!("{sd}/k3ee/save-backup/{set}/{name}")))
+    }).transpose()?;
+    let mut plan = RollbackPlan { resume, ..RollbackPlan::default() };
+    for (k, item) in forge.items.iter().enumerate() {
+        check_cancel(report)?;
+        let st = item_state(tool, item, plat);
+        plan.have.push(st.have);
+        let cut_off = cia::interrupted(&sd, item.tid);
+        let pending = item_record(&sd, &forge, item, "tickets");
+        let action = if let Some(text) = read_record(&pending)? {
+            let keep = if text == "-" { None } else {
+                Some(u64::from_str_radix(&text, 16).map_err(|_| Fail::Msg(format!("티켓 되돌리기 기록이 손상됐습니다: {pending}")))?)
+            };
+            Revert::Tickets(keep)
+        } else if let Some(before) = Before::read(&sd, &forge, item)? {
+            match before {
+                Before::Absent => {
+                    if st.have.is_some_and(|v| !item.accepts(v) && item.official != Some(v)) {
+                        fail!("{}: 설치한 뒤 다른 버전으로 바뀌었습니다. 이 항목을 지우지 않습니다.", item.label);
+                    }
+                    if st.have.is_none() {
+                        Revert::Tickets(None)
+                    } else if st.have == item.official && !st.done && !cut_off {
+                        Revert::Tickets(ticket_to_keep(&sd, item.tid, plat)?)
+                    } else if let Some(version) = item.official {
+                        match original_for_rollback(tool, item, version, None, report) {
+                            Ok((saved, hash)) => Revert::Install(saved, hash),
+                            Err(_) => {
+                                check_cancel(report)?;
+                                Revert::Remove
+                            }
+                        }
+                    } else {
+                        Revert::Remove
+                    }
+                }
+                Before::Installed(version, hash) => {
+                    match st.have {
+                        Some(v) if v != version && !item.accepts(v) => {
+                            fail!("{}: 설치한 뒤 다른 버전으로 바뀌었습니다. 이 항목을 바꾸지 않습니다.", item.label);
+                        }
+                        Some(v) if v == version && !cut_off && !item.accepts(version) => {
+                            Revert::Tickets(ticket_to_keep(&sd, item.tid, plat)?)
+                        }
+                        _ => {
+                            let (saved, _) = original_for_rollback(tool, item, version, Some(&hash), report)?;
+                            Revert::Install(saved, hash)
+                        }
+                    }
+                }
+            }
+        } else if unfinished_tickets(&sd, item, &st) {
+            Revert::Tickets(if st.have.is_some() { ticket_to_keep(&sd, item.tid, plat)? } else { None })
+        } else if legacy_target(tool, item, &st, plat)
+            || (cut_off && st.have.is_none_or(|v| item.official == Some(v) || item.accepts(v))
+                && tickets::load(&sd, item.tid)?.is_some())
+        {
+            let Some(version) = item.official else {
+                fail!("{}: 이전 판의 설치 전 상태를 알 수 없습니다. 이 항목을 지우지 않습니다.", item.label);
+            };
+            let (saved, hash) = original_for_rollback(tool, item, version, None, report)?;
+            Revert::Install(saved, hash)
+        } else {
+            continue;
+        };
+        plan.steps.push((k, action));
+    }
+    Ok(plan)
+}
+
+fn simple_name(name: &str) -> bool {
+    !name.is_empty() && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+}
+
+pub fn rollback(tool: &mut Tool, index: usize, plan: &RollbackPlan, save: Option<&str>, stamp: &str, plat: &mut dyn Plat, report: &dyn Report) -> Res<()> {
+    let forge = tool.pkg.forges[index].clone();
+    let sd = tool.env.sd.clone();
+    let record = rollback_record(&sd, &forge);
     let set = forge.save.as_deref().and_then(|id| tool.pkg.find_save(id)).cloned();
+    let save = plan.resume.as_ref().map_or(save, |resume| resume.as_deref());
+    if plan.is_empty() {
+        return Ok(());
+    }
+    if !tool.state.region_ok {
+        fail!("한국판(KOR) 본체 전용입니다.");
+    }
+    if plat.battery_low() {
+        fail!("배터리가 얼마 남지 않았습니다. 충전기를 연결한 뒤 되돌리십시오.");
+    }
     if let (Some(folder), Some(set)) = (save, &set) {
-        // 타이틀을 건드리기 전에 사본부터 확인한다
         savebak::check(tool.state.region_ok, set, plat)?;
         report.step("세이브 백업 사본을 확인하는 중");
-        savebak::verify(folder, report)?;
+        savebak::verify_for(set, folder, report)?;
     }
-    for (k, found) in plan {
+    for (k, action) in &plan.steps {
+        let item = &forge.items[*k];
+        if plat.checked_title_version(item.media, item.tid)? != plan.have[*k] {
+            fail!("{}: 본체 상태가 바뀌었습니다. 계획을 다시 확인하십시오.", item.label);
+        }
+        if let Revert::Install(info, sha) = action {
+            // 두 항목 중 하나라도 복원할 수 없으면 어느 것도 건드리지 않는다.
+            report.step(&format!("되돌리기 사본 확인: {}", item.label));
+            cia::verify_file(info, None, Some(sha), report)?;
+            cia::ready_to_install(plat, item.media, info.size)?;
+        }
+    }
+    check_cancel(report)?;
+    if plan.resume.is_none() {
+        let name = save.map_or("-", |path| path.rsplit('/').next().unwrap_or_default());
+        if !simple_name(name) {
+            fail!("되돌릴 세이브 이름이 올바르지 않습니다.");
+        }
+        util::write_file(&record, format!("{name}\n").as_bytes())?;
+    }
+    for (k, action) in &plan.steps {
         check_cancel(report)?;
         let item = &forge.items[*k];
-        match found {
-            Some(info) => {
+        let keep = match action {
+            Revert::Install(info, sha) => {
                 report.step(&format!("정발 버전 설치: {} v{}", item.label, info.version));
-                cia::install_file(plat, &sd, info, item.media, None, None, report)?;
+                let target = cia::InstallTarget { media: item.media, previous: plan.have[*k] };
+                cia::install_file(plat, &sd, info, target, None, Some(sha), report)?;
                 report.log(&format!("되돌림: {} → 정발 v{}", item.label, info.version));
+                info.ticket_id
             }
-            None => {
-                report.step(&format!("지우는 중: {}", item.label));
-                plat.delete_title(item.media, item.tid)?;
-                report.log(&format!("지움: {}", item.label));
+            Revert::Remove => {
+                report.step(&format!("설치 전 상태로 되돌리는 중: {}", item.label));
+                let expected = plan.have[*k].ok_or_else(|| Fail::Msg("삭제할 타이틀의 버전을 확인할 수 없습니다.".into()))?;
+                plat.delete_title(item.media, item.tid, expected)?;
+                report.log(&format!("지움: {}(설치 전에는 없었음)", item.label));
+                None
             }
+            Revert::Tickets(keep) => *keep,
+        };
+        let pending = item_record(&sd, &forge, item, "tickets");
+        if !util::exists(&pending) {
+            let text = keep.map_or_else(|| "-\n".into(), |id| format!("{id:016X}\n"));
+            util::write_file(&pending, text.as_bytes())?;
         }
-        tickets::restore(&sd, item.tid, found.as_ref().and_then(|info| info.ticket_id), stamp, plat, report)?;
+        tickets::restore(&sd, item.tid, keep, stamp, plat, report)?;
+        cia::clear_interrupted(&sd, item.tid)?;
+        util::remove_file(&item_record(&sd, &forge, item, "before"))?;
+        util::remove_file(&pending)?;
     }
     if let (Some(folder), Some(set)) = (save, &set) {
         savebak::restore(&sd, set, folder, stamp, tool.state.region_ok, plat, report)?;
         report.log(&format!("세이브를 설치 전 백업으로 되돌림: {}", set.label));
-        let _ = std::fs::remove_file(memo_path(&sd, &forge));
     }
+    util::remove_file(&memo_path(&sd, &forge))?;
+    util::remove_file(&record)?;
     tool.refresh_titles(plat);
     tool.evaluate_all();
     evaluate_all(tool, plat);

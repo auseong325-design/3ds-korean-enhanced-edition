@@ -563,14 +563,23 @@ impl Tool {
             self.evaluate_all();
             fail!("{label}: {FOREIGN_CODE_TEXT}");
         }
-        for (part, check) in parts.iter().zip(checks) {
-            check_cancel(report)?;
-            let want = self.state.mods[part.module].frags_wanted | part.frags;
-            let applied = luma::apply(&self.env, &self.pkg, part.module, want, true, false, check, report);
-            self.scan_module(part.module, false, report)?;
-            *conflicts += applied?;
+        let result = (|| {
+            for part in &parts {
+                luma::stage_resources(&self.env, &self.pkg, &self.pkg.modules[part.module], plat, report)?;
+            }
+            for (part, check) in parts.iter().zip(checks) {
+                check_cancel(report)?;
+                let want = self.state.mods[part.module].frags_wanted | part.frags;
+                let applied = luma::apply(&self.env, &self.pkg, part.module, want, true, false, check, report);
+                self.scan_module(part.module, false, report)?;
+                *conflicts += applied?;
+            }
+            Ok(())
+        })();
+        for part in &parts {
+            luma::clear_staged(&self.env, &self.pkg.modules[part.module]);
         }
-        Ok(())
+        result
     }
 
     fn enable_ordered(&mut self, index: usize, done: &mut Vec<bool>, plat: &mut dyn Plat, report: &dyn Report, conflicts: &mut u32) -> Res<()> {
@@ -724,14 +733,19 @@ impl Tool {
     fn install_each(&mut self, picks: &[(Want, CiaInfo)], plat: &mut dyn Plat, report: &dyn Report) -> Res<()> {
         for (want, info) in picks {
             check_cancel(report)?;
-            // 시드 암호화 앱: 시드가 본체에 없으면 앱이 켜지지 않는다. 설치(있던 타이틀을 지운다) 전에 갖춘다
+            let target = cia::InstallTarget { media: want.media, previous: None };
+            target.check(plat, info.tid).map_err(|e| match e {
+                Fail::Msg(text) => Fail::Msg(format!("{} v{}: {text}", want.name, info.version)),
+                other => other,
+            })?;
+            // 시드 암호화 앱은 설치 전에 시드를 갖춘다.
             if let Some(check) = self.pkg.seed_check(info.tid) {
                 seed::ensure(plat, info.tid, check, &want.name, report)?;
             }
             report.step(&format!("설치하는 중: {} v{}", want.name, info.version));
             let pins = self.pkg.find_title(want.tid).and_then(|t| self.pkg.titles[t].pins.as_ref());
             // 어느 소프트에서 멈췄는지 알 수 있게 이름을 붙인다
-            let checked = cia::install_file(plat, &self.env.sd, info, want.media, pins, None, report).map_err(|e| match e {
+            let checked = cia::install_file(plat, &self.env.sd, info, target, pins, None, report).map_err(|e| match e {
                 Fail::Msg(text) => Fail::Msg(format!("{} v{}: {text}", want.name, info.version)),
                 other => other,
             })?;

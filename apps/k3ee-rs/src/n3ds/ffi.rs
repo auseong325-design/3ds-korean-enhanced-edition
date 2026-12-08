@@ -63,13 +63,16 @@ extern "C" {
     pub fn ks_sys_init(out: *mut KsInfo);
     pub fn ks_sys_exit();
     pub fn ks_romfs_init() -> c_int;
+    pub fn ks_resource_mount(tid: u64) -> i32;
+    pub fn ks_resource_unmount();
     pub fn ks_free_space(nand: c_int) -> u64;
     pub fn ks_battery_low() -> c_int;
     pub fn ks_reboot();
 
     pub fn ks_title_version(nand: c_int, tid: u64) -> c_int;
     pub fn ks_ticket_known(tid: u64) -> c_int;
-    pub fn ks_title_delete(nand: c_int, tid: u64) -> i32;
+    pub fn ks_title_state(nand: c_int, tid: u64, version: *mut c_int) -> i32;
+    pub fn ks_title_delete(nand: c_int, tid: u64, expected: c_int) -> i32;
     pub fn ks_ticket_ids(tid: u64, out: *mut u64, max: u32, count: *mut u32) -> i32;
     pub fn ks_personal_tickets(pairs: *mut u64, max: u32, count: *mut u32) -> i32;
     pub fn ks_ticket_delete(tid: u64, id: u64) -> i32;
@@ -77,7 +80,7 @@ extern "C" {
     pub fn ks_ticket_install(data: *const c_void, size: u32) -> i32;
     pub fn ks_nand_open(path: *const c_char, handle: *mut u32) -> i32;
     pub fn ks_nand_done();
-    pub fn ks_cia_begin(nand: c_int, tid: u64) -> i32;
+    pub fn ks_cia_begin(nand: c_int, tid: u64, expected: c_int) -> i32;
     pub fn ks_cia_write(data: *const c_void, size: u32) -> i32;
     pub fn ks_cia_finish() -> i32;
     pub fn ks_cia_cancel();

@@ -23,7 +23,7 @@ from pathlib import Path
 
 import pytest
 
-from k3ee.build import BuildError
+from k3ee.build import BuildError, find_extracted, module_meta
 from k3ee.ips import make_ips
 from k3ee.pack import TARGET, apply_pack, build_pack, read_pack, write_source_folder
 from k3ee.package import build_package, tool_forges
@@ -639,6 +639,41 @@ def files_of(package: Path) -> dict[str, str]:
             for p in sorted(package.rglob("*")) if p.is_file() and p.name != "index.txt"}
 
 
+@pytest.mark.parametrize(("module", "feature"), [
+    ("badge-arcade-installed", "badge-usa-patch"),
+    ("badge-arcade-jpn", "badge-jpn-text"),
+])
+def test_badge_patch_reconstructs_only_from_verified_installed_data(rust_host, tool_package, tmp_path, module, feature):
+    meta = module_meta(ROOT / "modules" / module)
+    rel, = meta["romfs_delta"]
+    delta = read_pack((tool_package / "deltas" / module / f"romfs/{rel}.k3k").read_bytes())
+    stock = (find_extracted(meta["title_id"], meta["version"]) / "romfs" / rel).read_bytes()
+    world = World(rust_host, tmp_path / "world", tool_package)
+    for name in ("home-menu", "mset", "activity-log", module):
+        item = module_meta(ROOT / "modules" / name)
+        world.set_title(item["title_id"], item["version"], "S" if name == module else "N")
+    world.set_title(meta["luma_title_id"], 0, "S")
+    world.run("enable", "title-media")
+    before = world.tree()
+    assert world.run("enable", feature, check=False).returncode != 0
+    assert world.tree() == before
+
+    source = world.console / "titles" / "S" / meta["title_id"] / "files" / rel
+    source.parent.mkdir(parents=True)
+    _, _, _, offset = next(op for op in delta.ops if op[0] == 0)
+    source.write_bytes(stock[:offset] + bytes([stock[offset] ^ 1]) + stock[offset + 1:])
+    assert world.run("enable", feature, check=False).returncode != 0
+    assert world.tree() == before
+
+    source.write_bytes(stock)
+    world.run("enable", feature)
+    dst = world.sd / "luma" / "titles" / meta["luma_title_id"] / "romfs" / rel
+    assert hashlib.sha256(dst.read_bytes()).digest() == delta.output_sha
+    assert not (world.sd / "k3ee" / "work" / "resources").exists()
+    world.run("disable", feature)
+    assert not dst.exists() and source.read_bytes() == stock
+
+
 def test_tool_package_adds_pins_and_forges_to_the_same_patches(rust_host, tool_package, release_package, tmp_path):
     """본체 도구의 패치 묶음: 패치 자료는 설치본 패치 묶음과 같고, 색인에 CDN 해시와 만들어 설치 항목이 더 있다."""
     ours, theirs = files_of(tool_package), files_of(release_package)
@@ -647,7 +682,7 @@ def test_tool_package_adds_pins_and_forges_to_the_same_patches(rust_host, tool_p
     # 공존 대상(SatellaZone)에 맞춘 파일: `a` 줄이 가리키는 alt/<모듈>/<sha>만, 이름이 곧 내용의 해시
     # 코드 조각 전체를 담은 code.bps(`b` 줄, T65): frags/<모듈>/code.bps, 색인의 해시와 같다
     # 조각이 쓰는 바이트 전체(`o` 줄, T66): frags/<모듈>/<조각>.span, 색인의 해시와 같다(내용 검사는 tests/test_spans.py)
-    module, alts, bps, spans = None, set(), {}, {}
+    module, alts, bps, spans, deltas = None, set(), {}, {}, {}
     for line in tool:
         if line.startswith("o "):
             spans[f"frags/{module}/{line.split(' ')[1]}.span"] = line.split(" ")[3]
@@ -657,15 +692,23 @@ def test_tool_package_adds_pins_and_forges_to_the_same_patches(rust_host, tool_p
             alts.add(f"alt/{module}/{line.split(' ')[3]}")
         elif line.startswith("b "):
             bps[f"frags/{module}/code.bps"] = line.split(" ")[2]
+        elif line.startswith("D "):
+            _, size, sha, rel = line.split(" ", 3)
+            name = f"deltas/{module}/{rel}.k3k"
+            delta = read_pack((tool_package / name).read_bytes())
+            assert (delta.output_size, delta.output_sha.hex()) == (int(size), sha)
+            deltas[name] = f"files/{module}/{rel}"
+            assert theirs[deltas[name]] == sha
     alt_files = [name for name in extra if name.startswith("alt/")]
     assert alts and set(alt_files) == alts and all(ours[name] == name.rsplit("/", 1)[1] for name in alt_files)
     assert bps and {name: ours.get(name) for name in bps} == bps and set(bps) <= set(extra)
     assert spans and {name: ours.get(name) for name in spans} == spans and set(spans) <= set(extra)
-    icons = [name for name in extra if name not in alts and name not in bps and name not in spans]
+    assert deltas and set(deltas) <= set(extra)
+    icons = [name for name in extra if name not in alts and name not in bps and name not in spans and name not in deltas]
     assert all(name.startswith("icons/") for name in icons) and len(icons) <= 2     # 만들어 설치 줄의 아이콘뿐
-    assert {name: sha for name, sha in ours.items() if name not in extra} == theirs
+    assert {name: sha for name, sha in ours.items() if name not in extra} == {name: sha for name, sha in theirs.items() if name not in deltas.values()}
     release = (release_package / "index.txt").read_text(encoding="utf-8").splitlines()
-    kept = lambda lines: [line for line in lines if line[:2] in ("T ", "M ", "F ", "G ", "I ", "E ", "P ", "R ", "U ", "v ")]  # noqa: E731
+    kept = lambda lines: ["F" + line[1:] if line.startswith("D ") else line for line in lines if line[:2] in ("T ", "M ", "F ", "D ", "G ", "I ", "E ", "P ", "R ", "U ", "v ")]  # noqa: E731
     assert kept(tool) == kept(release)
     assert any(line.startswith("t ") for line in tool) and any(line.startswith("c ") for line in tool)
     forges = [line.split(" ")[2] for line in tool if line.startswith("C ")]
@@ -904,7 +947,10 @@ def test_undo_pack_keeps_the_official_version_for_rollback(ticket_world, sample,
     world = ticket_world
     (world.sd / "cias" / "official.cia").unlink()
     plan = world.run("forge-plan", "demo").stdout
-    assert "되돌리면 이 항목은 지워집니다" in plan                              # 되돌리기 팩이 없을 때는 미리 알린다
+    assert "복원할 파일을 확인하거나 만들 수 없습니다" in plan
+    refused = world.run("forge-install", "demo", check=False)
+    assert refused.returncode != 0
+    assert world.version(DLC) == 3 and world.romfs(DLC, 3) == sample["old"][3]
     undo = tmp_path / "undo.k3k"
     report = build_pack(sample["official"], [sample["official"]], undo, undo=True)
     assert report["undo"] and read_pack(undo.read_bytes()).undo and not read_pack(sample["pack"].read_bytes()).undo

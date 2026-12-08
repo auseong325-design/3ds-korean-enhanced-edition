@@ -64,6 +64,10 @@ fn journal_path(sd: &str, tid: u64) -> String {
     join(&dir(sd, tid), "journal.txt")
 }
 
+fn pending_path(sd: &str, tid: u64) -> String {
+    join(&dir(sd, tid), "journal.next")
+}
+
 fn ticket_path(sd: &str, tid: u64, id: u64, sha: &[u8; 32]) -> String {
     format!("{}/{id:016X}-{}.tik", dir(sd, tid), util::hex(&sha[..4]))
 }
@@ -109,7 +113,8 @@ impl Journal {
 }
 
 pub fn load(sd: &str, tid: u64) -> Res<Option<Journal>> {
-    let path = journal_path(sd, tid);
+    let pending = pending_path(sd, tid);
+    let path = if util::exists(&pending) { pending } else { journal_path(sd, tid) };
     if !util::exists(&path) {
         return Ok(None);
     }
@@ -120,8 +125,25 @@ pub fn load(sd: &str, tid: u64) -> Res<Option<Journal>> {
     }
 }
 
+fn settle_pending(sd: &str, tid: u64) -> Res<()> {
+    let pending = pending_path(sd, tid);
+    if !util::exists(&pending) {
+        return Ok(());
+    }
+    let path = journal_path(sd, tid);
+    if std::fs::rename(&pending, &path).is_ok() {
+        return Ok(());
+    }
+    // FAT에서는 덮어쓰는 이름 바꾸기가 실패한다. 다음 기록을 남긴 채 기존 이름을 비운다.
+    util::remove_file(&path)?;
+    std::fs::rename(&pending, &path)
+        .map_err(|e| super::Fail::Msg(format!("티켓 기록을 확정하지 못했습니다: {pending} ({e})")))
+}
+
 fn store(sd: &str, tid: u64, journal: &Journal) -> Res<()> {
-    util::write_file(&journal_path(sd, tid), journal.encode().as_bytes())
+    settle_pending(sd, tid)?;
+    util::write_file(&pending_path(sd, tid), journal.encode().as_bytes())?;
+    settle_pending(sd, tid)
 }
 
 /// 본체의 티켓 데이터베이스에서 그 타이틀의 티켓을 모두 읽는다.
@@ -298,7 +320,7 @@ pub fn note_added(sd: &str, tid: u64, id: u64) -> Res<()> {
     Ok(())
 }
 
-fn install_saved(sd: &str, tid: u64, kept: &Kept, plat: &mut dyn Plat) -> Res<()> {
+fn read_saved(sd: &str, tid: u64, kept: &Kept) -> Res<(String, Vec<u8>)> {
     let Some(sha) = kept.sha else {
         fail!("티켓({})의 사본이 SD에 없습니다", label(tid, kept.id));
     };
@@ -307,6 +329,11 @@ fn install_saved(sd: &str, tid: u64, kept: &Kept, plat: &mut dyn Plat) -> Res<()
     if sha256(&data) != sha {
         fail!("티켓 사본이 손상됐습니다: {path}");
     }
+    Ok((path, data))
+}
+
+fn install_saved(sd: &str, tid: u64, kept: &Kept, plat: &mut dyn Plat) -> Res<()> {
+    let (path, data) = read_saved(sd, tid, kept)?;
     plat.ticket_install(&data).map_err(|e| super::Fail::Msg(format!("{} — 사본은 SD 카드에 그대로 있습니다: {path}", e.text())))
 }
 
@@ -338,25 +365,50 @@ pub fn restore(sd: &str, tid: u64, keep: Option<u64>, stamp: &str, plat: &mut dy
     let Some(journal) = load(sd, tid)? else {
         return Ok(());
     };
-    let archive = |report: &dyn Report| {
-        let path = journal_path(sd, tid);
-        let done = format!("{}/journal-{stamp}.txt", dir(sd, tid));
-        if std::fs::rename(&path, &done).is_err() {
-            report.log(&format!("티켓 기록을 옮기지 못했습니다: {path}"));
-        }
+    settle_pending(sd, tid)?;
+    let archive = || {
+        let current = journal_path(sd, tid);
+        let base = format!("{}/journal-{stamp}", dir(sd, tid));
+        let first = format!("{base}.txt");
+        let done = if util::exists(&first) {
+            (2..1000).map(|n| format!("{base}-{n}.txt")).find(|p| !util::exists(p))
+                .ok_or_else(|| super::Fail::Msg("티켓 기록을 보관할 이름이 모자랍니다.".into()))?
+        } else {
+            first
+        };
+        std::fs::rename(&current, done)
+            .map_err(|e| super::Fail::Msg(format!("티켓 기록을 옮기지 못했습니다: {current} ({e})")))
     };
     let Some(now) = plat.ticket_ids(tid) else {
+        if journal.before.iter().any(|k| k.personal) || !journal.complete {
+            fail!("본체에서 티켓 목록을 읽지 못했습니다. 복구 기록을 남겼으니 다시 시도하십시오.");
+        }
         report.log(&format!("이 본체에서는 티켓을 한 장씩 다룰 수 없어 티켓은 그대로 둡니다({tid:016X})"));
-        archive(report);
-        return Ok(());
+        return archive();
     };
     let was = |id: u64| journal.before.iter().find(|k| k.id == id);
     let keep = keep.filter(|_| journal.before.is_empty());
-    // 1. 이 도구가 넣은 티켓을 지운다. 설치 전에도 있던 번호는 2에서 원래 바이트로 다시 넣는다.
+    let personal = match plat.personal_tickets() {
+        Some(list) => list,
+        None => read_db(plat, tid)?.iter().filter_map(|data| {
+            ticket::parse(data).filter(|head| head.console != 0).map(|head| (head.tid, head.id))
+        }).collect(),
+    };
+    let remove = |id: u64| {
+        Some(id) != keep && now.contains(&id) && !personal.contains(&(tid, id))
+            && !was(id).is_some_and(|k| k.personal || k.sha.is_none())
+    };
+    // 교체·복구할 사본이 손상됐다면 티켓을 지우기 전에 멈춘다.
+    for kept in &journal.before {
+        if !now.contains(&kept.id) || (journal.added.contains(&kept.id) && remove(kept.id)) {
+            read_saved(sd, tid, kept)?;
+        }
+    }
+    // 1. 이 도구가 넣은 티켓을 지운다. 설치 전에도 있던 공용 번호는 2에서 원래 바이트로 다시 넣는다.
     //    설치 전 것의 사본이 없으면(본체 귀속이 아닌 티켓만 그럴 수 있다) 같은 번호의 지금 티켓을 그대로 둔다
     let mut swapped = Vec::new();
     for &id in &journal.added {
-        if Some(id) == keep || !now.contains(&id) || was(id).is_some_and(|k| k.sha.is_none()) {
+        if !remove(id) {
             continue;
         }
         plat.ticket_delete(tid, id)?;
@@ -380,13 +432,13 @@ pub fn restore(sd: &str, tid: u64, keep: Option<u64>, stamp: &str, plat: &mut dy
         fail!("설치 전 티켓을 되돌리지 못했습니다: {first}");
     }
     // 3. 확인: 설치 전 목록이 그대로 있는가
-    if let Some(after) = plat.ticket_ids(tid) {
-        if let Some(lost) = journal.before.iter().find(|k| !after.contains(&k.id)) {
-            fail!("설치 전 티켓({})이 본체에 없습니다. 사본은 SD 카드의 k3ee/tickets/{tid:016X} 폴더에 있습니다", label(tid, lost.id));
-        }
+    let Some(after) = plat.ticket_ids(tid) else {
+        fail!("복원한 티켓 목록을 확인하지 못했습니다. 복구 기록을 남겼으니 다시 시도하십시오.");
+    };
+    if let Some(lost) = journal.before.iter().find(|k| !after.contains(&k.id)) {
+        fail!("설치 전 티켓({})이 본체에 없습니다. 사본은 SD 카드의 k3ee/tickets/{tid:016X} 폴더에 있습니다", label(tid, lost.id));
     }
-    archive(report);
-    Ok(())
+    archive()
 }
 
 /// 이 본체에서 티켓 보존이 되는지 가볍게 본다(환경 정보 화면): 데이터베이스를 열고, 서명된 티켓 한 장을 꺼내 서명을 확인한다.

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import shutil
 import zipfile
 
 import pytest
@@ -27,10 +28,14 @@ def _packs() -> dict:
     return release.select_packs(_config(), PACKS)
 
 
-def _fake_tool(folder, index: bytes, tail: bytes = release.NUS_URL):
-    (folder / "romfs" / "pkg").mkdir(parents=True)
-    (folder / "romfs" / "pkg" / "index.txt").write_bytes(index)
-    (folder / "k3ee.3dsx").write_bytes(b"3DSX" + index + tail)
+def _fake_tool(folder, tool_package, index: bytes, tail: bytes = release.NUS_URL):
+    pkg = folder / "romfs" / "pkg"
+    pkg.mkdir(parents=True)
+    (pkg / "index.txt").write_bytes(index)
+    shutil.copytree(tool_package / "deltas", pkg / "deltas")
+    icon = tool_package / "files" / "home-menu" / "romfs" / release.THEME_ICON
+    payload = b"".join(path.read_bytes() for path in (pkg / "deltas").rglob("*.k3k"))
+    (folder / "k3ee.3dsx").write_bytes(b"3DSX" + index + tail + icon.read_bytes() + payload)
     return folder
 
 
@@ -72,20 +77,23 @@ def test_guide_table_lists_every_release_feature_and_needed_title(tool_package):
 def test_check_tool_accepts_only_a_release_build(tmp_path, tool_package):
     index = (tool_package / "index.txt").read_bytes()
     config = _config()
-    assert release.check_tool(_fake_tool(tmp_path / "ok", index), config) == index.decode("utf-8")
+    assert release.check_tool(_fake_tool(tmp_path / "ok", tool_package, index), config) == index.decode("utf-8")
     with pytest.raises(BuildError, match="서버 주소"):          # 시험용 주소로 빌드한 것
-        release.check_tool(_fake_tool(tmp_path / "test-nus", index, b""), config)
+        release.check_tool(_fake_tool(tmp_path / "test-nus", tool_package, index, b""), config)
     with pytest.raises(BuildError, match="만들어 설치"):        # 개발용(--dev) 빌드
-        release.check_tool(_fake_tool(tmp_path / "dev", index + "C - swapdoodle-jpn-dlc 시험\n".encode()), config)
-    stale = _fake_tool(tmp_path / "stale", index)
+        release.check_tool(_fake_tool(tmp_path / "dev", tool_package, index + "C - swapdoodle-jpn-dlc 시험\n".encode()), config)
+    stale = _fake_tool(tmp_path / "stale", tool_package, index)
     (stale / "romfs" / "pkg" / "index.txt").write_bytes(index + b"\n")
     with pytest.raises(BuildError, match="색인"):
         release.check_tool(stale, config)
+    old = index.replace(b"\nD ", b"\nF ")
+    with pytest.raises(BuildError, match="변경 팩 목록"):
+        release.check_tool(_fake_tool(tmp_path / "full-archives", tool_package, old), config)
 
 
 def test_bundle_is_an_sd_root_with_guide_notices_and_checksums(tmp_path, tool_package):
     _packs()
-    tool = _fake_tool(tmp_path / "tool", (tool_package / "index.txt").read_bytes())
+    tool = _fake_tool(tmp_path / "tool", tool_package, (tool_package / "index.txt").read_bytes())
     summary = release.build_release(tool, PACKS, tmp_path / "out")
     sd = summary["sd"]
     names = set(summary["files"])

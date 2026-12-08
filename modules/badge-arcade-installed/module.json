@@ -18,5 +18,6 @@
     {"name": "boss_358.bin", "source": "../badge-arcade/strings/boss/boss/default/BossText.json", "text_label": "BossText_358"}
   ],
   "generated": [{"builder": "k3ee.badge_installed:romfs_files"}],
+  "romfs_delta": ["region_USA/sharc/pc.sarc"],
   "companions": [{"handler": "k3ee.badge_compat:StudioStamp", "note": "BadgeCade의 studio-stamp가 받는 모델 파일에 양보한다(docs/TESTING.md T63 7번)"}]
 }

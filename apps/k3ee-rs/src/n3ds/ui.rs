@@ -1319,9 +1319,9 @@ impl App {
     }
 
     fn forge_rollback(&mut self, index: usize, label: &str) {
-        let mut plan = Vec::new();
+        let mut plan = forge::RollbackPlan::default();
         if self.run_op("할 일 확인", Close::Auto, false, |tool, plat, report| {
-            plan = forge::rollback_plan(tool, index, plat, report);
+            plan = forge::rollback_plan(tool, index, plat, report)?;
             Ok(0)
         })
         .is_none()
@@ -1332,34 +1332,40 @@ impl App {
             return self.message(label, "되돌릴 것이 없습니다.", INK);
         }
         let mut body = String::new();
-        for (k, found) in &plan {
+        for (k, action) in &plan.steps {
             let item = &self.tool.pkg.forges[index].items[*k];
-            match found {
-                Some(info) => body.push_str(&format!("· {}: 정발 v{}로 되돌림 ← {}\n", item.label, info.version, sd_relative(&info.path))),
-                None => body.push_str(&format!("· {}: 지움(정발 CIA가 SD 카드에 없음)\n", item.label)),
+            match action {
+                forge::Revert::Install(info, _) => body.push_str(&format!("· {}: 정발 v{}로 되돌림 ← {}\n", item.label, info.version, sd_relative(&info.path))),
+                forge::Revert::Remove => body.push_str(&format!("· {}: 설치 전에 없었던 항목 제거\n", item.label)),
+                forge::Revert::Tickets(_) => body.push_str(&format!("· {}: 남은 티켓 확인·복원\n", item.label)),
             }
-        }
-        if plan.iter().any(|(_, found)| found.is_none()) {
-            body.push_str("지운 업데이트는 본체에 들어 있는 원래 버전으로 돌아가고, 지운 추가 콘텐츠는 없어집니다. ");
         }
         body.push_str("티켓은 설치 전의 구성으로 돌아갑니다. ");
         // 설치 전에 떠 둔 세이브가 있으면 함께 되돌릴 수 있다(후기판이 바꾼 세이브를 정발판이 못 읽을 수 있다)
         let saved = forge::saved_before(&self.tool.env.sd, &self.tool.pkg.forges[index]);
-        let save = match &saved {
-            Some(folder) => {
-                body.push_str(&format!("설치 전 세이브({})로도 되돌릴 수 있습니다. 지금 세이브는 먼저 백업해 둡니다.", folder.rsplit('/').next().unwrap_or_default()));
-                match self.dialog("원래대로 되돌리기", &body, &["세이브도 설치 전으로", "세이브는 그대로", "취소"], ORANGE) {
-                    Some(0) => saved.as_deref(),
-                    Some(1) => None,
-                    _ => return,
-                }
+        let save = if let Some(resume) = &plan.resume {
+            body.push_str(if resume.is_some() { "선택했던 설치 전 세이브 복원도 이어서 합니다." } else { "선택대로 세이브는 그대로 둡니다." });
+            if !self.confirm("되돌리기 이어서 하기", &body, "이어서 하기") {
+                return;
             }
-            None => {
-                body.push_str("세이브는 건드리지 않습니다(필요하면 ｢백업 관리｣에서 되돌리십시오).");
-                if self.dialog("원래대로 되돌리기", &body, &["되돌리기", "취소"], ORANGE) != Some(0) {
-                    return;
+            resume.as_deref()
+        } else {
+            match &saved {
+                Some(folder) => {
+                    body.push_str(&format!("설치 전 세이브({})로도 되돌릴 수 있습니다. 지금 세이브는 먼저 백업해 둡니다.", folder.rsplit('/').next().unwrap_or_default()));
+                    match self.dialog("원래대로 되돌리기", &body, &["세이브도 설치 전으로", "세이브는 그대로", "취소"], ORANGE) {
+                        Some(0) => saved.as_deref(),
+                        Some(1) => None,
+                        _ => return,
+                    }
                 }
-                None
+                None => {
+                    body.push_str("세이브는 건드리지 않습니다(필요하면 ｢백업 관리｣에서 되돌리십시오).");
+                    if self.dialog("원래대로 되돌리기", &body, &["되돌리기", "취소"], ORANGE) != Some(0) {
+                        return;
+                    }
+                    None
+                }
             }
         };
         let stamp = util::now_stamp();

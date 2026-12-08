@@ -13,6 +13,7 @@
 use super::blz;
 use super::ips::{self, Ips, Records};
 use super::manifest::Manifest;
+use super::pack::Pack;
 use super::pkg::{Alt, BpsPin, Module, PFile, Package};
 use super::sha256::sha256;
 use super::util::{self, join};
@@ -921,6 +922,55 @@ fn apply_code_bps(env: &Env, pkg: &Package, m: &Module, dir: &str, want: u32, ch
     apply_code(env, pkg, m, dir, want, man, conflicts, report)
 }
 
+fn staged_path(env: &Env, m: &Module, file: &PFile) -> String {
+    format!("{}/k3ee/work/resources/{}/{}", env.sd, m.name, util::hex(&file.sha))
+}
+
+/// 변경분으로 만들 파일을 모두 검증한 뒤에만 해당 기능의 Luma 파일에 손댄다.
+pub fn stage_resources(env: &Env, pkg: &Package, m: &Module, plat: &mut dyn Plat, report: &dyn Report) -> Res<()> {
+    let dir = module_dir(env, m);
+    for file in m.files.iter().filter(|f| f.delta) {
+        super::check_cancel(report)?;
+        let dst = join(&dir, &file.path);
+        if util::file_size(&dst) == Some(file.size) && util::sha_file(&dst)?.0 == file.sha {
+            continue;
+        }
+        let stage = staged_path(env, m, file);
+        if util::file_size(&stage) == Some(file.size) && util::sha_file(&stage)?.0 == file.sha {
+            continue;
+        }
+        if plat.free_space(m.target_media).is_some_and(|free| free < file.size.saturating_mul(2).saturating_add(16 << 20)) {
+            fail!("{}: SD 카드의 빈 공간이 모자라서 교체 파일을 만들 수 없습니다", m.label);
+        }
+        let pack = Pack::open(&pkg.delta_path(m, file))?;
+        let [source] = pack.sources.as_slice() else {
+            fail!("{}: 교체 파일의 원본이 하나여야 합니다", m.label);
+        };
+        if pack.tid != m.target_tid || pack.media != m.target_media || !m.accepts(pack.version)
+            || source.tid != m.target_tid || source.media != m.target_media || source.index != 0
+            || !m.accepts(source.version) || pack.official.is_some() || pack.undo
+            || pack.output_size != file.size || pack.output_sha != file.sha
+        {
+            fail!("{}: 교체 파일의 변경분이 도구의 색인과 다릅니다", m.label);
+        }
+        report.step(&format!("{}: 설치된 소프트에서 한글 자료 만드는 중", m.label));
+        let rel = file.path.strip_prefix("romfs/").unwrap();
+        pack.build_from(&stage, report, &mut |s| plat.resource_open(s.tid, rel))?;
+        if util::sha_file(&stage)? != (file.sha, file.size) {
+            fail!("{}: SD에 쓴 한글 자료를 다시 읽은 결과가 다릅니다", m.label);
+        }
+    }
+    Ok(())
+}
+
+pub fn clear_staged(env: &Env, m: &Module) {
+    for file in m.files.iter().filter(|f| f.delta) {
+        let stage = staged_path(env, m, file);
+        let _ = util::remove_file(&stage);
+        util::prune_empty(util::parent(&stage), &format!("{}/k3ee", env.sd));
+    }
+}
+
 fn apply_files(env: &Env, pkg: &Package, m: &Module, dir: &str, want_files: bool, keep_launch: bool, man: &mut Manifest, conflicts: &mut u32, report: &dyn Report) -> Res<()> {
     let mut written = 0;
     let total: u64 = m.files.iter().map(|f| f.size).sum();
@@ -986,6 +1036,7 @@ fn apply_files(env: &Env, pkg: &Package, m: &Module, dir: &str, want_files: bool
         }
         let base = done - file.size;
         let mut copied = 0u64;
+        let src = if file.delta && src == pkg.file_path(m, file) { staged_path(env, m, file) } else { src };
         util::copy_file(&src, &dst, Some(&want_sha), &mut |n| {
             copied += n as u64;
             report.progress(base + copied.min(file.size), total);

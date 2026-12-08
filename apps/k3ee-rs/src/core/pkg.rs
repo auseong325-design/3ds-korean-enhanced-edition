@@ -51,6 +51,7 @@ pub struct PFile {
     pub size: u64,
     pub sha: [u8; 32],
     pub path: String,
+    pub delta: bool,
 }
 
 /// 공존 대상이 있을 때 모듈 파일 대신 쓰는 파일(`alt/<모듈>/<sha256>`).
@@ -341,6 +342,10 @@ impl Package {
         format!("{}/files/{}/{}", self.root, module.name, file.path)
     }
 
+    pub fn delta_path(&self, module: &Module, file: &PFile) -> String {
+        format!("{}/deltas/{}/{}.k3k", self.root, module.name, file.path)
+    }
+
     pub fn alt_path(&self, module: &Module, alt: &Alt) -> String {
         format!("{}/alt/{}/{}", self.root, module.name, util::hex(&alt.sha))
     }
@@ -489,13 +494,18 @@ impl Package {
             b'S' => {
                 self.modules.last_mut().filter(|_| rest == "-")?.sysmodule = true;
             }
-            b'F' => {
+            b'F' | b'D' => {
                 let f = fields(rest, 3)?;
                 if f[2].contains("..") || f[2].starts_with('/') || f[2].is_empty() {
                     return None;
                 }
-                let file = PFile { size: number(f[0])?, sha: util::unhex32(f[1])?, path: f[2].to_string() };
-                self.modules.last_mut()?.files.push(file);
+                let module = self.modules.last_mut()?;
+                let delta = kind == b'D';
+                if delta && (module.target_media != Media::Sd || !f[2].starts_with("romfs/") || f[2].contains(['\\', ':'])) {
+                    return None;
+                }
+                let file = PFile { size: number(f[0])?, sha: util::unhex32(f[1])?, path: f[2].to_string(), delta };
+                module.files.push(file);
             }
             b'G' => {
                 let f = fields(rest, 3)?;

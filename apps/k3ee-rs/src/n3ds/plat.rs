@@ -88,6 +88,22 @@ impl ContentReader for SdFile {
     }
 }
 
+struct Resource(Option<SdFile>);
+
+impl ContentReader for Resource {
+    fn read_at(&mut self, offset: u64, buffer: &mut [u8]) -> Res<usize> {
+        self.0.as_mut().unwrap().read_at(offset, buffer)
+    }
+}
+
+impl Drop for Resource {
+    fn drop(&mut self) {
+        self.0.take();
+        // SAFETY: 이 구조체가 열었던 드라이브다. 파일은 먼저 닫았다.
+        unsafe { ffi::ks_resource_unmount() }
+    }
+}
+
 struct Content {
     handle: u32,
 }
@@ -284,10 +300,33 @@ impl N3dsPlat {
 }
 
 impl Plat for N3dsPlat {
+    fn resource_open(&mut self, tid: u64, path: &str) -> Res<Box<dyn ContentReader>> {
+        // SAFETY: 스칼라 인자만 넘긴다.
+        let result = unsafe { ffi::ks_resource_mount(tid) };
+        if failed(result) {
+            fail!("설치된 업데이트를 읽지 못했습니다({tid:016X}, FS 결과 {:08X})", result as u32);
+        }
+        let mut source = Resource(None);
+        let file = std::fs::File::open(format!("k3src:/{path}"))
+            .map_err(|e| Fail::Msg(format!("설치된 업데이트에서 {path} 파일을 열지 못했습니다: {e}")))?;
+        source.0 = Some(SdFile(file));
+        Ok(Box::new(source))
+    }
+
     fn title_version(&mut self, media: Media, tid: u64) -> Option<u16> {
         // SAFETY: 스칼라 인자만 넘긴다
         let version = unsafe { ffi::ks_title_version(nand(media), tid) };
         u16::try_from(version).ok()
+    }
+
+    fn checked_title_version(&mut self, media: Media, tid: u64) -> Res<Option<u16>> {
+        let mut version = -1;
+        // SAFETY: version은 쓰기 가능한 스칼라다.
+        let code = unsafe { ffi::ks_title_state(nand(media), tid, &mut version) };
+        if failed(code) {
+            fail!("타이틀 설치 상태를 확인하지 못했습니다({tid:016X}, AM 결과 {:08X})", code as u32);
+        }
+        Ok(u16::try_from(version).ok())
     }
 
     fn title_ticket(&mut self, tid: u64) -> bool {
@@ -311,20 +350,20 @@ impl Plat for N3dsPlat {
         unsafe { ffi::ks_battery_low() != 0 }
     }
 
-    fn delete_title(&mut self, media: Media, tid: u64) -> Res<()> {
+    fn delete_title(&mut self, media: Media, tid: u64, expected: u16) -> Res<()> {
         self.can_change()?;
         // SAFETY: 스칼라 인자만 넘긴다
-        let code = unsafe { ffi::ks_title_delete(nand(media), tid) };
+        let code = unsafe { ffi::ks_title_delete(nand(media), tid, i32::from(expected)) };
         if failed(code) {
             fail!("타이틀을 지우지 못했습니다({tid:016X}, AM 결과 {:08X})", code as u32);
         }
         Ok(())
     }
 
-    fn install_begin(&mut self, media: Media, tid: u64) -> Res<()> {
+    fn install_begin(&mut self, media: Media, tid: u64, expected: Option<u16>) -> Res<()> {
         self.can_change()?;
         // SAFETY: 스칼라 인자만 넘긴다
-        let code = unsafe { ffi::ks_cia_begin(nand(media), tid) };
+        let code = unsafe { ffi::ks_cia_begin(nand(media), tid, expected.map_or(-1, i32::from)) };
         if failed(code) {
             fail!("설치를 시작하지 못했습니다(AM 결과 {:08X})", code as u32);
         }

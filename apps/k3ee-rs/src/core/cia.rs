@@ -74,6 +74,24 @@ fn read_at(file: &mut File, offset: u64, out: &mut [u8]) -> bool {
     file.seek(SeekFrom::Start(offset)).is_ok() && matches!(util::read_full(file, out), Ok(n) if n == out.len())
 }
 
+/// 평문 NCCH 콘텐츠 안 RomFS 레벨 3의 위치와 크기.
+pub fn ncch_level3(file: &mut File, base: u64, size: u64) -> Option<(u64, u64)> {
+    let mut head = [0; 0x200];
+    if size < 0x200 || !read_at(file, base, &mut head) || &head[0x100..0x104] != b"NCCH" {
+        return None;
+    }
+    let romfs = u64::from(le32(&head[0x1B0..])) * 0x200;
+    let length = u64::from(le32(&head[0x1B4..])) * 0x200;
+    let mut ivfc = [0; 0x60];
+    if length < 0x60 || romfs + length > size || !read_at(file, base + romfs, &mut ivfc) || &ivfc[..4] != b"IVFC" {
+        return None;
+    }
+    let block = 1u64.checked_shl(le32(&ivfc[0x4C..])).filter(|&n| n <= 1 << 20)?;
+    let start = (0x60 + u64::from(le32(&ivfc[8..]))).div_ceil(block) * block;
+    let level3 = u64::from_le_bytes(ivfc[0x44..0x4C].try_into().ok()?);
+    (level3 <= length.checked_sub(start)?).then_some((base + romfs + start, level3))
+}
+
 fn layout(file: &mut File, path: &str) -> Res<Layout> {
     let mut head = [0u8; 0x20];
     if !read_at(file, 0, &mut head) || le32(&head) != CIA_HEADER {
@@ -304,12 +322,28 @@ pub fn verify_file(info: &CiaInfo, pins: Option<&Pins>, whole: Option<&[u8; 32]>
     verify(&mut pump, info, pins, whole)
 }
 
-/// 설치 창구에 CIA를 흘려 넣는다. 돌려주는 오류의 앞 값은 "본체(AM)가 거부했다"는 뜻이다(파일 읽기·취소는 false).
-fn pump_install(plat: &mut dyn Plat, pump: &mut Pump, info: &CiaInfo, media: Media, whole: Option<&[u8; 32]>) -> Result<(), (bool, Fail)> {
+#[derive(Clone, Copy)]
+pub struct InstallTarget {
+    pub media: Media,
+    pub previous: Option<u16>,
+}
+
+impl InstallTarget {
+    pub fn check(self, plat: &mut dyn Plat, tid: u64) -> Res<()> {
+        let have = plat.checked_title_version(self.media, tid)?;
+        if have != self.previous || (have.is_some() && self.media == Media::Nand) {
+            fail!("이미 있거나 설치할 타이틀의 상태가 바뀌었습니다({tid:016X}). 기존 타이틀을 보존하기 위해 설치를 멈췄습니다.");
+        }
+        Ok(())
+    }
+}
+
+/// 오류의 앞 값은 창구를 연 뒤 AM이 CIA 쓰기나 확정을 거절했는지 나타낸다.
+fn pump_install(plat: &mut dyn Plat, pump: &mut Pump, info: &CiaInfo, target: InstallTarget, whole: Option<&[u8; 32]>) -> Result<(), (bool, Fail)> {
     if pump.file.seek(SeekFrom::Start(0)).is_err() {
         return Err((false, Fail::Msg(format!("CIA 파일을 읽지 못했습니다: {}", info.path))));
     }
-    plat.install_begin(media, info.tid).map_err(|e| (true, e))?;
+    plat.install_begin(target.media, info.tid, target.previous).map_err(|e| (false, e))?;
     let mut hash = Sha256::new();
     let mut refused = false;
     let pumped = pump.run(info.size, &mut |data| {
@@ -337,24 +371,35 @@ pub fn interrupted(sd: &str, tid: u64) -> bool {
     util::exists(&marker(sd, tid))
 }
 
+pub fn clear_interrupted(sd: &str, tid: u64) -> Res<()> {
+    let path = marker(sd, tid);
+    util::remove_file(&path)?;
+    util::prune_empty(util::parent(&path), &format!("{sd}/k3ee"));
+    Ok(())
+}
+
 /// 설치된 버전. 설치가 끊긴 채 남은 타이틀은 없는 것으로 본다(다시 설치하게 된다).
 pub fn settled_version(plat: &mut dyn Plat, sd: &str, media: Media, tid: u64) -> Option<u16> {
     plat.title_version(media, tid).filter(|_| !interrupted(sd, tid))
 }
 
-/// CIA 파일을 검사한 뒤 설치한다. 같은 타이틀이 있으면 지우고 설치한다.
+/// CIA 파일과 대상의 예상 상태를 확인한 뒤 설치한다.
 ///
 /// 타이틀을 건드리기 직전에 SD에 표식(`k3ee/installing/<타이틀 ID>.txt`)을 두고 끝나면 지운다. 표식이 남아 있으면 그 설치는 끊긴 것이다.
 ///
 /// 티켓: 그 타이틀에 이미 있는 티켓은 SD에 떠 두고 지우지 않는다(`tickets`). 지우는 것은 CIA에 든 티켓과 번호가 같은 한 장뿐이다.
 /// 본체가 기존 티켓을 둔 채로는 설치를 받지 않으면, 사본이 모두 확인된 경우에만 잠시 빼고 설치한 뒤 다시 넣는다.
-pub fn install_file(plat: &mut dyn Plat, sd: &str, info: &CiaInfo, media: Media, pins: Option<&Pins>, whole: Option<&[u8; 32]>, report: &dyn Report) -> Res<Checked> {
-    ready_to_install(plat, media, info.size)?;
+pub fn install_file(plat: &mut dyn Plat, sd: &str, info: &CiaInfo, target: InstallTarget, pins: Option<&Pins>, whole: Option<&[u8; 32]>, report: &dyn Report) -> Res<Checked> {
+    ready_to_install(plat, target.media, info.size)?;
     let file = File::open(&info.path).map_err(|e| Fail::Msg(format!("파일을 열 수 없습니다: {} ({e})", info.path)))?;
     let mut pump = Pump { file, buffer: util::chunk_buffer()?, done: 0, total: info.size * 2, report };
     let checked = verify(&mut pump, info, pins, whole)?;
+    target.check(plat, info.tid)?;
     let guard = tickets::guard(sd, info.tid, plat, report)?;
     if let Some(id) = info.ticket_id {
+        if guard.present.iter().any(|k| k.id == id && k.personal) {
+            fail!("설치 파일의 티켓 번호가 이미 있는 구입 티켓과 같습니다. 구입 티켓을 보존하기 위해 설치를 시작하지 않았습니다.");
+        }
         tickets::note_added(sd, info.tid, id)?;
     }
     ticket_room(plat, info, &mut pump, &guard)?;
@@ -362,24 +407,23 @@ pub fn install_file(plat: &mut dyn Plat, sd: &str, info: &CiaInfo, media: Media,
     util::mkdirs_for(&mark)?;
     util::write_file(&mark, format!("v{} {}\n", info.version, util::now_stamp()).as_bytes())?;
     // 여기서부터 본체의 타이틀을 건드린다
-    let result = install_checked(plat, sd, info, media, whole, &mut pump, &guard, report);
+    let result = install_checked(plat, sd, info, target, whole, &mut pump, &guard, report);
     // 끝을 봤다: 설치됐거나, 실패해서 타이틀이 남지 않았다. 실패했는데 타이틀이 남아 있으면(반쯤 설치된 것) 표식을 둔다
-    if result.is_ok() || plat.title_version(media, info.tid).is_none() {
-        let _ = util::remove_file(&mark);
-        util::prune_empty(util::parent(&mark), &format!("{sd}/k3ee"));
+    if result.is_ok() || matches!(plat.checked_title_version(target.media, info.tid), Ok(None)) {
+        let _ = clear_interrupted(sd, info.tid);
     }
     result.map(|()| checked)
 }
 
-/// 이 타이틀에 CIA의 것이 아닌 구입 티켓(본체 귀속)이 있는가
-fn precious(info: &CiaInfo, guard: &tickets::Guard) -> bool {
-    guard.present.iter().any(|k| k.personal && Some(k.id) != info.ticket_id)
+/// 같은 번호라도 구입 티켓이 하나 있으면 모든 티켓을 비우는 길을 쓰지 않는다.
+fn precious(guard: &tickets::Guard) -> bool {
+    guard.present.iter().any(|k| k.personal)
 }
 
 /// 구입 티켓이 있는 타이틀: 타이틀을 지우기 전에, 본체가 그 티켓 옆에 CIA의 티켓을 받아 주는지 먼저 본다.
 /// 받지 않는 본체라면 구입 티켓을 지워야만 설치할 수 있는데, 다시 넣을 수 있는지는 실기에서 확인된 적이 없다 → 건드리지 않고 멈춘다.
 fn ticket_room(plat: &mut dyn Plat, info: &CiaInfo, pump: &mut Pump, guard: &tickets::Guard) -> Res<()> {
-    let (true, Mode::Selective, Some(id)) = (precious(info, guard), guard.mode, info.ticket_id) else {
+    let (true, Mode::Selective, Some(id)) = (precious(guard), guard.mode, info.ticket_id) else {
         return Ok(());
     };
     // 같은 번호의 티켓이 이미 구입 티켓과 함께 있다면 그것이 곧 답이다
@@ -402,24 +446,26 @@ fn ticket_room(plat: &mut dyn Plat, info: &CiaInfo, pump: &mut Pump, guard: &tic
 }
 
 #[allow(clippy::too_many_arguments)]
-fn install_checked(plat: &mut dyn Plat, sd: &str, info: &CiaInfo, media: Media, whole: Option<&[u8; 32]>, pump: &mut Pump, guard: &tickets::Guard, report: &dyn Report) -> Res<()> {
-    let precious = precious(info, guard);
+fn install_checked(plat: &mut dyn Plat, sd: &str, info: &CiaInfo, target: InstallTarget, whole: Option<&[u8; 32]>, pump: &mut Pump, guard: &tickets::Guard, report: &dyn Report) -> Res<()> {
+    let precious = precious(guard);
     match guard.mode {
         Mode::Selective => {
-            if let Some(id) = info.ticket_id.filter(|id| guard.present.iter().any(|k| k.id == *id)) {
+            if let Some(id) = info.ticket_id.filter(|id| guard.present.iter().any(|k| k.id == *id && !k.personal)) {
                 plat.ticket_delete(info.tid, id)?;
             }
         }
         Mode::Bulk => plat.ticket_delete_all(info.tid)?,
     }
-    let mut result = pump_install(plat, pump, info, media, whole);
+    let mut result = pump_install(plat, pump, info, target, whole);
     let others = guard.present.iter().any(|k| Some(k.id) != info.ticket_id);
     // 본체가 거부했고 남의 티켓이 있다: 잃어도 다시 구할 수 있는 티켓뿐일 때만(구입 티켓 없음) 잠시 빼고 다시 해 본다
-    if matches!(&result, Err((true, _))) && guard.mode == Mode::Selective && others && guard.all_saved && !precious {
+    if matches!(&result, Err((true, _))) && guard.mode == Mode::Selective && others && guard.all_saved && !precious
+        && matches!(plat.checked_title_version(target.media, info.tid), Ok(None))
+    {
         report.log("기존 티켓을 둔 채로는 본체가 설치를 받지 않아, 티켓을 잠시 빼고 다시 설치합니다(사본은 SD에 확인돼 있음)");
         pump.done = info.size;
         result = match plat.ticket_delete_all(info.tid) {
-            Ok(()) => pump_install(plat, pump, info, media, whole),
+            Ok(()) => pump_install(plat, pump, info, InstallTarget { media: target.media, previous: None }, whole),
             Err(e) => Err((true, e)),
         };
     }
@@ -429,7 +475,7 @@ fn install_checked(plat: &mut dyn Plat, sd: &str, info: &CiaInfo, media: Media, 
         return Err(e);
     }
     kept?;
-    match plat.title_version(media, info.tid) {
+    match plat.title_version(target.media, info.tid) {
         Some(version) if version == info.version => Ok(()),
         _ => Err(Fail::Msg(format!("설치는 끝났지만 본체에서 확인되지 않습니다({:016X} v{})", info.tid, info.version))),
     }

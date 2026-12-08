@@ -51,33 +51,6 @@ fn media_dir(media: Media) -> &'static str {
     }
 }
 
-fn le32(data: &[u8], at: usize) -> u64 {
-    u64::from(u32::from_le_bytes(data[at..at + 4].try_into().unwrap()))
-}
-
-fn le64(data: &[u8], at: usize) -> u64 {
-    u64::from_le_bytes(data[at..at + 8].try_into().unwrap())
-}
-
-/// 평문 NCCH 콘텐츠 안 RomFS 레벨 3의 (위치, 크기). NCCH가 아니거나 RomFS가 없으면 None.
-pub fn ncch_level3(file: &mut File, base: u64, size: u64) -> Option<(u64, u64)> {
-    let mut head = [0u8; 0x200];
-    file.seek(SeekFrom::Start(base)).ok()?;
-    if size < 0x200 || util::read_full(file, &mut head).ok()? != 0x200 || &head[0x100..0x104] != b"NCCH" {
-        return None;
-    }
-    let (romfs, length) = (le32(&head, 0x1B0) * 0x200, le32(&head, 0x1B4) * 0x200);
-    let mut ivfc = [0u8; 0x60];
-    file.seek(SeekFrom::Start(base + romfs)).ok()?;
-    if length < 0x60 || romfs + length > size || util::read_full(file, &mut ivfc).ok()? != 0x60 || &ivfc[..4] != b"IVFC" {
-        return None;
-    }
-    let block = 1u64 << le32(&ivfc, 0x4C).min(20);
-    let start = (0x60 + le32(&ivfc, 8) + block - 1) / block * block;
-    let level3 = le64(&ivfc, 0x44);
-    (start + level3 <= length).then_some((base + romfs + start, level3))
-}
-
 impl FakePlat {
     pub fn new(root: &str) -> FakePlat {
         FakePlat { root: root.to_string(), incoming: None }
@@ -112,7 +85,7 @@ impl FakePlat {
         let mut offset = info.layout.content_off;
         for chunk in &info.chunks {
             // 평문 콘텐츠는 해시가 TMD와 같아야 설치된다(AM도 설치를 끝낼 때 확인한다)
-            let (start, length) = match ncch_level3(&mut file, offset, chunk.size) {
+            let (start, length) = match cia::ncch_level3(&mut file, offset, chunk.size) {
                 Some(found) if chunk.kind & 1 == 0 => found,
                 _ => (offset, chunk.size), // 시험용 콘텐츠·암호화된 콘텐츠: 통째로 RomFS로 친다
             };
@@ -183,6 +156,7 @@ pub fn open_reader(path: &str) -> Res<Box<dyn ContentReader>> {
 struct FakeSave {
     dir: String,
     fixed: bool, // 확장 데이터: 파일 크기가 정해져 있다
+    fail_write: String,
 }
 
 impl SaveArchive for FakeSave {
@@ -209,6 +183,10 @@ impl SaveArchive for FakeSave {
         let full = join(&self.dir, path);
         let _ = self.fixed;
         let mut file = File::create(&full).map_err(|e| Fail::Msg(format!("세이브 파일을 만들 수 없습니다: {path} ({e})")))?;
+        if std::fs::read_to_string(&self.fail_write).is_ok_and(|name| name.trim() == path) {
+            util::remove_file(&self.fail_write)?;
+            fail!("시험: 세이브를 열고 나서 쓰기에 실패했습니다: {path}");
+        }
         let mut buffer = vec![0u8; 4096];
         let mut left = size;
         while left > 0 {
@@ -237,9 +215,24 @@ impl SaveArchive for FakeSave {
 }
 
 impl Plat for FakePlat {
+    fn resource_open(&mut self, tid: u64, path: &str) -> Res<Box<dyn ContentReader>> {
+        open_reader(&join(&self.title_dir(Media::Sd, tid), &format!("files/{path}")))
+    }
+
     fn title_version(&mut self, media: Media, tid: u64) -> Option<u16> {
         let data = util::read_file(&join(&self.title_dir(media, tid), "version"), 16).ok()?;
         String::from_utf8(data).ok()?.trim().parse().ok()
+    }
+
+    fn checked_title_version(&mut self, media: Media, tid: u64) -> Res<Option<u16>> {
+        if self.flag("title-query-fails") {
+            fail!("AM: 타이틀 목록을 읽을 수 없습니다({tid:016X})");
+        }
+        let have = self.title_version(media, tid);
+        if have.is_none() && util::exists(&self.title_dir(media, tid)) {
+            fail!("AM: 설치된 타이틀의 버전을 읽을 수 없습니다({tid:016X})");
+        }
+        Ok(have)
     }
 
     fn title_ticket(&mut self, tid: u64) -> bool {
@@ -259,13 +252,19 @@ impl Plat for FakePlat {
         util::exists(&join(&self.root, "battery-low"))
     }
 
-    fn delete_title(&mut self, media: Media, tid: u64) -> Res<()> {
+    fn delete_title(&mut self, media: Media, tid: u64, expected: u16) -> Res<()> {
+        if media != Media::Sd || self.checked_title_version(media, tid)? != Some(expected) {
+            fail!("AM: 삭제할 타이틀의 상태가 맞지 않습니다({tid:016X})");
+        }
         util::remove_tree(&self.title_dir(media, tid))
     }
 
-    fn install_begin(&mut self, media: Media, tid: u64) -> Res<()> {
+    fn install_begin(&mut self, media: Media, tid: u64, expected: Option<u16>) -> Res<()> {
+        (cia::InstallTarget { media, previous: expected }).check(self, tid)?;
+        if let Some(version) = expected {
+            self.delete_title(media, tid, version)?;
+        }
         self.net_log(&format!("INSTALL {tid:016X}"));
-        util::remove_tree(&self.title_dir(media, tid))?; // 본체처럼, 창구를 열면 있던 타이틀부터 지운다
         let path = join(&self.root, "incoming.cia");
         util::mkdirs_for(&path)?;
         let file = File::create(&path).map_err(|e| Fail::Msg(e.to_string()))?;
@@ -316,7 +315,7 @@ impl Plat for FakePlat {
 
     fn ticket_delete(&mut self, tid: u64, id: u64) -> Res<()> {
         let path = self.ticket_file(tid, id);
-        if self.flag("no-am-net") || !util::exists(&path) {
+        if self.flag("no-am-net") || self.flag("ticket-delete-fails") || !util::exists(&path) {
             fail!("AM: 그 티켓을 지울 수 없습니다({tid:016X} / {id:016X})");
         }
         util::remove_file(&path)
@@ -373,7 +372,9 @@ impl Plat for FakePlat {
     fn save_open(&mut self, kind: SaveKind, id: u32) -> Res<Option<Box<dyn SaveArchive>>> {
         let name = if kind == SaveKind::System { "system" } else { "extdata" };
         let dir = format!("{}/saves/{name}/{id:08X}", self.root);
-        Ok(util::is_dir(&dir).then(|| Box::new(FakeSave { dir, fixed: kind == SaveKind::Extdata }) as Box<dyn SaveArchive>))
+        Ok(util::is_dir(&dir).then(|| Box::new(FakeSave {
+            dir, fixed: kind == SaveKind::Extdata, fail_write: format!("{}/save-write-fails-{name}", self.root),
+        }) as Box<dyn SaveArchive>))
     }
 
     fn online(&mut self) -> Option<bool> {
@@ -703,9 +704,14 @@ fn command(args: &[String]) -> Res<u32> {
         }
         "forge-rollback" => {
             let index = forge_index(&tool, rest.get(4).copied())?;
-            let plan = forge::rollback_plan(&mut tool, index, &mut plat, &report);
-            for (k, found) in &plan {
-                println!("undo {} {}", tool.pkg.forges[index].items[*k].label, found.as_ref().map_or("-", |info| info.path.as_str()));
+            let plan = forge::rollback_plan(&mut tool, index, &mut plat, &report)?;
+            for (k, action) in &plan.steps {
+                let what = match action {
+                    forge::Revert::Install(info, _) => &info.path,
+                    forge::Revert::Remove => "-",
+                    forge::Revert::Tickets(_) => "tickets",
+                };
+                println!("undo {} {what}", tool.pkg.forges[index].items[*k].label);
             }
             let save = if rest.get(5).is_some_and(|word| word.as_str() == "save") {
                 Some(forge::saved_before(sd, &tool.pkg.forges[index]).ok_or_else(|| Fail::Msg("설치 전 세이브 백업이 없습니다".into()))?)

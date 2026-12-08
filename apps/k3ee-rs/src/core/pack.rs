@@ -160,7 +160,8 @@ impl Pack {
             let d = &data[at..at + 0x10];
             let op = Op { kind: d[0], source: u16_at(d, 2), length: u32_at(d, 4), arg: u64_at(d, 8) };
             let ok = match op.kind {
-                OP_COPY => usize::from(op.source) < sources && op.arg + u64::from(op.length) <= pack.sources[usize::from(op.source)].need,
+                OP_COPY => pack.sources.get(usize::from(op.source))
+                    .is_some_and(|s| op.arg.checked_add(u64::from(op.length)).is_some_and(|end| end <= s.need)),
                 OP_DEFLATE => op.length as usize <= BLOCK_MAX && op.arg <= 2 * BLOCK_MAX as u64,
                 OP_ZERO => true,
                 OP_STORED => op.length as usize <= BLOCK_MAX,
@@ -211,9 +212,13 @@ impl Pack {
 
     /// 목표 CIA를 `out`에 만든다. 끝까지 쓰고 전체 해시가 맞을 때만 `out`이 생긴다.
     pub fn build(&self, plat: &mut dyn Plat, out: &str, report: &dyn Report) -> Res<()> {
+        self.build_from(out, report, &mut |s| plat.content_open(s.media, s.tid, s.index))
+    }
+
+    pub fn build_from(&self, out: &str, report: &dyn Report, open: &mut dyn FnMut(&Source) -> Res<Box<dyn ContentReader>>) -> Res<()> {
         let part = format!("{out}.part");
         util::mkdirs_for(out)?;
-        let result = self.write(plat, &part, report);
+        let result = self.write(&part, report, open);
         if let Err(e) = result {
             let _ = std::fs::remove_file(&part);
             return Err(e);
@@ -224,7 +229,7 @@ impl Pack {
         std::fs::rename(&part, out).map_err(|e| Fail::Msg(format!("만든 파일을 제자리에 놓지 못했습니다: {out} ({e})")))
     }
 
-    fn write(&self, plat: &mut dyn Plat, part: &str, report: &dyn Report) -> Res<()> {
+    fn write(&self, part: &str, report: &dyn Report, open: &mut dyn FnMut(&Source) -> Res<Box<dyn ContentReader>>) -> Res<()> {
         let mut pack = File::open(&self.path).map_err(|e| Fail::Msg(format!("팩 파일을 열 수 없습니다: {} ({e})", self.path)))?;
         let table = (HEAD + self.sources.len() * 0x18 + self.probes.len() * 0x30 + self.ops.len() * 0x10) as u64;
         std::io::Seek::seek(&mut pack, std::io::SeekFrom::Start(table)).map_err(|_| Fail::Msg("팩 파일을 읽지 못했습니다".into()))?;
@@ -242,8 +247,7 @@ impl Pack {
                 OP_COPY => {
                     let index = usize::from(op.source);
                     if readers[index].is_none() {
-                        let s = &self.sources[index];
-                        readers[index] = Some(plat.content_open(s.media, s.tid, s.index)?);
+                        readers[index] = Some(open(&self.sources[index])?);
                     }
                     let reader = readers[index].as_mut().unwrap();
                     let mut offset = op.arg;

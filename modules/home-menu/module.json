@@ -42,17 +42,12 @@
       "OPT_TITLE_MEDIA"
     ]
   },
-  "generated": [{"builder": "k3ee.mset_base:banner_files"}, {"builder": "k3ee.title_media:romfs_files"}],
+  "generated": [{"builder": "k3ee.mset_base:banner_files"}, {"builder": "k3ee.title_media:romfs_files"},
+                {"builder": "k3ee.theme_icon:romfs_files"}],
   "strings": [
     {
       "file": "message/KR_Hangeul/menu_msbt_LZ.bin",
       "source": "strings/menu.json"
-    }
-  ],
-  "files": [
-    {
-      "file": "themeIcon/theme_JP_LZ.bin",
-      "from_extracted": "jpn/0004003000008202_v31745/romfs/themeIcon/theme_JP_LZ.bin"
     }
   ]
 }

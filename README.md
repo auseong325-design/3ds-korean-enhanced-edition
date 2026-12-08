@@ -17,12 +17,12 @@
    처음 쓸 때는 기능 하나씩 켜고 재시작한 뒤 확인하세요.
 
 Pretendo 연결에 쓰는 Nimbus와 NetPass·BadgeCade·Anemone3DS 등은 따로 설치합니다.
-최신판의 기능별 상태와 미검증 항목은 [시험판 설명](release/20261208-000630.md)에 정리했습니다.
+최신판의 변경 사항과 미검증 항목은 [시험판 설명](release/20261209-002039.md)에 정리했습니다.
 
-<img src="docs/screenshots/20261208-000630/tool.png" alt="3DS 한국판 패치 도구에서 적용할 기능을 고르는 화면" width="320">
+<img src="docs/screenshots/20261209-002039/tool.png" alt="3DS 한국판 패치 도구의 기능 목록과 배지 뽑기 센터 적용 상태" width="320">
 
-Azahar에서 실행한 시험판 `20261208-000630`의 목록 화면입니다.
-[테마·계정 설정·광장 화면](docs/screenshots/20261208-000630/README.md)도 볼 수 있습니다.
+Azahar에서 실행한 시험판 `20261209-002039`의 목록 화면입니다.
+[일본판 배지 자료 적용 결과](docs/screenshots/20261209-002039/badge-jpn-result.png)와 [이전 시험판의 테마·계정 설정·광장 화면](docs/screenshots/20261208-000630/README.md)도 볼 수 있습니다.
 
 ## 확인 범위
 
@@ -64,7 +64,7 @@ boot9.bin을 `workspace\private\`에 둔 뒤:
 ```
 
 [Rust 본체 도구](docs/TOOL.md)는 WSL Ubuntu의 devkitPro와 고정된 Rust 야간 컴파일러로 빌드합니다.
-배포용 ZIP에는 `3ds/k3ee.3dsx`, 광장 설치·원복 팩, 한국어 안내서, 라이선스와 해시 목록이 들어갑니다.
+배포용 ZIP에는 `3ds/k3ee.3dsx`, 광장 설치·원복 팩, 한국어 안내서, 라이선스와 해시 목록이 들어갑니다. 배지 뽑기 센터의 경품·분류 자료는 설치된 업데이트에서 읽어 한글 파일을 만듭니다. HOME 테마 아이콘은 프로젝트에서 그린 그림을 사용합니다.
 빌드에 필요한 로컬 원본 자료는 [덤프 안내](docs/DUMPING.md)를 참고하세요.
 
 ```powershell
