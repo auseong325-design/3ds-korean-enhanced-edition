@@ -1,10 +1,41 @@
 # 3DS Korean Enhanced Edition
 
-닌텐도 3DS 한국판 기능 복원 프로젝트 (작업명 — 폴더 이름을 따랐고 바꿀 수 있다).
+닌텐도 3DS 한국판 기능 복원 프로젝트입니다. 한국 정발 본체의 지역과
+시스템을 유지하면서 HOME 메뉴 테마, 닌텐도 네트워크 ID 설정, 미버스 등
+한국판에서 꺼져 있거나 빠진 기능을 쓸 수 있게 합니다. 배포용 본체 도구의
+화면에는 **3DS 한국판 패치**로 표시됩니다.
 
-한국 정발 3DS(KOR, 펌웨어 11.16.0-42K)를 한국판 그대로 유지하면서, 한국판에서 꺼져 있거나
-제공되지 않았던 시스템 기능을 되살리고 기존 복원 서비스(Pretendo 등)와 함께 쓸 수 있게 한다.
-기존 프로젝트를 대체하거나 묶는 통합팩이 아니라, **한국판에서 그것들이 동작하도록 본체 쪽을 보완하는 패치 모음**이다.
+## 비공개 시험판
+
+한국판 **11.16.0-42K**를 기준으로 개발 중입니다.
+[릴리즈](https://github.com/auseong325-design/3ds-korean-enhanced-edition/releases)에서
+시험판 ZIP을 받고, 압축을 푼 폴더 안의 `k3ee-안내서.txt`를 열어 주세요.
+
+1. Luma3DS와 Homebrew Launcher가 있는 한국판 본체에서 NAND 백업을 확인합니다.
+2. ZIP의 `3ds`와 `k3ee` 폴더를 SD 카드 맨 위에 복사합니다.
+3. Homebrew Launcher에서 **k3ee 패치**를 열고 원하는 기능을 A로 고릅니다.
+   처음 쓸 때는 기능 하나씩 켜고 재시작한 뒤 확인하세요.
+
+Pretendo 연결에 쓰는 Nimbus와 NetPass·BadgeCade·Anemone3DS 등은 따로 설치합니다.
+최신판의 기능별 상태와 미검증 항목은 [시험판 설명](release/20261208-000630.md)에 정리했습니다.
+
+<img src="docs/screenshots/20261208-000630/tool.png" alt="3DS 한국판 패치 도구에서 적용할 기능을 고르는 화면" width="320">
+
+Azahar에서 실행한 시험판 `20261208-000630`의 목록 화면입니다.
+[테마·계정 설정·광장 화면](docs/screenshots/20261208-000630/README.md)도 볼 수 있습니다.
+
+## 확인 범위
+
+- **New 3DS XL 실기**에서는 HOME 메뉴의 기본 테마 변경과 배지 장식, PNID 연결과
+  HOME 메뉴에서 미버스 접속, New 계열의 PC microSD 관리를 확인했습니다.
+- **New 3DS XL sysNAND**에서는 Rust 도구로 닌텐도 업데이트 서버에서 시스템 소프트
+  8개를 받아 확인하고 설치했습니다. 광장 정발판으로의 원복과 구입 티켓 유지도 확인했습니다.
+- **최신판**의 계정 설정 빈 문구 수정, 구형 3DS·2DS 실기, 배포 도구로
+  광장 설치부터 세이브 복구까지의 전체 과정은 추가 검증이 필요합니다.
+
+자세한 결과는 [실기 시험 기록](docs/TESTING.md)에 있습니다.
+
+## 개발 문서
 
 - 구상·로드맵: [docs/PLAN.md](docs/PLAN.md)
 - 조사 근거와 선행 프로젝트: [docs/RESEARCH.md](docs/RESEARCH.md)
@@ -14,27 +45,7 @@
 - 작업 규칙: [AGENTS.md](AGENTS.md)
 - 라이선스: 자체 코드는 [GPL-3.0](LICENSE)
 
-## 현재 상태 (2026-11-28)
-
-한국판 New 3DS XL 실기(EmuNAND·SysNAND 공용 SD)에서 확인된 것:
-
-- 본체 설정의 ｢닌텐도 네트워크 ID 설정｣ → 미국판 NNID 설정 실행 → **Pretendo 계정(PNID) 연결**, 화면 전체 한국어
-- HOME 메뉴 **미버스 아이콘**(터치·십자키·A·배너·실행 연출) → 일본판 미버스 애플릿 → **Juxtaposition 접속**, 한글·요일 표시, 손글씨 입력 한국어
-- **microSD 관리**(New 3DS) 한국어, 실행 중 전원 버튼 크래시 수정
-- HOME 메뉴 **테마 변경**(순정 구조 기준 직접 패치). 배지는 데이터가 없어 미확인
-- **엇갈림 Mii 광장 후기 버전**(일본판 v14464 코드를 한국판 타이틀로, 추가 게임 13개 전체 한국어, 정발 v9 세이브 계승): 실기용 업데이트·DLC CIA로 모든 게임 정상 작동 → [docs/PLAZA.md](docs/PLAZA.md)
-
-준비만 하고 실기 미검증인 것: 게임 안 미버스 게시 애플릿 한국어(`modules/solv3`), 테마 셔플·마이 HOME 메뉴 확인 목록(T11),
-**배지 뽑기 센터 한국어**(미국판 + 문구 1,952줄 + 한국 지역 코드 패치, `modules/badge-arcade`, T13),
-HOME 배지 장식을 서버 없이 보는 **시험 배지 홈브류**(`apps/k3ee-badge`, T14),
-**테마숍 열람**(닌텐도 CDN에 남은 미국판 목록을 한국 본체가 받게 하는 HOME 패치, T15),
-1-C(배지 뽑기 센터·테마숍·e숍) 분석 → [docs/SHOP.md](docs/SHOP.md), 2군 1차 조사 → [docs/GROUP2.md](docs/GROUP2.md).
-
-시스템 기능은 닌텐도 타이틀을 CDN 원본 그대로 설치하고, 고치는 것은 전부 Luma 경로의 `code.ips`·RomFS 교체 파일이다.
-엇갈림 Mii 광장만은 자작 업데이트·DLC CIA로 설치한다(Luma 서명 패치 필요, [docs/PLAZA-INSTALL.md](docs/PLAZA-INSTALL.md)).
-모듈은 `modules/`, 근거는 [docs/ANALYSIS.md](docs/ANALYSIS.md), 시험 경과는 [docs/TESTING.md](docs/TESTING.md).
-
-## 빠른 시작
+## 개발용 빌드
 
 ```powershell
 py -3.12 -m venv .venv
@@ -52,10 +63,9 @@ boot9.bin을 `workspace\private\`에 둔 뒤:
 .venv\Scripts\python.exe scripts\deploy_sd.py D:\           # 올리기(백업·병합 포함). --remove 로 되돌리기
 ```
 
-위 명령은 개발·검증용이다. 사용자가 쓰는 것은 본체 도구 하나다([docs/TOOL.md](docs/TOOL.md), Rust, 실기 미검증):
-배포 묶음(`scripts/build_release.py`)을 SD 맨 위에 풀고(`3ds/k3ee.3dsx`, `k3ee/packs/*.k3k`, `k3ee-안내서.txt` 등) Homebrew Launcher에서 실행하면 준비·적용·되돌리기를 본체에서 한다.
-기능에 필요한 시스템 소프트 9개는 도구가 닌텐도 업데이트 서버에서 받아 원본 해시로 확인한 뒤 설치하고(실기 미검증), 그 밖의 소프트(광장 재료 등)는 CIA를 `cias/`에 넣는다.
-WSL Ubuntu의 devkitPro와 고정한 Rust 야간 컴파일러로 빌드한다.
+[Rust 본체 도구](docs/TOOL.md)는 WSL Ubuntu의 devkitPro와 고정된 Rust 야간 컴파일러로 빌드합니다.
+배포용 ZIP에는 `3ds/k3ee.3dsx`, 광장 설치·원복 팩, 한국어 안내서, 라이선스와 해시 목록이 들어갑니다.
+빌드에 필요한 로컬 원본 자료는 [덤프 안내](docs/DUMPING.md)를 참고하세요.
 
 ```powershell
 .venv\Scripts\python.exe scripts\build_tool.py              # workspace\build\tool\k3ee.3dsx
@@ -64,8 +74,8 @@ WSL Ubuntu의 devkitPro와 고정한 Rust 야간 컴파일러로 빌드한다.
 .venv\Scripts\python.exe scripts\planb_archive.py collect   # 플랜 B: 받는 시스템 타이틀 원본을 workspace\planb에 모으기(check로 대조)
 ```
 
-시험은 병렬로 돌린다(pytest-xdist). 8코어·16스레드 PC에서 전체 620개가 약 8분이다(한 줄로 돌리면 약 1시간).
-패키지 빌드와 시험용 호스트 빌드는 `tests/conftest.py`가 실행마다 한 번만 하고 작업자들이 함께 쓴다.
+전체 시험은 병렬로 실행할 수 있습니다. 패키지 빌드와 시험용 호스트 빌드는
+`tests/conftest.py`가 실행마다 한 번만 하고 작업자들이 함께 씁니다.
 
 ```powershell
 .venv\Scripts\python.exe -m pytest -q -n 12 --dist worksteal tests     # 전체
