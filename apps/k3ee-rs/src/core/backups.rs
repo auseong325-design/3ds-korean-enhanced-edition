@@ -123,10 +123,15 @@ fn find(sd: &str, item: &Backup) -> Res<String> {
 }
 
 /// 백업 하나를 지운다. 먼저 이름을 바꿔 두므로 지우다 꺼져도 반쯤 남은 백업이 온전한 것처럼 보이지 않는다.
-pub fn delete(sd: &str, item: &Backup) -> Res<()> {
+fn in_use(sd: &str, pkg: &Package, item: &Backup) -> Res<bool> {
+    Ok(!item.set.is_empty() && (savebak::recovery_uses(sd, &item.set, &item.name)?
+        || super::forge::save_in_use(sd, pkg, &item.set, &item.name)?))
+}
+
+pub fn delete(sd: &str, pkg: &Package, item: &Backup) -> Res<()> {
     let path = find(sd, item)?;
-    if !item.set.is_empty() && savebak::recovery_uses(sd, &item.set, &item.name)? {
-        fail!("중단된 세이브 복구에 쓰는 백업입니다. 복구를 마치기 전에는 지울 수 없습니다.");
+    if in_use(sd, pkg, item)? {
+        fail!("되돌리기에 쓰는 백업입니다. 복구를 마치기 전에는 지울 수 없습니다.");
     }
     if item.deleting {
         return util::remove_tree(&path);
@@ -177,12 +182,12 @@ pub fn info(sd: &str, item: &Backup, report: &dyn Report) -> Res<Info> {
 
 /// 내용이 같은 백업끼리 묶는다. 묶음마다 가장 새것이 맨 앞이고, 나머지가 지워도 되는 중복이다.
 /// (목록의 번호 묶음, 중복이 차지하는 바이트)
-pub fn duplicates(sd: &str, items: &[Backup], report: &dyn Report) -> Res<(Vec<Vec<usize>>, u64)> {
+pub fn duplicates(sd: &str, pkg: &Package, items: &[Backup], report: &dyn Report) -> Res<(Vec<Vec<usize>>, u64)> {
     let mut groups: Vec<([u8; 32], u64, Vec<usize>)> = Vec::new();
     for (i, item) in items.iter().enumerate() {
         check_cancel(report)?;
         report.step(&format!("백업 비교: {} ({}/{})", item.name, i + 1, items.len()));
-        if item.deleting {
+        if item.deleting || in_use(sd, pkg, item)? {
             continue;
         }
         let Ok(found) = info(sd, item, report) else {
@@ -199,13 +204,25 @@ pub fn duplicates(sd: &str, items: &[Backup], report: &dyn Report) -> Res<(Vec<V
 }
 
 /// 중복 묶음에서 가장 새것만 남기고 지운다. 지운 수를 돌려준다.
-pub fn prune(sd: &str, items: &[Backup], groups: &[Vec<usize>], report: &dyn Report) -> Res<usize> {
+pub fn prune(sd: &str, pkg: &Package, items: &[Backup], groups: &[Vec<usize>], report: &dyn Report) -> Res<usize> {
     let mut removed = 0;
     for group in groups {
+        let keep = &items[group[0]];
+        if !keep.set.is_empty() {
+            let set = pkg.find_save(&keep.set).ok_or_else(|| Fail::Msg("세이브 종류를 확인할 수 없습니다.".into()))?;
+            savebak::verify_for(set, &keep.path(sd), report)?;
+        }
+        let kept = info(sd, keep, report)?;
         for &i in &group[1..] {
             check_cancel(report)?;
             report.step(&format!("지우는 중: {}", items[i].name));
-            delete(sd, &items[i])?;
+            if !items[i].set.is_empty() {
+                savebak::verify(&items[i].path(sd), report)?;
+            }
+            if kept != info(sd, &items[i], report)? {
+                fail!("비교한 뒤 백업 내용이 달라졌습니다. 중복을 다시 확인하십시오.");
+            }
+            delete(sd, pkg, &items[i])?;
             report.log(&format!("지움: {}(｢{}｣과 내용이 같음)", items[i].name, items[group[0]].name));
             removed += 1;
         }

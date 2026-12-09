@@ -127,7 +127,37 @@ pub fn saved_before(sd: &str, forge: &Forge) -> Option<String> {
     let name = text.lines().find_map(|line| line.strip_prefix("save "))?.trim();
     let simple = !name.is_empty() && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_');
     let folder = format!("{sd}/k3ee/save-backup/{set}/{name}");
-    (simple && util::exists(&format!("{folder}/manifest.txt"))).then_some(folder)
+    if !simple { return None; }
+    let manifest = savebak::read_manifest(&folder).ok()?;
+    savebak::check_restore_pair(set, &manifest.files).ok()?;
+    (!late_plaza_save(set, &folder, &manifest.files).ok()?).then_some(folder)
+}
+
+/// 후기판에서 생성한 광장 확장 데이터가 있으면 정발용 복원 사본으로 제안하지 않는다.
+fn late_plaza_save(set: &str, folder: &str, files: &[savebak::SaveFile]) -> Res<bool> {
+    if set != "plaza" { return Ok(false); }
+    if files.iter().any(|f| matches!(f.path.as_str(), "extdata/meet_u000.dat" | "extdata/meet_u001.dat")) {
+        return Ok(true);
+    }
+    // T73의 같은 본체 사본: 정발과 후기 meet.dat의 길이는 같고 첫 워드는 각각 0x3b와 0x51이다.
+    if files.iter().any(|f| f.path == "system/meet.dat" && f.size == 393216) {
+        let mut head = [0; 4];
+        File::open(util::join(folder, "system/meet.dat")).and_then(|mut file| file.read_exact(&mut head))
+            .map_err(|_| Fail::Msg("백업한 광장 시스템 세이브를 확인할 수 없습니다.".into()))?;
+        return Ok(u32::from_le_bytes(head) == 0x51);
+    }
+    Ok(false)
+}
+
+pub fn save_in_use(sd: &str, pkg: &super::pkg::Package, set: &str, name: &str) -> Res<bool> {
+    for forge in pkg.forges.iter().filter(|f| f.save.as_deref() == Some(set)) {
+        if read_record(&memo_path(sd, forge))?.is_some_and(|text| text.lines().any(|line| line.strip_prefix("save ") == Some(name)))
+            || read_record(&rollback_record(sd, forge))?.as_deref() == Some(name)
+        {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 fn stale_dirs(tool: &Tool, forge: &Forge) -> Vec<u64> {
@@ -522,7 +552,14 @@ pub fn install(tool: &mut Tool, index: usize, plan: &Plan, stamp: &str, plat: &m
         savebak::check(tool.state.region_ok, &set, plat)?;
         match savebak::backup(&sd, &set, stamp, plat, report)? {
             // 아직 하나도 설치하지 않았을 때의 백업만 "설치 전 세이브"로 적어 둔다(이어서 하는 설치의 백업은 이미 바뀐 세이브다)
-            Some(made) if saved_before(&sd, &forge).is_none() && !tool.state.forges[index].items.iter().any(|i| i.done) => {
+            Some(made) if savebak::check_restore_pair(&set.id, &made.files).is_err() => {
+                report.log("있는 진행 기록을 백업했습니다. 시스템 세이브와 확장 데이터가 함께 있어야 정발판으로 복원할 수 있습니다.");
+            }
+            Some(made) if late_plaza_save(&set.id, &made.folder, &made.files)? => {
+                report.log("후기판 진행 기록을 백업했습니다. 정발판 복원용으로 지정하지 않습니다.");
+            }
+            Some(made) if !util::exists(&memo_path(&sd, &forge)) && !tool.state.forges[index].items.iter().any(|i| i.done)
+                && !forge.items.iter().any(|i| util::exists(&item_record(&sd, &forge, i, "before")) || cia::interrupted(&sd, i.tid)) => {
                 let name = made.folder.rsplit('/').next().unwrap_or_default();
                 util::write_file(&memo_path(&sd, &forge), format!("save {name}\n").as_bytes())?;
             }
@@ -738,7 +775,11 @@ pub fn rollback(tool: &mut Tool, index: usize, plan: &RollbackPlan, save: Option
     if let (Some(folder), Some(set)) = (save, &set) {
         savebak::check(tool.state.region_ok, set, plat)?;
         report.step("세이브 백업 사본을 확인하는 중");
-        savebak::verify_for(set, folder, report)?;
+        let manifest = savebak::verify_for(set, folder, report)?;
+        savebak::check_restore_pair(&set.id, &manifest.files)?;
+        if plan.resume.is_none() && late_plaza_save(&set.id, folder, &manifest.files)? {
+            fail!("후기판에서 만든 광장 세이브입니다. 정발판 복원에 쓸 수 없습니다.");
+        }
     }
     for (k, action) in &plan.steps {
         let item = &forge.items[*k];
@@ -754,6 +795,12 @@ pub fn rollback(tool: &mut Tool, index: usize, plan: &RollbackPlan, save: Option
     }
     check_cancel(report)?;
     if plan.resume.is_none() {
+        if save.is_none() && plan.steps.iter().any(|(_, step)| !matches!(step, Revert::Tickets(_))) {
+            if let Some(set) = &set {
+                savebak::check(tool.state.region_ok, set, plat)?;
+                savebak::backup(&sd, set, stamp, plat, report)?;
+            }
+        }
         let name = save.map_or("-", |path| path.rsplit('/').next().unwrap_or_default());
         if !simple_name(name) {
             fail!("되돌릴 세이브 이름이 올바르지 않습니다.");

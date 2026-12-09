@@ -771,13 +771,13 @@ fn command(args: &[String]) -> Res<u32> {
                     println!("backup {} {} {} {} {}", if item.set.is_empty() { "-" } else { &item.set }, item.name, info.files, info.bytes, util::hex(&info.print[..8]));
                 }
             } else {
-                let (groups, wasted) = backups::duplicates(sd, &items, &report)?;
+                let (groups, wasted) = backups::duplicates(sd, &tool.pkg, &items, &report)?;
                 for group in &groups {
                     println!("dup {}", group.iter().map(|&i| items[i].name.as_str()).collect::<Vec<_>>().join(" "));
                 }
                 println!("wasted {wasted}");
                 if verb == "prune" {
-                    println!("pruned {}", backups::prune(sd, &items, &groups, &report)?);
+                    println!("pruned {}", backups::prune(sd, &tool.pkg, &items, &groups, &report)?);
                 }
             }
         }
@@ -786,7 +786,7 @@ fn command(args: &[String]) -> Res<u32> {
             let name = name.ok_or_else(|| Fail::Msg("백업 이름이 필요합니다".into()))?;
             let item = backups::Backup { set: if set == "-" { String::new() } else { set.to_string() }, name: name.to_string(), deleting: false };
             if verb == "backup-delete" {
-                backups::delete(sd, &item)?;
+                backups::delete(sd, &tool.pkg, &item)?;
             } else {
                 let done = backups::restore_patch(&tool, &item, &report)?;
                 println!("restored {} {} {}", done.copied, done.same, done.kept);

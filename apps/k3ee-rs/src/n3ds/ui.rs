@@ -1280,7 +1280,12 @@ impl App {
         // 정발판만 설치돼 있으면 ｢손보기｣·｢되돌리기｣가 아니다(되돌릴 것이 없다)
         let installed = forge::has_changes(&self.tool, index);
         let options: &[&str] = if installed { &["만들어 설치(손보기)", "원래대로 되돌리기", "취소"] } else { &["만들어 설치", "취소"] };
-        let body = "본체에 설치된 원본 소프트와 SD 카드의 팩 파일로 새 버전을 이 본체에서 만들어 설치합니다. 원본이 설치돼 있지 않으면 SD 카드의 CIA 파일을 찾아 먼저 설치합니다. 필요한 원본은 다음 화면에 나옵니다.";
+        let forge = &self.tool.pkg.forges[index];
+        let body = if forge.save.as_deref() == Some("plaza") && !installed && st.items.iter().zip(&forge.items).any(|(state, item)| state.have.is_some() && state.have == item.official) {
+            "지금 정발판이 설치되어 있습니다. 광장에서 업데이트를 계속 요구하면 광장을 닫으십시오. 후기판 진행을 이어가려면 ｢만들어 설치｣를 고르세요. 지금 진행을 백업하고 후기판을 설치합니다."
+        } else {
+            "본체에 설치된 원본 소프트와 SD 카드의 팩 파일로 새 버전을 이 본체에서 만들어 설치합니다. 원본이 설치돼 있지 않으면 SD 카드의 CIA 파일을 찾아 먼저 설치합니다. 필요한 원본은 다음 화면에 나옵니다."
+        };
         match (self.dialog(&label, body, options, INK), installed) {
             (Some(0), _) => self.forge_install(index, &label),
             (Some(1), true) => self.forge_rollback(index, &label),
@@ -1332,6 +1337,9 @@ impl App {
             return self.message(label, "되돌릴 것이 없습니다.", INK);
         }
         let mut body = String::new();
+        if self.tool.pkg.forges[index].save.as_deref() == Some("plaza") {
+            body.push_str("정발판은 후기판 진행 기록을 읽지 못해 업데이트를 계속 요구할 수 있습니다.\n");
+        }
         for (k, action) in &plan.steps {
             let item = &self.tool.pkg.forges[index].items[*k];
             match action {
@@ -1353,15 +1361,15 @@ impl App {
             match &saved {
                 Some(folder) => {
                     body.push_str(&format!("설치 전 세이브({})로도 되돌릴 수 있습니다. 지금 세이브는 먼저 백업해 둡니다.", folder.rsplit('/').next().unwrap_or_default()));
-                    match self.dialog("원래대로 되돌리기", &body, &["세이브도 설치 전으로", "세이브는 그대로", "취소"], ORANGE) {
-                        Some(0) => saved.as_deref(),
-                        Some(1) => None,
+                    match self.dialog("원래대로 되돌리기", &body, &["취소", "세이브도 설치 전으로", "세이브는 그대로"], ORANGE) {
+                        Some(1) => saved.as_deref(),
+                        Some(2) => None,
                         _ => return,
                     }
                 }
                 None => {
-                    body.push_str("세이브는 건드리지 않습니다(필요하면 ｢백업 관리｣에서 되돌리십시오).");
-                    if self.dialog("원래대로 되돌리기", &body, &["되돌리기", "취소"], ORANGE) != Some(0) {
+                    body.push_str("함께 복원할 설치 전 세이브가 없습니다. 지금 진행을 계속하려면 취소하고 후기판을 사용하십시오.");
+                    if self.dialog("원래대로 되돌리기", &body, &["취소", "세이브를 유지하고 되돌리기"], ORANGE) != Some(1) {
                         return;
                     }
                     None
@@ -1498,7 +1506,7 @@ impl App {
         let head = format!("{label}  {}\n{}", item.when(), sd_relative(&item.path(&sd)));
         if item.deleting {
             if self.dialog("백업 관리", &head, &["지우기", "취소"], INK) == Some(0) {
-                self.run_op("백업 지우기", Close::Auto, false, |_, _, _| backups::delete(&sd, item).map(|()| 0));
+                self.run_op("백업 지우기", Close::Auto, false, |tool, _, _| backups::delete(&sd, &tool.pkg, item).map(|()| 0));
             }
             return;
         }
@@ -1521,7 +1529,7 @@ impl App {
                     set.label,
                     item.when()
                 );
-                if self.dialog("세이브 되돌리기", &body, &["되돌리기", "취소"], ORANGE) == Some(0) {
+                if self.dialog("세이브 되돌리기", &body, &["취소", "되돌리기"], ORANGE) == Some(1) {
                     let folder = item.path(&sd);
                     let stamp = util::now_stamp();
                     let region_ok = self.info.region_ok;
@@ -1537,7 +1545,7 @@ impl App {
             Some(1) => {
                 let body = format!("{head}\n\n이 백업을 SD 카드에서 지웁니다. 지운 백업은 되돌릴 수 없습니다.");
                 if self.dialog("백업 지우기", &body, &["취소", "지우기"], ORANGE) == Some(1) {
-                    self.run_op("백업 지우기", Close::Auto, false, |_, _, _| backups::delete(&sd, item).map(|()| 0));
+                    self.run_op("백업 지우기", Close::Auto, false, |tool, _, _| backups::delete(&sd, &tool.pkg, item).map(|()| 0));
                 }
             }
             _ => {}
@@ -1547,8 +1555,8 @@ impl App {
     fn backup_duplicates(&mut self, items: &[Backup]) {
         let sd = self.tool.env.sd.clone();
         let (mut groups, mut wasted) = (Vec::new(), 0u64);
-        if self.run_op("내용이 같은 백업 찾기", Close::Auto, false, |_, _, report| {
-            (groups, wasted) = backups::duplicates(&sd, items, report)?;
+        if self.run_op("내용이 같은 백업 찾기", Close::Auto, false, |tool, _, report| {
+            (groups, wasted) = backups::duplicates(&sd, &tool.pkg, items, report)?;
             Ok(0)
         })
         .is_none()
@@ -1565,7 +1573,7 @@ impl App {
             body.push_str(&format!("· 남김 {} / 지움 {}\n", items[group[0]].when(), names.join(", ")));
         }
         if self.dialog("중복 정리", &body, &["그대로 둔다", "정리한다"], ORANGE) == Some(1) {
-            self.run_op("중복 정리", Close::Ask, false, |_, _, report| backups::prune(&sd, items, &groups, report).map(|_| 0));
+            self.run_op("중복 정리", Close::Ask, false, |tool, _, report| backups::prune(&sd, &tool.pkg, items, &groups, report).map(|_| 0));
         }
     }
 

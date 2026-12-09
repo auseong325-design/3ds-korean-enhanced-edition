@@ -17,11 +17,12 @@
    처음 쓸 때는 기능 하나씩 켜고 재시작한 뒤 확인하세요.
 
 Pretendo 연결에 쓰는 Nimbus와 NetPass·BadgeCade·Anemone3DS 등은 따로 설치합니다.
-최신판의 변경 사항과 미검증 항목은 [시험판 설명](release/20261209-002039.md)에 정리했습니다.
+최신 후보판의 변경 사항과 미검증 항목은 [광장 복원 안내와 시험 결과](release/20261209-101021.md)에 정리했습니다.
 
-<img src="docs/screenshots/20261209-002039/tool.png" alt="3DS 한국판 패치 도구의 기능 목록과 배지 뽑기 센터 적용 상태" width="320">
+<img src="docs/screenshots/20261209-101021/plaza-tool.png" alt="정발 광장이 업데이트를 반복해서 요구할 때 후보판에 표시되는 안내" width="320">
 
-Azahar에서 실행한 시험판 `20261209-002039`의 목록 화면입니다.
+Azahar에서 실행한 후보판 `20261209-101021`의 광장 화면입니다.
+[세이브 복원 뒤 다시 열린 광장](docs/screenshots/20261209-101021/plaza-restored.png),
 [일본판 배지 자료 적용 결과](docs/screenshots/20261209-002039/badge-jpn-result.png)와 [이전 시험판의 테마·계정 설정·광장 화면](docs/screenshots/20261208-000630/README.md)도 볼 수 있습니다.
 
 ## 확인 범위

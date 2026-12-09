@@ -237,6 +237,10 @@ pub fn read_manifest(folder: &str) -> Res<Manifest> {
     let data = util::read_file(&join(folder, "manifest.txt"), 1 << 20)?;
     let text = String::from_utf8(data).map_err(|_| bad())?;
     let mut out = Manifest::default();
+    let mut count = None;
+    let mut bytes = None;
+    let mut sum = 0u64;
+    let mut paths = std::collections::BTreeSet::new();
     let mut lines = text.lines();
     if !lines.next().is_some_and(|line| line.starts_with("# k3ee ")) {
         return Err(bad());
@@ -248,20 +252,25 @@ pub fn read_manifest(folder: &str) -> Res<Manifest> {
             "title" => out.title = u64::from_str_radix(value, 16).map_err(|_| bad())?,
             "system_save" => out.system_save = u32::from_str_radix(value, 16).map_err(|_| bad())?,
             "extdata" => out.extdata = u32::from_str_radix(value, 16).map_err(|_| bad())?,
+            "files" if count.is_none() => count = Some(value.parse::<usize>().map_err(|_| bad())?),
+            "bytes" if bytes.is_none() => bytes = Some(value.parse::<u64>().map_err(|_| bad())?),
+            "files" | "bytes" => return Err(bad()),
             "file" => {
                 // 경로에는 빈칸이 있을 수 있다: 뒤에서부터 해시·크기를 뗀다
                 let (rest, sha) = value.rsplit_once(' ').ok_or_else(bad)?;
                 let (path, size) = rest.rsplit_once(' ').ok_or_else(bad)?;
                 let inside = (path.starts_with("system/") || path.starts_with("extdata/")) && !path.split('/').any(|p| p.is_empty() || p == "." || p == "..");
-                if !inside || out.files.len() >= MAX_FILES {
+                if !inside || path.contains(['\\', ':', '\0']) || out.files.len() >= MAX_FILES || !paths.insert(path.to_ascii_lowercase()) {
                     return Err(bad());
                 }
-                out.files.push(SaveFile { path: path.to_string(), size: size.parse().map_err(|_| bad())?, sha: util::unhex32(sha).ok_or_else(bad)? });
+                let size = size.parse().map_err(|_| bad())?;
+                sum = sum.checked_add(size).ok_or_else(bad)?;
+                out.files.push(SaveFile { path: path.to_string(), size, sha: util::unhex32(sha).ok_or_else(bad)? });
             }
-            _ => {} // stamp, files, bytes: 참고용
+            _ => {}
         }
     }
-    if out.set.is_empty() || out.files.is_empty() {
+    if out.set.is_empty() || out.files.is_empty() || count != Some(out.files.len()) || bytes != Some(sum) {
         return Err(bad());
     }
     Ok(out)
@@ -270,6 +279,17 @@ pub fn read_manifest(folder: &str) -> Res<Manifest> {
 /// 백업 사본이 기록과 같은지 모두 읽어 본다.
 pub fn verify(folder: &str, report: &dyn Report) -> Res<Manifest> {
     let manifest = read_manifest(folder)?;
+    for prefix in ["system", "extdata"] {
+        let dir = join(folder, prefix);
+        if util::is_dir(&dir) {
+            for (rel, _) in util::walk_files(&dir)? {
+                let path = format!("{prefix}/{rel}");
+                if !manifest.files.iter().any(|file| file.path == path) {
+                    fail!("백업 목록에서 빠진 파일이 있습니다: {path}");
+                }
+            }
+        }
+    }
     let total: u64 = manifest.files.iter().map(|f| f.size).sum();
     let mut done = 0;
     for file in &manifest.files {
@@ -289,6 +309,14 @@ pub fn verify_for(set: &SaveSet, folder: &str, report: &dyn Report) -> Res<Manif
         fail!("이 백업은 ｢{}｣의 것이 아닙니다", set.label);
     }
     Ok(manifest)
+}
+
+/// 한쪽만 덮으면 정발 광장이 다른 쪽을 초기화할 수 있다(T73).
+pub fn check_restore_pair(set: &str, files: &[SaveFile]) -> Res<()> {
+    if set == "plaza" && (!files.iter().any(|f| f.path == "system/meet.dat") || !files.iter().any(|f| f.kind() == SaveKind::Extdata)) {
+        fail!("광장 시스템 세이브와 확장 데이터가 함께 있는 백업을 선택하십시오.");
+    }
+    Ok(())
 }
 
 fn write_in(archive: &mut dyn SaveArchive, folder: &str, file: &SaveFile, done: &mut u64, total: u64, report: &dyn Report) -> Res<()> {
@@ -383,6 +411,7 @@ pub fn restore(sd: &str, set: &SaveSet, folder: &str, stamp: &str, region_ok: bo
     check(region_ok, set, plat)?;
     report.step("백업 사본을 확인하는 중");
     let manifest = verify_for(set, folder, report)?;
+    check_restore_pair(&set.id, &manifest.files)?;
     if let Some((kinds, name)) = recovery_record(sd, &set.id)? {
         report.step("중단된 세이브 복구를 마치는 중");
         recover(sd, set, kinds, &name, plat)?;

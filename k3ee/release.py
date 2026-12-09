@@ -28,6 +28,7 @@ from .theme_icon import THEME_ICON, romfs_files as theme_icon_files
 from .titles import load_catalog, lookup
 
 NUS_URL = b"http://nus.cdn.c.shop.nintendowifi.net/ccs/download"
+SEED_URL = b"https://kagiya-ctr.cdn.nintendo.net"
 REGIONS = {"jpn": "일본판", "usa": "미국판", "eur": "유럽판", "kor": "한국판"}
 GUIDE = "k3ee-안내서.txt"
 NOTICES = "k3ee/제3자-고지.txt"
@@ -236,6 +237,8 @@ def check_tool(tool_dir: Path, config: dict) -> str:
         raise BuildError(f"기능 목록이 배포용과 다릅니다: {sorted(features ^ expected)}")
     if data.count(NUS_URL) != 1:
         raise BuildError("닌텐도 업데이트 서버 주소가 도구에 한 번 들어 있지 않습니다(시험용 빌드?).")
+    if data.count(SEED_URL) != 1 or b"sdmc:/k3ee-test" in data or "시험: 주 스레드에서 멈춤".encode() in data:
+        raise BuildError("시드 서버 또는 티켓·강제 종료 시험 설정이 배포용과 다릅니다.")
     _check_resources(index_path.parent, lines, data)
     return index.decode("utf-8")
 

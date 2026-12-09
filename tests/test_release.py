@@ -28,7 +28,7 @@ def _packs() -> dict:
     return release.select_packs(_config(), PACKS)
 
 
-def _fake_tool(folder, tool_package, index: bytes, tail: bytes = release.NUS_URL):
+def _fake_tool(folder, tool_package, index: bytes, tail: bytes = release.NUS_URL + release.SEED_URL):
     pkg = folder / "romfs" / "pkg"
     pkg.mkdir(parents=True)
     (pkg / "index.txt").write_bytes(index)
@@ -80,6 +80,10 @@ def test_check_tool_accepts_only_a_release_build(tmp_path, tool_package):
     assert release.check_tool(_fake_tool(tmp_path / "ok", tool_package, index), config) == index.decode("utf-8")
     with pytest.raises(BuildError, match="서버 주소"):          # 시험용 주소로 빌드한 것
         release.check_tool(_fake_tool(tmp_path / "test-nus", tool_package, index, b""), config)
+    for name, tail in [("seed", b""), ("ticket", release.SEED_URL + b"sdmc:/k3ee-test"),
+                       ("panic", release.SEED_URL + "시험: 주 스레드에서 멈춤".encode())]:
+        with pytest.raises(BuildError, match="시험 설정"):
+            release.check_tool(_fake_tool(tmp_path / name, tool_package, index, release.NUS_URL + tail), config)
     with pytest.raises(BuildError, match="만들어 설치"):        # 개발용(--dev) 빌드
         release.check_tool(_fake_tool(tmp_path / "dev", tool_package, index + "C - swapdoodle-jpn-dlc 시험\n".encode()), config)
     stale = _fake_tool(tmp_path / "stale", tool_package, index)

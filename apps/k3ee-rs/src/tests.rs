@@ -1500,9 +1500,9 @@ fn save_backup_restore_and_duplicate_review() {
 
     let items = backups::list(&w.sd, &tool.pkg).unwrap();
     assert_eq!(items.iter().map(|i| i.name.as_str()).collect::<Vec<_>>(), vec!["20260105-000000", "20260104-010101-2", "20260104-010101"]);
-    let (groups, wasted) = backups::duplicates(&w.sd, &items, &Quiet).unwrap();
+    let (groups, wasted) = backups::duplicates(&w.sd, &tool.pkg, &items, &Quiet).unwrap();
     assert_eq!((groups.clone(), wasted), (vec![vec![1, 2]], 3017));
-    assert_eq!(backups::prune(&w.sd, &items, &groups, &Quiet).unwrap(), 1);
+    assert_eq!(backups::prune(&w.sd, &tool.pkg, &items, &groups, &Quiet).unwrap(), 1);
     let items = backups::list(&w.sd, &tool.pkg).unwrap();
     assert_eq!(items.iter().map(|i| i.name.as_str()).collect::<Vec<_>>(), vec!["20260105-000000", "20260104-010101-2"]);
 
@@ -1527,13 +1527,95 @@ fn save_backup_restore_and_duplicate_review() {
     // 지우기: 이 도구의 표식이 없는 폴더는 건드리지 않는다
     let alien = format!("{}/k3ee/save-backup/plaza/20200101-000000", w.sd);
     put(&format!("{alien}/manifest.txt"), b"something else\n");
-    assert!(backups::delete(&w.sd, &Backup { set: "plaza".into(), name: "20200101-000000".into(), deleting: false }).is_err());
+    assert!(backups::delete(&w.sd, &tool.pkg, &Backup { set: "plaza".into(), name: "20200101-000000".into(), deleting: false }).is_err());
     assert!(util::exists(&alien));
-    backups::delete(&w.sd, &items[0]).unwrap();
+    backups::delete(&w.sd, &tool.pkg, &items[0]).unwrap();
     assert!(!util::exists(&items[0].path(&w.sd)));
 }
 
 // ── 티켓 보존 ───────────────────────────────────────────────────────────
+#[test]
+fn broken_save_inventory_never_reaches_restore() {
+    let (w, _, _) = plaza_world();
+    let (tool, mut plat) = w.tool("s");
+    let set = tool.pkg.find_save("plaza").unwrap();
+    let saved = savebak::backup(&w.sd, set, "backup", &mut plat, &Quiet).unwrap().unwrap();
+    let path = join(&saved.folder, "manifest.txt");
+    let text = String::from_utf8(get(&path)).unwrap();
+    let last = text.lines().last().unwrap();
+    let current = format!("{}/saves/system/00020278/meet.dat", w.console);
+    put(&current, b"current progress");
+    for broken in [text.replace(last, "").trim_end().to_string(), text.replace("bytes 3017", "bytes 17"),
+                   text.replace("files 2", "files 3"), text.replace("file system/meet.dat", "file extdata/user/a b.bin")] {
+        put(&path, broken.as_bytes());
+        assert!(savebak::restore(&w.sd, set, &saved.folder, "restore", true, &mut plat, &Quiet).is_err());
+        assert_eq!(get(&current), b"current progress");
+        assert!(!util::exists(&format!("{}/k3ee/save-backup/plaza/restore", w.sd)));
+    }
+}
+
+#[test]
+fn duplicate_cleanup_keeps_a_good_copy_and_the_preinstall_snapshot() {
+    let (w, _) = owner_world(&[]);
+    let (mut tool, mut plat) = w.tool("s");
+    forge_install(&w, &mut tool, &mut plat, &Quiet).unwrap();
+    let set = tool.pkg.find_save("plaza").unwrap();
+    for stamp in ["20260104-000000", "20260105-000000"] {
+        savebak::backup(&w.sd, set, stamp, &mut plat, &Quiet).unwrap();
+    }
+    let items = backups::list(&w.sd, &tool.pkg).unwrap();
+    let (groups, _) = backups::duplicates(&w.sd, &tool.pkg, &items, &Quiet).unwrap();
+    assert_eq!(groups, vec![vec![0, 1]]);
+    assert!(backups::delete(&w.sd, &tool.pkg, &items[2]).is_err());
+    put(&join(&items[0].path(&w.sd), "system/meet.dat"), b"corrupt");
+    assert!(backups::prune(&w.sd, &tool.pkg, &items, &groups, &Quiet).is_err());
+    for item in &items[1..] {
+        savebak::verify_for(set, &item.path(&w.sd), &Quiet).unwrap();
+    }
+}
+
+#[test]
+fn plaza_restore_refuses_a_single_archive_before_changing_the_update() {
+    let (w, _) = owner_world(&[]);
+    let (mut tool, mut plat) = w.tool("s");
+    forge_install(&w, &mut tool, &mut plat, &Quiet).unwrap();
+    let set = tool.pkg.find_save("plaza").unwrap().clone();
+    let ext = format!("{}/saves/extdata/00000278", w.console);
+    std::fs::rename(&ext, format!("{ext}.kept")).unwrap();
+    let partial = savebak::backup(&w.sd, &set, "backup", &mut plat, &Quiet).unwrap().unwrap();
+    std::fs::rename(format!("{ext}.kept"), &ext).unwrap();
+    let plan = forge::rollback_plan(&mut tool, 0, &mut plat, &Quiet).unwrap();
+    assert!(forge::rollback(&mut tool, 0, &plan, Some(&partial.folder), "undo", &mut plat, &Quiet).is_err());
+    assert_eq!(plat.title_version(Media::Sd, UPDATE), Some(14464));
+    assert!(savebak::restore(&w.sd, &set, &partial.folder, "manual", true, &mut plat, &Quiet).is_err());
+    assert!(!util::exists(&format!("{}/k3ee/save-backup/plaza/manual", w.sd)));
+}
+
+#[test]
+fn migrated_plaza_save_is_kept_without_becoming_the_stock_restore_point() {
+    for system_only in [false, true] {
+        let (w, _) = owner_world(&[]);
+        if system_only {
+            let mut data = vec![0; 393216];
+            data[..4].copy_from_slice(&0x51u32.to_le_bytes());
+            put(&format!("{}/saves/system/00020278/meet.dat", w.console), &data);
+        } else {
+            put(&format!("{}/saves/extdata/00000278/meet_u001.dat", w.console), b"late save");
+        }
+        let (mut tool, mut plat) = w.tool("s");
+        forge_install(&w, &mut tool, &mut plat, &Quiet).unwrap();
+        let items = backups::list(&w.sd, &tool.pkg).unwrap();
+        assert_eq!(items.len(), 1);
+        let folder = items[0].path(&w.sd);
+        assert!(forge::saved_before(&w.sd, &tool.pkg.forges[0]).is_none());
+        let plan = forge::rollback_plan(&mut tool, 0, &mut plat, &Quiet).unwrap();
+        assert!(forge::rollback(&mut tool, 0, &plan, Some(&folder), "backup", &mut plat, &Quiet).is_err());
+        assert_eq!(plat.title_version(Media::Sd, UPDATE), Some(14464));
+        forge::rollback(&mut tool, 0, &plan, None, "20260104-000000", &mut plat, &Quiet).unwrap();
+        assert_eq!(backups::list(&w.sd, &tool.pkg).unwrap().len(), 2);
+    }
+}
+
 /// 시험용 키로 서명한 "본체 귀속 티켓"(testdata/make.py). 타이틀은 UPDATE다.
 const PERSONAL_1: &[u8] = include_bytes!("../testdata/personal-1.tik");
 const PERSONAL_2: &[u8] = include_bytes!("../testdata/personal-2.tik");
