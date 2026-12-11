@@ -568,4 +568,29 @@ def build_module(module_dir: Path, out_root: Path) -> list[Path]:
             dst.parent.mkdir(parents=True, exist_ok=True)
             dst.write_bytes(data)
             made.append(dst)
-    return made
+    return _drop_unchanged(made, out_dir / "romfs", extracted / "romfs")
+
+
+def _drop_unchanged(made: list[Path], out_romfs: Path, stock_romfs: Path) -> list[Path]:
+    """원본 RomFS의 같은 경로에 같은 내용이 있는 파일은 뺀다.
+
+    Luma의 LayeredFS는 SD에 없는 파일을 원본에서 읽으므로 이런 파일은 올려도 결과가 같다. 배포 묶음에는
+    패치에 필요한 파일만 넣는다(원본에 없는 경로, 원본과 다른 내용).
+    """
+    kept = []
+    for path in made:
+        try:
+            rel = path.relative_to(out_romfs)
+        except ValueError:
+            kept.append(path)
+            continue
+        stock = stock_romfs / rel
+        if stock.is_file() and stock.stat().st_size == path.stat().st_size and stock.read_bytes() == path.read_bytes():
+            path.unlink()
+            folder = path.parent
+            while folder != out_romfs and folder.is_dir() and not any(folder.iterdir()):
+                folder.rmdir()
+                folder = folder.parent
+            continue
+        kept.append(path)
+    return kept
