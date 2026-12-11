@@ -1616,6 +1616,44 @@ fn migrated_plaza_save_is_kept_without_becoming_the_stock_restore_point() {
     }
 }
 
+#[test]
+fn late_save_is_not_restored_by_hand_onto_the_stock_version() {
+    // 2026-12 실기: 정발판(v9216) 광장에 후기판 세이브가 있으면 광장이 ｢최신 업데이트 데이터가 필요합니다｣만 되풀이한다.
+    // ｢백업 관리 → 세이브 되돌리기｣로 그 조합을 다시 만들지 못하게 한다. 후기판이 설치된 본체에서는 되돌릴 수 있다
+    let (w, _) = owner_world(&[]);
+    let stock = get(&format!("{}/saves/system/00020278/meet.dat", w.console));
+    let (mut tool, mut plat) = w.tool("20260103-000000");
+    forge_install(&w, &mut tool, &mut plat, &Quiet).unwrap();
+    // 후기판으로 논 뒤의 세이브를 백업해 둔다
+    put(&format!("{}/saves/system/00020278/meet.dat", w.console), b"late progress");
+    put(&format!("{}/saves/extdata/00000278/meet_u000.dat", w.console), &[7u8; 900]);
+    let set = tool.pkg.find_save("plaza").unwrap().clone();
+    let late = savebak::backup(&w.sd, &set, "20260104-000000", &mut plat, &Quiet).unwrap().unwrap().folder;
+    let before = forge::saved_before(&w.sd, &tool.pkg.forges[0]).expect("설치 전 세이브");
+
+    // 후기판이 설치돼 있는 동안: 둘 다 되돌릴 수 있다(후기판은 정발 세이브를 읽는다)
+    assert_eq!(forge::manual_restore_problem(&tool, "plaza", &late).unwrap(), None);
+    assert_eq!(forge::manual_restore_problem(&tool, "plaza", &before).unwrap(), None);
+    forge::restore_save(&tool, &set, &late, "20260105-000000", &mut plat, &Quiet).unwrap();
+
+    // 정발판으로 되돌린 뒤(세이브도 설치 전으로): 후기판 세이브는 거절하고, 본체의 세이브는 그대로다
+    let plan = forge::rollback_plan(&mut tool, 0, &mut plat, &Quiet).unwrap();
+    forge::rollback(&mut tool, 0, &plan, Some(&before), "20260106-000000", &mut plat, &Quiet).unwrap();
+    assert_eq!(plat.title_version(Media::Sd, UPDATE), Some(9216));
+    let (tool, mut plat) = w.tool("20260107-000000");
+    let why = forge::manual_restore_problem(&tool, "plaza", &late).unwrap().expect("거절해야 한다");
+    assert!(why.contains("업데이트 데이터가 필요합니다") && why.contains("광장 후기 콘텐츠"), "{why}");
+    let error = forge::restore_save(&tool, &set, &late, "20260108-000000", &mut plat, &Quiet).unwrap_err();
+    assert_eq!(error.text(), why);
+    assert_eq!(get(&format!("{}/saves/system/00020278/meet.dat", w.console)), stock);
+    assert!(!util::exists(&format!("{}/saves/extdata/00000278/meet_u000.dat", w.console)));
+    // 정발 세이브 백업은 정발판에서도 되돌릴 수 있다
+    assert_eq!(forge::manual_restore_problem(&tool, "plaza", &before).unwrap(), None);
+    forge::restore_save(&tool, &set, &before, "20260109-000000", &mut plat, &Quiet).unwrap();
+    // 광장과 상관없는 세이브 묶음은 묻지 않는다
+    assert_eq!(forge::manual_restore_problem(&tool, "other", &late).unwrap(), None);
+}
+
 /// 시험용 키로 서명한 "본체 귀속 티켓"(testdata/make.py). 타이틀은 UPDATE다.
 const PERSONAL_1: &[u8] = include_bytes!("../testdata/personal-1.tik");
 const PERSONAL_2: &[u8] = include_bytes!("../testdata/personal-2.tik");
@@ -3145,4 +3183,1060 @@ G all 9 1111111111111111111111111111111111111111111111111111111111111111\n";
     assert!(Package::parse("pkg", &format!("{base}r none\n")).is_err()); // 없는 조각
     assert!(Package::parse("pkg", &format!("{base}r all\nr all\n")).is_err()); // 두 번
     assert!(Package::parse("pkg", &format!("{}r all\n", base.replace("N 뷰어\n", "N 뷰어\nS -\n"))).is_err()); // 시스템 모듈
+}
+
+// ── 전원 차단 전수 시험 ─────────────────────────────────────────────────
+// 설치와 되돌리기를 SD 쓰기·본체 명령 하나하나의 앞에서 끊어 본다(`util::cut_point`, 뒷정리 코드는 돌지 않는다).
+// 끊긴 그 순간에 잃은 것이 없는지 보고, 다시 켠 도구로 화면과 같은 차례(계획 → 실행)를 끝까지 했을 때 본체가
+// 끊기지 않은 경우(또는 설치 전)와 같은 상태가 되는지 본다. 흉내 본체의 명령 하나는 통째로 되거나 안 된 것으로 친다.
+
+const DLC: u64 = 0x0004008C00027800;
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct TitleState {
+    tid: u64,
+    version: Option<u16>,
+    rom: Option<Vec<u8>>,
+    tickets: Vec<(u64, Vec<u8>)>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Console {
+    titles: Vec<TitleState>,
+    saves: Vec<(String, Vec<u8>)>,
+}
+
+fn console(w: &World, tids: &[u64]) -> Console {
+    let mut saves = Vec::new();
+    for kind in ["system/00020278", "extdata/00000278"] {
+        let dir = format!("{}/saves/{kind}", w.console);
+        for (rel, _) in util::walk_files(&dir).unwrap_or_default() {
+            saves.push((format!("{kind}/{rel}"), get(&join(&dir, &rel))));
+        }
+    }
+    let titles = tids
+        .iter()
+        .map(|&tid| {
+            let rom = format!("{}/titles/S/{tid:016X}/romfs/0.bin", w.console);
+            TitleState { tid, version: FakePlat::new(&w.console).title_version(Media::Sd, tid), rom: util::exists(&rom).then(|| get(&rom)), tickets: w.tickets(tid) }
+        })
+        .collect();
+    Console { titles, saves }
+}
+
+/// `run`을 돌리다 `after`번째 지점에서 끊는다. 끊겼으면 None.
+fn cut_power<T>(after: u32, run: impl FnOnce() -> T) -> Option<T> {
+    util::CUT_AFTER.with(|left| left.set(Some(after)));
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(run));
+    util::CUT_AFTER.with(|left| left.set(None));
+    match result {
+        Ok(value) => Some(value),
+        Err(why) if why.is::<util::PowerCut>() => None,
+        Err(why) => std::panic::resume_unwind(why),
+    }
+}
+
+/// 구입 티켓(본체 귀속)은 어느 순간에도 본체에 있거나, 바이트가 같은 사본이 SD에 있어야 한다.
+fn purchased_tickets_kept(w: &World, start: &Console) -> Result<(), String> {
+    for title in &start.titles {
+        let now = w.tickets(title.tid);
+        for (id, data) in title.tickets.iter().filter(|(_, d)| crate::core::ticket::parse(d).is_some_and(|h| h.console != 0)) {
+            let copy = format!("{}/k3ee/tickets/{:016X}/{id:016X}-{}.tik", w.sd, title.tid, &hex(&sha256(data))[..8]);
+            if !now.iter().any(|(i, d)| i == id && d == data) && !(util::exists(&copy) && get(&copy) == *data) {
+                return Err(format!("구입 티켓 {id:016X}가 본체에도 SD에도 없다"));
+            }
+        }
+    }
+    Ok(())
+}
+
+/// 그 세이브 내용 그대로의(목록·해시가 맞는) 백업이 SD에 있다.
+fn save_backed_up(w: &World, saves: &[(String, Vec<u8>)]) -> bool {
+    let base = format!("{}/k3ee/save-backup/plaza", w.sd);
+    util::list_dir(&base).unwrap_or_default().iter().filter(|e| e.is_dir && !e.name.contains('.')).any(|e| {
+        let folder = join(&base, &e.name);
+        savebak::verify(&folder, &Quiet).is_ok_and(|manifest| {
+            manifest.files.len() == saves.len()
+                && saves.iter().all(|(path, data)| {
+                    let (kind, rest) = path.split_once('/').unwrap();
+                    let inner = rest.split_once('/').unwrap().1; // "00020278/meet.dat" → "meet.dat"
+                    util::read_file(&format!("{folder}/{kind}/{inner}"), 1 << 20).is_ok_and(|kept| kept == *data)
+                })
+        })
+    })
+}
+
+fn finish_install(w: &World, stamp: &str) -> Result<(), String> {
+    let (mut tool, mut plat) = w.tool(stamp);
+    install_with(&mut tool, &mut plat, stamp)
+}
+
+/// 화면과 같은 차례(계획 → 설치)를 주어진 도구로 한다.
+fn install_with(tool: &mut Tool, plat: &mut FakePlat, stamp: &str) -> Result<(), String> {
+    let plan = forge::plan(tool, 0, plat, &Quiet);
+    if !plan.problems.is_empty() {
+        return Err(format!("설치 계획: {:?}", plan.problems));
+    }
+    forge::install(tool, 0, &plan, stamp, plat, &Quiet).map_err(|e| format!("설치: {}", e.text()))
+}
+
+/// 화면(ui.rs `forge_rollback`)과 같은 차례. `with_save`면 설치 전 세이브가 있을 때 ｢세이브도 설치 전으로｣를 고른다.
+fn finish_rollback(w: &World, stamp: &str, with_save: bool) -> Result<(), String> {
+    let (mut tool, mut plat) = w.tool(stamp);
+    rollback_with(w, &mut tool, &mut plat, stamp, with_save)
+}
+
+fn rollback_with(w: &World, tool: &mut Tool, plat: &mut FakePlat, stamp: &str, with_save: bool) -> Result<(), String> {
+    let plan = forge::rollback_plan(tool, 0, plat, &Quiet).map_err(|e| format!("되돌리기 계획: {}", e.text()))?;
+    if plan.is_empty() {
+        return Ok(());
+    }
+    let saved = forge::saved_before(&w.sd, &tool.pkg.forges[0]).filter(|_| with_save);
+    forge::rollback(tool, 0, &plan, saved.as_deref(), stamp, plat, &Quiet).map_err(|e| format!("되돌리기: {}", e.text()))?;
+    if forge::has_changes(tool, 0) {
+        return Err("되돌린 뒤에도 되돌릴 것이 남았다".into());
+    }
+    Ok(())
+}
+
+/// 되돌린 뒤의 타이틀·티켓은 끊기지 않은 되돌리기의 결과(`baseline`)이거나 설치 전(`start`) 그대로여야 하고, 세이브는 `saves`여야 한다.
+fn settled(now: &Console, baseline: &Console, start: &Console, saves: &[(String, Vec<u8>)]) -> Result<(), String> {
+    let mut out = Vec::new();
+    for ((title, base), first) in now.titles.iter().zip(&baseline.titles).zip(&start.titles) {
+        if title != base && title != first {
+            let ids = |t: &TitleState| t.tickets.iter().map(|(id, _)| format!("{id:X}")).collect::<Vec<_>>().join(",");
+            out.push(format!(
+                "{:016X}: 버전 {:?}·티켓 [{}](기대 {:?}·[{}] 또는 설치 전 {:?}·[{}], 내용·바이트까지)",
+                title.tid, title.version, ids(title), base.version, ids(base), first.version, ids(first)
+            ));
+        }
+    }
+    if now.saves != saves {
+        let names = |list: &[(String, Vec<u8>)]| list.iter().map(|(p, d)| format!("{p}:{}", d.len())).collect::<Vec<_>>().join(",");
+        out.push(format!("세이브 [{}](기대 [{}], 바이트까지)", names(&now.saves), names(saves)));
+    }
+    if out.is_empty() { Ok(()) } else { Err(out.join(" / ")) }
+}
+
+fn make_pack_for(w: &World, tid: u64, official: u16, version: u16, name: &str, source_rom: &[u8], target: &[u8]) {
+    let copy_len = 3000usize;
+    let at = target.windows(copy_len).position(|win| win == &source_rom[1000..1000 + copy_len]).expect("목표에 원본 구간이 있어야 한다");
+    let (head, tail) = (&target[..at], &target[at + copy_len..]);
+    let packed = miniz_oxide::deflate::compress_to_vec_zlib(head, 6);
+    let mut literals = packed.clone();
+    literals.extend_from_slice(tail);
+    let ops = [
+        Op { kind: pack::OP_DEFLATE, source: 0, length: head.len() as u32, arg: packed.len() as u64 },
+        Op { kind: pack::OP_COPY, source: 0, length: copy_len as u32, arg: 1000 },
+        Op { kind: pack::OP_STORED, source: 0, length: tail.len() as u32, arg: 0 },
+    ];
+    let sources = [Source { tid, version: official, index: 0, media: Media::Sd, need: 4000 }];
+    let probes = [Probe { source: 0, index: 0, length: 64, offset: 16, sha: sha256(&source_rom[16..80]) }];
+    put(&format!("{}/k3ee/packs/{name}.k3k", w.sd), &pack::encode(tid, version, Media::Sd, Some(official), false, target, &sources, &probes, &ops, &literals));
+}
+
+/// 번호가 `id`인 서명 없는 공용 티켓.
+fn numbered_ticket(tid: u64, id: u8, fill: u8) -> Vec<u8> {
+    let mut data = loose_ticket(tid, fill);
+    data[0x1D7] = id;
+    data
+}
+
+/// 실제 구성과 같은 두 항목(업데이트 + 추가 콘텐츠). 업데이트에는 구입 티켓, 추가 콘텐츠에는 공용 티켓(번호 5)이 있다.
+fn two_item_world() -> World {
+    let (w, _) = owner_world(&[(ID_1, PERSONAL_1)]);
+    let index = join(&w.pkg, "index.txt");
+    let text = String::from_utf8(get(&index)).unwrap();
+    let with_dlc = text.replace("업데이트\nu 9216\n", &format!("업데이트\nu 9216\nw {DLC:016X} S 32 0 추가 콘텐츠\nu 0\n"));
+    assert_ne!(text, with_dlc);
+    put(&index, with_dlc.as_bytes());
+    let source_rom: Vec<u8> = (0..6000u32).map(|i| (i * 11 + i / 7) as u8).collect();
+    let mut new_rom = b"dlc data ".repeat(40);
+    new_rom.extend_from_slice(&source_rom[1000..4000]);
+    new_rom.extend_from_slice(&[1u8; 300]);
+    make_pack_for(&w, DLC, 0, 32, "plaza-dlc", &source_rom, &plain_cia(DLC, 32, &[(0, new_rom)]));
+    put(&format!("{}/cias/dlc-official.cia", w.sd), &plain_cia(DLC, 0, &[(0, source_rom.clone())]));
+    w.title(Media::Sd, DLC, 0);
+    put(&format!("{}/titles/S/{DLC:016X}/romfs/0.bin", w.console), &source_rom);
+    w.ticket(DLC, 5, &numbered_ticket(DLC, 5, 0x44));
+    w
+}
+
+struct CutWorld {
+    name: &'static str,
+    make: fn() -> World,
+    tids: &'static [u64],
+    /// 끊기지 않은 설치·되돌리기가 처음 상태로 바이트까지 돌아온다
+    exact: bool,
+}
+
+fn cut_worlds() -> Vec<CutWorld> {
+    vec![
+        CutWorld { name: "구입 티켓 두 장", make: || owner_world(&[(ID_1, PERSONAL_1), (ID_2, PERSONAL_2)]).0, tids: &[UPDATE], exact: true },
+        CutWorld {
+            name: "번호가 같은 공용 티켓과 구입 티켓",
+            make: || {
+                let loose = loose_ticket(UPDATE, 0x33);
+                owner_world(&[(0, &loose), (ID_1, PERSONAL_1)]).0
+            },
+            tids: &[UPDATE],
+            exact: true,
+        },
+        CutWorld { name: "업데이트가 없던 본체", make: || plaza_world().0, tids: &[UPDATE], exact: false },
+        CutWorld {
+            name: "티켓을 한 장씩 다룰 수 없는 본체",
+            make: || {
+                let loose = numbered_ticket(UPDATE, 5, 0x33);
+                let (w, _) = owner_world(&[(5, &loose)]);
+                w.flag("no-am-net");
+                w
+            },
+            tids: &[UPDATE],
+            exact: false,
+        },
+        CutWorld { name: "업데이트와 추가 콘텐츠", make: two_item_world, tids: &[UPDATE, DLC], exact: true },
+    ]
+}
+
+fn target_version(tid: u64) -> u16 {
+    if tid == DLC { 32 } else { 14464 }
+}
+
+/// 끊기지 않은 설치 → 되돌리기: (처음, 되돌린 뒤).
+fn uncut_roundtrip(world: &CutWorld) -> (Console, Console) {
+    let w = (world.make)();
+    let start = console(&w, world.tids);
+    finish_install(&w, "20260103-000000").unwrap();
+    assert!(console(&w, world.tids).titles.iter().all(|t| t.version == Some(target_version(t.tid))), "{}", world.name);
+    finish_rollback(&w, "20260104-000000", true).unwrap();
+    let end = console(&w, world.tids);
+    if world.exact {
+        assert_eq!(end, start, "{}: 끊기지 않은 설치·되돌리기는 처음 상태로 돌아온다", world.name);
+    }
+    (start, end)
+}
+
+#[test]
+fn power_cut_anywhere_in_the_install_loses_nothing_and_can_be_undone() {
+    let mut bad: Vec<String> = Vec::new();
+    let mut points = 0;
+    for world in cut_worlds() {
+        let (start, baseline) = uncut_roundtrip(&world);
+        for install_again in [false, true] {
+            for n in 0.. {
+                assert!(n < 5000, "끊는 지점이 끝나지 않는다");
+                let w = (world.make)();
+                let (mut tool, mut plat) = w.tool("20260103-000000");
+                let done = cut_power(n, || forge_install(&w, &mut tool, &mut plat, &Quiet));
+                drop((tool, plat));
+                if let Some(result) = done {
+                    result.unwrap();
+                    break;
+                }
+                points += 1;
+                let at = format!("{}, 설치 {n}번째 지점에서 끊김{}", world.name, if install_again { " → 설치를 마저 함" } else { "" });
+                if let Err(e) = purchased_tickets_kept(&w, &start) {
+                    bad.push(format!("{at}: {e}"));
+                }
+                if console(&w, world.tids).saves != start.saves {
+                    bad.push(format!("{at}: 설치가 세이브를 바꿨다"));
+                }
+                if install_again {
+                    match finish_install(&w, "20260105-000000") {
+                        Ok(()) => {
+                            let now = console(&w, world.tids);
+                            if now.titles.iter().any(|t| t.version != Some(target_version(t.tid))) || purchased_tickets_kept(&w, &start).is_err() || now.saves != start.saves {
+                                bad.push(format!("{at}: 설치를 마친 상태가 이상하다"));
+                            }
+                        }
+                        Err(e) => {
+                            bad.push(format!("{at}: {e}"));
+                            continue;
+                        }
+                    }
+                }
+                if let Err(e) = finish_rollback(&w, "20260106-000000", true) {
+                    bad.push(format!("{at}: {e}"));
+                    continue;
+                }
+                if let Err(e) = settled(&console(&w, world.tids), &baseline, &start, &start.saves) {
+                    bad.push(format!("{at}: 되돌린 뒤 {e}"));
+                }
+            }
+        }
+    }
+    println!("설치를 끊은 지점 {points}곳");
+    assert!(points > 200, "끊는 지점이 너무 적다({points})");
+    assert!(bad.is_empty(), "{}개:\n{}", bad.len(), bad.join("\n"));
+}
+
+#[test]
+fn power_cut_anywhere_in_the_rollback_can_be_finished_without_losing_progress() {
+    let mut bad: Vec<String> = Vec::new();
+    let mut points = 0;
+    for world in cut_worlds() {
+        let (start, baseline) = uncut_roundtrip(&world);
+        for with_save in [true, false] {
+            for n in 0.. {
+                assert!(n < 5000, "끊는 지점이 끝나지 않는다");
+                let w = (world.make)();
+                finish_install(&w, "20260103-000000").unwrap();
+                // 후기판으로 논 뒤: 세이브가 바뀌고 확장 데이터에 파일이 늘었다
+                put(&format!("{}/saves/system/00020278/meet.dat", w.console), b"late progress");
+                put(&format!("{}/saves/extdata/00000278/meet_u000.dat", w.console), &[7u8; 900]);
+                let late = console(&w, world.tids).saves;
+                let want = if with_save { &start.saves } else { &late };
+                let saved = forge::saved_before(&w.sd, &Package::load(&w.pkg).unwrap().forges[0]).expect("설치 전 세이브가 지정돼 있어야 한다");
+                let done = cut_power(n, || finish_rollback(&w, "20260106-000000", with_save));
+                if let Some(result) = done {
+                    result.unwrap();
+                    settled(&console(&w, world.tids), &baseline, &start, want).unwrap();
+                    break;
+                }
+                points += 1;
+                let at = format!("{}, 되돌리기({}) {n}번째 지점에서 끊김", world.name, if with_save { "세이브도" } else { "세이브는 그대로" });
+                if let Err(e) = purchased_tickets_kept(&w, &start) {
+                    bad.push(format!("{at}: {e}"));
+                }
+                if savebak::verify(&saved, &Quiet).is_err() {
+                    bad.push(format!("{at}: 설치 전 세이브 백업이 상했다"));
+                }
+                if console(&w, world.tids).saves != late && !save_backed_up(&w, &late) {
+                    bad.push(format!("{at}: 후기판 진행이 본체에서 바뀌었는데 온전한 백업이 없다"));
+                }
+                if let Err(e) = finish_rollback(&w, "20260107-000000", with_save) {
+                    bad.push(format!("{at}: 다시 하기 실패 - {e}"));
+                    continue;
+                }
+                if let Err(e) = settled(&console(&w, world.tids), &baseline, &start, want) {
+                    bad.push(format!("{at}: 다시 한 뒤 {e}"));
+                }
+                if with_save && !save_backed_up(&w, &late) {
+                    bad.push(format!("{at}: 후기판 진행의 백업이 남지 않았다"));
+                }
+            }
+        }
+    }
+    println!("되돌리기를 끊은 지점 {points}곳");
+    assert!(points > 200, "끊는 지점이 너무 적다({points})");
+    assert!(bad.is_empty(), "{}개:\n{}", bad.len(), bad.join("\n"));
+}
+
+// ── 전원 차단: Luma 패치 켜기·끄기 ───────────────────────────────────────
+// 다른 프로젝트의 것(본체 설정의 code.ips, Nimbus의 act 패치, SatellaZone의 문구 파일)이 있는 SD에서 켜기·끄기를 지점마다 끊는다.
+// 끊긴 순간에도 그것은 SD의 luma 폴더 어딘가에 바이트 그대로 있어야 하고, 다시 켠 도구로 손보기·켜기·끄기 가운데 무엇을 하든
+// 제자리에서 쓰이며, 끝까지 끄면 luma 폴더가 처음과 바이트까지 같아야 한다(남는 파일도, 빠진 파일도 없다).
+
+const FOREIGN_MSET: &[u8] = b"PATCH\x00\x03\x00\x00\x00\x00\x02\x77EOF\x00\x00\x00";
+
+struct LumaCase {
+    name: &'static str,
+    make: fn() -> World,
+    on: &'static [&'static str],
+    off: &'static [&'static str],
+    /// 남의 것이 제자리에서 쓰이는가
+    in_effect: fn(&World) -> Result<(), String>,
+    /// 남의 것이 luma 폴더 어딘가에 원래 바이트 그대로 있거나 제자리에서 쓰이는가
+    not_lost: fn(&World) -> Result<(), String>,
+}
+
+fn luma_tree(w: &World) -> Vec<(String, Vec<u8>)> {
+    let dir = format!("{}/luma", w.sd);
+    util::walk_files(&dir).unwrap_or_default().into_iter().map(|(rel, _)| (rel.clone(), get(&join(&dir, &rel)))).collect()
+}
+
+fn ips_has(path: &str, want: &[(u32, u8)]) -> bool {
+    util::read_file(path, 1 << 20).ok().and_then(|data| Ips::parse(&data).ok()).is_some_and(|ips| want.iter().all(|pair| ips.bytes.contains(pair)))
+}
+
+fn patches_in_effect(w: &World) -> Result<(), String> {
+    if !ips_has(&w.luma(MSET, "code.ips"), &[(0x300, 0x77), (0x301, 0x77)]) {
+        return Err("본체 설정의 남의 code.ips가 제자리에 없다".into());
+    }
+    if !ips_has(&act_path(w), NIMBUS_ACT) {
+        return Err("Nimbus의 act 패치가 제자리에 없다".into());
+    }
+    Ok(())
+}
+
+fn patches_not_lost(w: &World) -> Result<(), String> {
+    let tree = luma_tree(w);
+    if !tree.iter().any(|(_, data)| data == FOREIGN_MSET) && !ips_has(&w.luma(MSET, "code.ips"), &[(0x300, 0x77), (0x301, 0x77)]) {
+        return Err("본체 설정의 남의 code.ips가 SD 어디에도 없다".into());
+    }
+    if !tree.iter().any(|(_, data)| *data == ips(NIMBUS_ACT)) && !ips_has(&act_path(w), NIMBUS_ACT) {
+        return Err("Nimbus의 act 패치가 SD 어디에도 없다".into());
+    }
+    Ok(())
+}
+
+fn zone_in_effect(w: &World) -> Result<(), String> {
+    let live = util::read_file(&w.luma(ZONE, ZONE_MSG), 1 << 20).unwrap_or_default();
+    // 그쪽 파일 그대로이거나, 그쪽 판에 맞춘 우리 파일(이때 그쪽 파일은 보관본에 있어야 한다)
+    let fitted = live == MERGED_LITE && util::read_file(&w.zone_sidecar(), 1 << 20).is_ok_and(|kept| kept == THEIRS_LITE);
+    if live != THEIRS_LITE && !fitted {
+        return Err("SatellaZone의 문구 파일이 제자리에 없다".into());
+    }
+    if !util::exists(&w.luma(ZONE, ZONE_DETECT)) {
+        return Err("SatellaZone의 시작 페이지가 없다".into());
+    }
+    Ok(())
+}
+
+fn zone_not_lost(w: &World) -> Result<(), String> {
+    if !luma_tree(w).iter().any(|(_, data)| data == THEIRS_LITE) {
+        return Err("SatellaZone의 문구 파일이 SD 어디에도 없다".into());
+    }
+    Ok(())
+}
+
+const MANUAL_THEIRS: &[(u32, u8)] = &[(0x100, 5)];
+const BADGE_THEIRS: &[(u32, u8)] = &[(0x400, 1), (0x401, 2)];
+
+fn manual_in_effect(w: &World) -> Result<(), String> {
+    let code = w.luma(MANUAL, "code.ips");
+    if !ips_has(&code, MANUAL_THEIRS) {
+        return Err("전자 설명서의 남의 code.ips가 제자리에 없다".into());
+    }
+    // Luma는 romfs 폴더가 있으면(비어 있어도) LayeredFS를 건다: 진입 조각 없이 열면 로더가 멈춘다(T64)
+    if util::is_dir(&w.luma(MANUAL, "romfs")) && !ips_has(&code, FRAG_HOOK) {
+        return Err("전자 설명서에 romfs 폴더가 있는데 진입 조각이 없다".into());
+    }
+    Ok(())
+}
+
+fn manual_not_lost(w: &World) -> Result<(), String> {
+    if !luma_tree(w).iter().any(|(_, data)| *data == ips(MANUAL_THEIRS)) && !ips_has(&w.luma(MANUAL, "code.ips"), MANUAL_THEIRS) {
+        return Err("전자 설명서의 남의 code.ips가 SD 어디에도 없다".into());
+    }
+    Ok(())
+}
+
+/// 코드를 code.bps로 넣는 앱: 남의 code.ips는 한 바이트도 건드리지 않는다.
+fn badge_untouched(w: &World) -> Result<(), String> {
+    if util::read_file(&w.luma(BADGE, "code.ips"), 1 << 20).ok() != Some(ips(BADGE_THEIRS)) {
+        return Err("배지 뽑기 센터의 남의 code.ips가 바뀌었다".into());
+    }
+    Ok(())
+}
+
+fn luma_cases() -> Vec<LumaCase> {
+    vec![
+        LumaCase {
+            name: "romfs 진입 조각이 있는 전자 설명서와 남의 code.ips",
+            make: || {
+                let w = World::new();
+                w.add_manual();
+                put(&w.luma(MANUAL, "code.ips"), &ips(MANUAL_THEIRS));
+                w
+            },
+            on: &["manual"],
+            off: &["manual"],
+            in_effect: manual_in_effect,
+            not_lost: manual_not_lost,
+        },
+        LumaCase {
+            name: "code.bps로 넣는 배지 뽑기 센터와 남의 code.ips",
+            make: || {
+                let w = badge_world(CODE_PACKED);
+                put(&w.luma(BADGE, "code.ips"), &ips(BADGE_THEIRS));
+                w
+            },
+            on: &["badge"],
+            off: &["badge"],
+            in_effect: badge_untouched,
+            not_lost: badge_untouched,
+        },
+        LumaCase {
+            name: "남의 code.ips와 Nimbus의 act 패치",
+            make: || {
+                let w = World::new();
+                w.title(Media::Nand, NNID, 3072);
+                put(&w.luma(MSET, "code.ips"), FOREIGN_MSET);
+                put(&act_path(&w), &ips(NIMBUS_ACT));
+                w
+            },
+            on: &["mcopy", "act-language"],
+            off: &["nnid", "act-language"],
+            in_effect: patches_in_effect,
+            not_lost: patches_not_lost,
+        },
+        LumaCase {
+            name: "SatellaZone이 먼저 깔린 닌텐도 존",
+            make: || {
+                let w = World::new();
+                w.add_zone();
+                w.install_satellazone(THEIRS_LITE);
+                w
+            },
+            on: &["zone-patch"],
+            off: &["zone-patch"],
+            in_effect: zone_in_effect,
+            not_lost: zone_not_lost,
+        },
+    ]
+}
+
+fn luma_enable(w: &World, case: &LumaCase, stamp: &str) -> Result<(), String> {
+    let (mut tool, mut plat) = w.tool(stamp);
+    enable_with(&mut tool, &mut plat, case)
+}
+
+fn enable_with(tool: &mut Tool, plat: &mut FakePlat, case: &LumaCase) -> Result<(), String> {
+    for id in case.on {
+        enable(tool, plat, id).map_err(|e| format!("켜기({id}): {}", e.text()))?;
+    }
+    Ok(())
+}
+
+fn luma_disable(w: &World, case: &LumaCase, stamp: &str) -> Result<(), String> {
+    let (mut tool, _plat) = w.tool(stamp);
+    disable_with(&mut tool, case)
+}
+
+fn disable_with(tool: &mut Tool, case: &LumaCase) -> Result<(), String> {
+    for id in case.off {
+        let index = tool.pkg.find_feature(id).unwrap();
+        tool.disable(index, &Quiet).map_err(|e| format!("끄기({id}): {}", e.text()))?;
+    }
+    Ok(())
+}
+
+fn luma_repair(w: &World, stamp: &str) -> Result<(), String> {
+    let (mut tool, mut plat) = w.tool(stamp);
+    tool.repair(&mut plat, &Quiet).map(|_| ()).map_err(|e| format!("손보기: {}", e.text()))
+}
+
+fn tree_difference(now: &[(String, Vec<u8>)], first: &[(String, Vec<u8>)]) -> Option<String> {
+    if now == first {
+        return None;
+    }
+    let names = |tree: &[(String, Vec<u8>)]| tree.iter().map(|(path, data)| format!("{path}:{}", data.len())).collect::<Vec<_>>().join(", ");
+    Some(format!("luma 폴더가 처음과 다르다 — 지금 [{}] / 처음 [{}]", names(now), names(first)))
+}
+
+#[test]
+fn power_cut_anywhere_while_patching_luma_keeps_other_projects_files() {
+    let mut bad: Vec<String> = Vec::new();
+    let mut gaps: Vec<String> = Vec::new();
+    let mut points = 0;
+    for case in luma_cases() {
+        let first = luma_tree(&(case.make)());
+        // 끊기지 않은 켜기 → 끄기는 처음으로 돌아온다
+        {
+            let w = (case.make)();
+            (case.in_effect)(&w).unwrap();
+            luma_enable(&w, &case, "s1").unwrap();
+            (case.in_effect)(&w).unwrap();
+            assert_ne!(luma_tree(&w), first, "{}: 켜면 무언가 달라져야 한다", case.name);
+            luma_disable(&w, &case, "s2").unwrap();
+            assert_eq!(tree_difference(&luma_tree(&w), &first), None, "{}", case.name);
+        }
+        for cut_disable in [false, true] {
+            for next in ["그대로 둠", "손보기", "다시 켜기", "끄기"] {
+                for n in 0.. {
+                    assert!(n < 5000, "끊는 지점이 끝나지 않는다");
+                    let w = (case.make)();
+                    if cut_disable {
+                        luma_enable(&w, &case, "s1").unwrap();
+                    }
+                    let done = cut_power(n, || if cut_disable { luma_disable(&w, &case, "s2") } else { luma_enable(&w, &case, "s2") });
+                    if let Some(result) = done {
+                        result.unwrap();
+                        break;
+                    }
+                    points += 1;
+                    let at = format!("{}, {} {n}번째 지점에서 끊김 → {next}", case.name, if cut_disable { "끄기" } else { "켜기" });
+                    if let Err(e) = (case.not_lost)(&w) {
+                        bad.push(format!("{at}: {e}"));
+                    }
+                    if next == "그대로 둠" {
+                        // 사용자가 도구를 다시 열지 않고 쓰는 동안
+                        if let Err(e) = (case.in_effect)(&w) {
+                            gaps.push(format!("{at}: {e}"));
+                        }
+                        // 도구를 다시 열기만 해도(아무것도 고르지 않아도) 제자리에서 쓰인다
+                        drop(w.tool("s3"));
+                        if let Err(e) = (case.in_effect)(&w) {
+                            bad.push(format!("{at}: 도구를 다시 연 뒤에도 {e}"));
+                        }
+                        continue;
+                    }
+                    let step = match next {
+                        "손보기" => luma_repair(&w, "s3"),
+                        "다시 켜기" => luma_enable(&w, &case, "s3"),
+                        _ => Ok(()),
+                    };
+                    if let Err(e) = step {
+                        bad.push(format!("{at}: {e}"));
+                        continue;
+                    }
+                    if next != "끄기" {
+                        if let Err(e) = (case.in_effect)(&w) {
+                            bad.push(format!("{at}: 한 뒤에도 {e}"));
+                        }
+                    }
+                    if let Err(e) = luma_disable(&w, &case, "s4") {
+                        bad.push(format!("{at}: {e}"));
+                        continue;
+                    }
+                    if let Some(e) = tree_difference(&luma_tree(&w), &first) {
+                        bad.push(format!("{at}: 끝까지 끈 뒤 {e}"));
+                    }
+                }
+            }
+        }
+    }
+    println!("Luma 패치 켜기·끄기를 끊은 지점 {points}곳, 도구를 다시 열기 전까지 남의 것이 제자리에 없는 지점 {}곳", gaps.len());
+    for gap in &gaps {
+        println!("  {gap}");
+    }
+    assert!(points > 200, "끊는 지점이 너무 적다({points})");
+    assert!(bad.is_empty(), "{}개:\n{}", bad.len(), bad.join("\n"));
+}
+
+#[test]
+fn power_cut_while_disabling_under_a_swapped_file_keeps_the_original_patch() {
+    // BadgeCade가 act 패치를 비켜 두고 자기 파일을 쓰는 동안 끈다(T63 5번): 비켜 둔 원래 파일에서 우리 조각만 뺀다.
+    // 어느 지점에서 끊겨도 Nimbus의 레코드는 비켜 둔 파일에 있어야 하고, 다시 끄면 끊기지 않은 끄기와 같은 폴더가 된다
+    let make = || {
+        let w = World::new();
+        put(&act_path(&w), &ips(NIMBUS_ACT));
+        let (mut tool, mut plat) = w.tool("s1");
+        enable(&mut tool, &mut plat, "act-language").unwrap();
+        drop((tool, plat));
+        badgecade_on(&w);
+        w
+    };
+    let disable = |w: &World, stamp: &str| -> Result<(), String> {
+        let (mut tool, _plat) = w.tool(stamp);
+        let index = tool.pkg.find_feature("act-language").unwrap();
+        tool.disable(index, &Quiet).map(|_| ()).map_err(|e| e.text().to_string())
+    };
+    let parked = |w: &World| format!("{}.badgecade-original", act_path(w));
+    let want = {
+        let w = make();
+        disable(&w, "s2").unwrap();
+        assert_eq!(get(&act_path(&w)), ips(BC_RECORDS));
+        assert_eq!(get(&parked(&w)), ips(NIMBUS_ACT));
+        luma_tree(&w)
+    };
+    let mut bad: Vec<String> = Vec::new();
+    let mut points = 0;
+    for n in 0.. {
+        assert!(n < 5000, "끊는 지점이 끝나지 않는다");
+        let w = make();
+        if let Some(result) = cut_power(n, || disable(&w, "s2")) {
+            result.unwrap();
+            break;
+        }
+        points += 1;
+        if get(&act_path(&w)) != ips(BC_RECORDS) {
+            bad.push(format!("{n}번째 지점: 그쪽이 잠시 쓰는 파일이 바뀌었다"));
+        }
+        drop(w.tool("s3")); // 도구를 다시 열기만 한다
+        if !ips_has(&parked(&w), NIMBUS_ACT) {
+            bad.push(format!("{n}번째 지점: 도구를 다시 연 뒤 비켜 둔 파일에 Nimbus의 레코드가 없다"));
+        }
+        match disable(&w, "s4") {
+            Ok(()) => {
+                if let Some(e) = tree_difference(&luma_tree(&w), &want) {
+                    bad.push(format!("{n}번째 지점: 다시 끈 뒤 {e}"));
+                }
+            }
+            Err(e) => bad.push(format!("{n}번째 지점: 다시 끄기 실패 - {e}")),
+        }
+    }
+    println!("비켜 둔 파일이 있는 끄기를 끊은 지점 {points}곳");
+    assert!(points > 5, "끊는 지점이 너무 적다({points})");
+    assert!(bad.is_empty(), "{}개:\n{}", bad.len(), bad.join("\n"));
+}
+
+// ── 쓰기 실패 전수 시험 ─────────────────────────────────────────────────
+// 전원 차단 시험과 같은 지점에서, 이번에는 그 쓰기·본체 명령 하나만 실패시킨다(`util::fault`: SD가 꽉 참, AM의 거절).
+// 도구는 꺼지지 않고 실패를 알린 뒤 계속 돈다: 뒷정리 코드가 돌고, 사용자는 같은 화면에서 바로 다시 하거나(같은 도구),
+// 나갔다 들어와서(도구를 다시 엶) 한다. 어느 쪽이든 잃는 것이 없고, 끝까지 하면 실패가 없던 경우와 같아야 한다.
+
+/// `run`을 돌리며 `after`번째 쓰기를 한 번 실패시킨다. (결과, 그 지점에 닿았는가)
+fn fail_write<T>(after: u32, run: impl FnOnce() -> T) -> (T, bool) {
+    fail_from(after, false, run)
+}
+
+/// `sd_gone`이면 그 지점부터 SD에 쓰는 일이 모두 실패한다(SD 카드가 빠짐). `run`이 끝나면 SD는 다시 꽂힌 것으로 친다.
+fn fail_from<T>(after: u32, sd_gone: bool, run: impl FnOnce() -> T) -> (T, bool) {
+    util::FAULT_AFTER.with(|left| left.set(Some(after)));
+    util::FAULT_STICKS.with(|on| on.set(sd_gone));
+    let result = run();
+    let hit = util::FAULT_AFTER.with(|left| left.replace(None)).is_none();
+    util::FAULT_STICKS.with(|on| on.set(false));
+    util::SD_GONE.with(|gone| gone.set(false));
+    (result, hit)
+}
+
+#[test]
+fn a_failed_write_anywhere_in_the_install_loses_nothing_and_can_be_retried_or_undone() {
+    let mut bad: Vec<String> = Vec::new();
+    let (mut points, mut tolerated) = (0, 0);
+    for world in cut_worlds() {
+        let (start, baseline) = uncut_roundtrip(&world);
+        for (install_again, reopen) in [(true, false), (true, true), (false, false), (false, true)] {
+            for n in 0.. {
+                assert!(n < 5000, "실패 지점이 끝나지 않는다");
+                let w = (world.make)();
+                let (mut tool, mut plat) = w.tool("20260103-000000");
+                let (result, hit) = fail_write(n, || forge_install(&w, &mut tool, &mut plat, &Quiet));
+                if !hit {
+                    result.unwrap();
+                    break;
+                }
+                points += 1;
+                let at = format!(
+                    "{}, 설치 {n}번째 쓰기 실패 → {}{}",
+                    world.name,
+                    if reopen { "도구를 다시 열어 " } else { "같은 도구로 " },
+                    if install_again { "설치를 마저 하고 되돌림" } else { "되돌림" }
+                );
+                if let Err(e) = purchased_tickets_kept(&w, &start) {
+                    bad.push(format!("{at}: {e}"));
+                }
+                if console(&w, world.tids).saves != start.saves {
+                    bad.push(format!("{at}: 설치가 세이브를 바꿨다"));
+                }
+                if result.is_ok() {
+                    // 실패를 넘긴 경우(지우지 못한 임시 파일 등): 설치는 온전히 끝나 있어야 한다
+                    tolerated += 1;
+                    if console(&w, world.tids).titles.iter().any(|t| t.version != Some(target_version(t.tid))) {
+                        bad.push(format!("{at}: 성공이라고 했는데 목표판이 설치돼 있지 않다"));
+                    }
+                }
+                if reopen {
+                    drop((tool, plat));
+                    (tool, plat) = w.tool("20260105-000000");
+                }
+                if install_again {
+                    match install_with(&mut tool, &mut plat, "20260105-000000") {
+                        Ok(()) => {
+                            let now = console(&w, world.tids);
+                            if now.titles.iter().any(|t| t.version != Some(target_version(t.tid))) || purchased_tickets_kept(&w, &start).is_err() || now.saves != start.saves {
+                                bad.push(format!("{at}: 설치를 마친 상태가 이상하다"));
+                            }
+                        }
+                        Err(e) => {
+                            bad.push(format!("{at}: {e}"));
+                            continue;
+                        }
+                    }
+                }
+                if let Err(e) = rollback_with(&w, &mut tool, &mut plat, "20260106-000000", true) {
+                    bad.push(format!("{at}: {e}"));
+                    continue;
+                }
+                if let Err(e) = settled(&console(&w, world.tids), &baseline, &start, &start.saves) {
+                    bad.push(format!("{at}: 되돌린 뒤 {e}"));
+                }
+            }
+        }
+    }
+    println!("설치 중 쓰기를 실패시킨 지점 {points}곳(실패를 넘기고 끝난 경우 {tolerated}곳)");
+    assert!(points > 200, "실패 지점이 너무 적다({points})");
+    assert!(bad.is_empty(), "{}개:\n{}", bad.len(), bad.join("\n"));
+}
+
+#[test]
+fn a_failed_write_anywhere_in_the_rollback_can_be_retried_without_losing_progress() {
+    let mut bad: Vec<String> = Vec::new();
+    let (mut points, mut tolerated) = (0, 0);
+    for world in cut_worlds() {
+        let (start, baseline) = uncut_roundtrip(&world);
+        for (with_save, reopen) in [(true, false), (true, true), (false, false), (false, true)] {
+            for n in 0.. {
+                assert!(n < 5000, "실패 지점이 끝나지 않는다");
+                let w = (world.make)();
+                finish_install(&w, "20260103-000000").unwrap();
+                put(&format!("{}/saves/system/00020278/meet.dat", w.console), b"late progress");
+                put(&format!("{}/saves/extdata/00000278/meet_u000.dat", w.console), &[7u8; 900]);
+                let late = console(&w, world.tids).saves;
+                let want = if with_save { &start.saves } else { &late };
+                let saved = forge::saved_before(&w.sd, &Package::load(&w.pkg).unwrap().forges[0]).expect("설치 전 세이브가 지정돼 있어야 한다");
+                let (mut tool, mut plat) = w.tool("20260106-000000");
+                let (result, hit) = fail_write(n, || rollback_with(&w, &mut tool, &mut plat, "20260106-000000", with_save));
+                if !hit {
+                    result.unwrap();
+                    break;
+                }
+                points += 1;
+                let at = format!(
+                    "{}, 되돌리기({}) {n}번째 쓰기 실패 → {}",
+                    world.name,
+                    if with_save { "세이브도" } else { "세이브는 그대로" },
+                    if reopen { "도구를 다시 열어 다시 함" } else { "같은 도구로 다시 함" }
+                );
+                if let Err(e) = purchased_tickets_kept(&w, &start) {
+                    bad.push(format!("{at}: {e}"));
+                }
+                if savebak::verify(&saved, &Quiet).is_err() {
+                    bad.push(format!("{at}: 설치 전 세이브 백업이 상했다"));
+                }
+                let now = console(&w, world.tids).saves;
+                if now != late && !save_backed_up(&w, &late) {
+                    bad.push(format!("{at}: 후기판 진행이 본체에서 바뀌었는데 온전한 백업이 없다"));
+                }
+                // 꺼지지 않았다: 세이브는 반쯤 쓴 채로 남지 않고 후기판 진행 그대로이거나 설치 전 것이어야 한다
+                if now != late && now != start.saves {
+                    bad.push(format!("{at}: 실패한 뒤 세이브가 어느 쪽도 아니다(반쯤 쓰임)"));
+                }
+                if result.is_ok() {
+                    tolerated += 1;
+                    if let Err(e) = settled(&console(&w, world.tids), &baseline, &start, want) {
+                        bad.push(format!("{at}: 성공이라고 했는데 {e}"));
+                    }
+                }
+                if reopen {
+                    drop((tool, plat));
+                    (tool, plat) = w.tool("20260107-000000");
+                }
+                if let Err(e) = rollback_with(&w, &mut tool, &mut plat, "20260107-000000", with_save) {
+                    bad.push(format!("{at}: 다시 하기 실패 - {e}"));
+                    continue;
+                }
+                if let Err(e) = settled(&console(&w, world.tids), &baseline, &start, want) {
+                    bad.push(format!("{at}: 다시 한 뒤 {e}"));
+                }
+                if with_save && !save_backed_up(&w, &late) {
+                    bad.push(format!("{at}: 후기판 진행의 백업이 남지 않았다"));
+                }
+            }
+        }
+    }
+    println!("되돌리기 중 쓰기를 실패시킨 지점 {points}곳(실패를 넘기고 끝난 경우 {tolerated}곳)");
+    assert!(points > 200, "실패 지점이 너무 적다({points})");
+    assert!(bad.is_empty(), "{}개:\n{}", bad.len(), bad.join("\n"));
+}
+
+#[test]
+fn a_failed_write_anywhere_while_patching_luma_keeps_other_projects_files_in_place() {
+    let mut bad: Vec<String> = Vec::new();
+    let (mut points, mut tolerated) = (0, 0);
+    for case in luma_cases() {
+        let first = luma_tree(&(case.make)());
+        for fail_disable in [false, true] {
+            for next in ["그대로 둠", "손보기", "다시 켜기", "끄기"] {
+                for reopen in [false, true] {
+                    for n in 0.. {
+                        assert!(n < 5000, "실패 지점이 끝나지 않는다");
+                        let w = (case.make)();
+                        if fail_disable {
+                            luma_enable(&w, &case, "s1").unwrap();
+                        }
+                        let (mut tool, mut plat) = w.tool("s2");
+                        let (result, hit) = fail_write(n, || if fail_disable { disable_with(&mut tool, &case) } else { enable_with(&mut tool, &mut plat, &case) });
+                        if !hit {
+                            result.unwrap();
+                            break;
+                        }
+                        points += 1;
+                        tolerated += result.is_ok() as u32;
+                        let at = format!(
+                            "{}, {} {n}번째 쓰기 실패 → {}{next}",
+                            case.name,
+                            if fail_disable { "끄기" } else { "켜기" },
+                            if reopen { "도구를 다시 열어 " } else { "같은 도구로 " }
+                        );
+                        // 꺼지지 않았다: 실패를 알린 그 순간에도 남의 것은 제자리에서 쓰여야 한다(도구를 다시 열지 않고 나갈 수 있다)
+                        if let Err(e) = (case.in_effect)(&w) {
+                            bad.push(format!("{at}: 실패 직후 {e}"));
+                        }
+                        if reopen {
+                            drop((tool, plat));
+                            (tool, plat) = w.tool("s3");
+                        }
+                        let step = match next {
+                            "손보기" => tool.repair(&mut plat, &Quiet).map(|_| ()).map_err(|e| format!("손보기: {}", e.text())),
+                            "다시 켜기" => enable_with(&mut tool, &mut plat, &case),
+                            _ => Ok(()),
+                        };
+                        if let Err(e) = step {
+                            bad.push(format!("{at}: {e}"));
+                            continue;
+                        }
+                        if let Err(e) = (case.in_effect)(&w) {
+                            bad.push(format!("{at}: 한 뒤에도 {e}"));
+                        }
+                        if next == "그대로 둠" {
+                            continue;
+                        }
+                        if let Err(e) = disable_with(&mut tool, &case) {
+                            bad.push(format!("{at}: {e}"));
+                            continue;
+                        }
+                        if let Some(e) = tree_difference(&luma_tree(&w), &first) {
+                            bad.push(format!("{at}: 끝까지 끈 뒤 {e}"));
+                        }
+                    }
+                }
+            }
+        }
+    }
+    println!("Luma 패치 켜기·끄기 중 쓰기를 실패시킨 지점 {points}곳(실패를 넘기고 끝난 경우 {tolerated}곳)");
+    assert!(points > 200, "실패 지점이 너무 적다({points})");
+    assert!(bad.is_empty(), "{}개:\n{}", bad.len(), bad.join("\n"));
+}
+
+// ── SD 카드가 빠진 경우 ──────────────────────────────────────────────────
+// 어느 지점부터 SD에 쓰는 일이 모두 실패한다(뒷정리도 실패한다). 본체 저장소의 명령(티켓, 시스템 세이브)은 계속 된다.
+// SD를 다시 꽂고 도구를 다시 열면 전원이 끊겼을 때와 같은 약속이 지켜져야 한다.
+
+#[test]
+fn sd_card_pulled_anywhere_in_the_install_or_rollback_loses_nothing() {
+    let mut bad: Vec<String> = Vec::new();
+    let mut points = 0;
+    for world in cut_worlds() {
+        let (start, baseline) = uncut_roundtrip(&world);
+        // 설치하다 빠짐 → 다시 꽂고 설치를 마저 한 뒤 되돌림 / 바로 되돌림
+        for install_again in [true, false] {
+            for n in 0.. {
+                assert!(n < 5000, "실패 지점이 끝나지 않는다");
+                let w = (world.make)();
+                let (mut tool, mut plat) = w.tool("20260103-000000");
+                let (result, hit) = fail_from(n, true, || forge_install(&w, &mut tool, &mut plat, &Quiet));
+                drop((tool, plat));
+                if !hit {
+                    result.unwrap();
+                    break;
+                }
+                points += 1;
+                let at = format!("{}, 설치 {n}번째 지점에서 SD가 빠짐 → {}", world.name, if install_again { "설치를 마저 하고 되돌림" } else { "되돌림" });
+                if let Err(e) = purchased_tickets_kept(&w, &start) {
+                    bad.push(format!("{at}: {e}"));
+                }
+                if console(&w, world.tids).saves != start.saves {
+                    bad.push(format!("{at}: 설치가 세이브를 바꿨다"));
+                }
+                if install_again {
+                    if let Err(e) = finish_install(&w, "20260105-000000") {
+                        bad.push(format!("{at}: {e}"));
+                        continue;
+                    }
+                    let now = console(&w, world.tids);
+                    if now.titles.iter().any(|t| t.version != Some(target_version(t.tid))) || purchased_tickets_kept(&w, &start).is_err() || now.saves != start.saves {
+                        bad.push(format!("{at}: 설치를 마친 상태가 이상하다"));
+                    }
+                }
+                if let Err(e) = finish_rollback(&w, "20260106-000000", true) {
+                    bad.push(format!("{at}: {e}"));
+                    continue;
+                }
+                if let Err(e) = settled(&console(&w, world.tids), &baseline, &start, &start.saves) {
+                    bad.push(format!("{at}: 되돌린 뒤 {e}"));
+                }
+            }
+        }
+        // 되돌리다 빠짐 → 다시 꽂고 다시 함
+        for with_save in [true, false] {
+            for n in 0.. {
+                assert!(n < 5000, "실패 지점이 끝나지 않는다");
+                let w = (world.make)();
+                finish_install(&w, "20260103-000000").unwrap();
+                put(&format!("{}/saves/system/00020278/meet.dat", w.console), b"late progress");
+                put(&format!("{}/saves/extdata/00000278/meet_u000.dat", w.console), &[7u8; 900]);
+                let late = console(&w, world.tids).saves;
+                let want = if with_save { &start.saves } else { &late };
+                let saved = forge::saved_before(&w.sd, &Package::load(&w.pkg).unwrap().forges[0]).expect("설치 전 세이브가 지정돼 있어야 한다");
+                let (mut tool, mut plat) = w.tool("20260106-000000");
+                let (result, hit) = fail_from(n, true, || rollback_with(&w, &mut tool, &mut plat, "20260106-000000", with_save));
+                drop((tool, plat));
+                if !hit {
+                    result.unwrap();
+                    break;
+                }
+                points += 1;
+                let at = format!("{}, 되돌리기({}) {n}번째 지점에서 SD가 빠짐", world.name, if with_save { "세이브도" } else { "세이브는 그대로" });
+                if let Err(e) = purchased_tickets_kept(&w, &start) {
+                    bad.push(format!("{at}: {e}"));
+                }
+                if savebak::verify(&saved, &Quiet).is_err() {
+                    bad.push(format!("{at}: 설치 전 세이브 백업이 상했다"));
+                }
+                if console(&w, world.tids).saves != late && !save_backed_up(&w, &late) {
+                    bad.push(format!("{at}: 후기판 진행이 본체에서 바뀌었는데 온전한 백업이 없다"));
+                }
+                if let Err(e) = finish_rollback(&w, "20260107-000000", with_save) {
+                    bad.push(format!("{at}: 다시 하기 실패 - {e}"));
+                    continue;
+                }
+                if let Err(e) = settled(&console(&w, world.tids), &baseline, &start, want) {
+                    bad.push(format!("{at}: 다시 한 뒤 {e}"));
+                }
+                if with_save && !save_backed_up(&w, &late) {
+                    bad.push(format!("{at}: 후기판 진행의 백업이 남지 않았다"));
+                }
+            }
+        }
+    }
+    println!("설치·되돌리기 중 SD를 뺀 지점 {points}곳");
+    assert!(points > 400, "실패 지점이 너무 적다({points})");
+    assert!(bad.is_empty(), "{}개:\n{}", bad.len(), bad.join("\n"));
+}
+
+#[test]
+fn sd_card_pulled_anywhere_while_patching_luma_keeps_other_projects_files() {
+    let mut bad: Vec<String> = Vec::new();
+    let mut points = 0;
+    for case in luma_cases() {
+        let first = luma_tree(&(case.make)());
+        for fail_disable in [false, true] {
+            for next in ["그대로 둠", "손보기", "다시 켜기", "끄기"] {
+                for n in 0.. {
+                    assert!(n < 5000, "실패 지점이 끝나지 않는다");
+                    let w = (case.make)();
+                    if fail_disable {
+                        luma_enable(&w, &case, "s1").unwrap();
+                    }
+                    let (mut tool, mut plat) = w.tool("s2");
+                    let (result, hit) = fail_from(n, true, || if fail_disable { disable_with(&mut tool, &case) } else { enable_with(&mut tool, &mut plat, &case) });
+                    drop((tool, plat));
+                    if !hit {
+                        result.unwrap();
+                        break;
+                    }
+                    points += 1;
+                    let at = format!("{}, {} {n}번째 지점에서 SD가 빠짐 → {next}", case.name, if fail_disable { "끄기" } else { "켜기" });
+                    if let Err(e) = (case.not_lost)(&w) {
+                        bad.push(format!("{at}: {e}"));
+                    }
+                    if next == "그대로 둠" {
+                        drop(w.tool("s3")); // SD를 다시 꽂고 도구를 열기만 한다
+                        if let Err(e) = (case.in_effect)(&w) {
+                            bad.push(format!("{at}: 도구를 다시 연 뒤에도 {e}"));
+                        }
+                        continue;
+                    }
+                    let step = match next {
+                        "손보기" => luma_repair(&w, "s3"),
+                        "다시 켜기" => luma_enable(&w, &case, "s3"),
+                        _ => Ok(()),
+                    };
+                    if let Err(e) = step {
+                        bad.push(format!("{at}: {e}"));
+                        continue;
+                    }
+                    if next != "끄기" {
+                        if let Err(e) = (case.in_effect)(&w) {
+                            bad.push(format!("{at}: 한 뒤에도 {e}"));
+                        }
+                    }
+                    if let Err(e) = luma_disable(&w, &case, "s4") {
+                        bad.push(format!("{at}: {e}"));
+                        continue;
+                    }
+                    if let Some(e) = tree_difference(&luma_tree(&w), &first) {
+                        bad.push(format!("{at}: 끝까지 끈 뒤 {e}"));
+                    }
+                }
+            }
+        }
+    }
+    println!("Luma 패치 켜기·끄기 중 SD를 뺀 지점 {points}곳");
+    assert!(points > 200, "실패 지점이 너무 적다({points})");
+    assert!(bad.is_empty(), "{}개:\n{}", bad.len(), bad.join("\n"));
 }

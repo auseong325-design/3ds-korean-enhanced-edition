@@ -150,6 +150,9 @@ fn copy_out(archive: &mut dyn SaveArchive, file: &mut SaveFile, folder: &str, do
     let dst = join(folder, &file.path);
     util::mkdirs_for(&dst)?;
     let mut out = File::create(&dst).map_err(|e| Fail::Msg(format!("백업 파일을 만들 수 없습니다: {dst} ({e})")))?;
+    if util::fault() {
+        fail!("SD 카드에 쓰지 못했습니다(빈 공간·카드 상태를 확인하십시오) (시험)");
+    }
     let mut hash = Sha256::new();
     let size = archive.read(file.inner(), &mut |data| {
         check_cancel(report)?;
@@ -212,7 +215,8 @@ pub fn backup(sd: &str, set: &SaveSet, stamp: &str, plat: &mut dyn Plat, report:
         }
         util::write_file(&join(&partial, "manifest.txt"), manifest_text(set, stamp, &files, bytes).as_bytes())?;
         util::forget_dirs();
-        std::fs::rename(&partial, &folder).map_err(|e| Fail::Msg(format!("백업 폴더 이름을 바꾸지 못했습니다: {folder} ({e})")))
+        util::cut_point();
+        util::rename(&partial, &folder).map_err(|e| Fail::Msg(format!("백업 폴더 이름을 바꾸지 못했습니다: {folder} ({e})")))
     })();
     if let Err(e) = result {
         let _ = util::remove_tree(&partial); // 이번에 만든 것만 지운다

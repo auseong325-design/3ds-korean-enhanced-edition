@@ -138,7 +138,7 @@ pub fn delete(sd: &str, pkg: &Package, item: &Backup) -> Res<()> {
     }
     let moved = format!("{path}{DELETING}");
     util::forget_dirs();
-    if util::exists(&moved) || std::fs::rename(&path, &moved).is_err() {
+    if util::exists(&moved) || util::rename(&path, &moved).is_err() {
         fail!("삭제할 백업 폴더를 준비하지 못했습니다: {path}");
     }
     util::remove_tree(&moved)

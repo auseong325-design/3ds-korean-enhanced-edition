@@ -470,6 +470,29 @@ static Handle g_cia;
 static u64 g_cia_offset;
 static bool g_cia_open;
 
+// 지난번에 이 타이틀을 설치하다 전원이 꺼졌으면 AM에 미완 설치(pending title)가 남아 있을 수 있다.
+// 목록에 이 타이틀이 있을 때만 그것 하나를 치운다(다른 타이틀의 미완 설치는 건드리지 않는다).
+// 목록을 못 읽거나 못 치우면 그대로 둔다: 설치는 전과 같이 시도한다. 실기 미검증(docs/TESTING.md T75).
+static void drop_pending_install(FS_MediaType type, u64 tid)
+{
+    u32 count = 0;
+    if (R_FAILED(AM_GetNumPendingTitles(&count, type)) || count == 0 || count > 1024)
+        return;
+    u64 *ids = malloc(count * sizeof(u64));
+    if (!ids)
+        return;
+    u32 read = 0;
+    if (R_SUCCEEDED(AM_GetPendingTitleList(&read, ids, count, type))) {
+        for (u32 i = 0; i < read && i < count; i++) {
+            if (ids[i] == tid) {
+                AM_DeletePendingTitle(type, tid);
+                break;
+            }
+        }
+    }
+    free(ids);
+}
+
 s32 ks_cia_begin(int nand, u64 tid, int expected)
 {
     if (!g_am || g_cia_open)
@@ -490,6 +513,7 @@ s32 ks_cia_begin(int nand, u64 tid, int expected)
             return rc;
     }
     g_tickets_known = false;
+    drop_pending_install(type, tid);
     rc = AM_StartCiaInstall(type, &g_cia);
     if (R_FAILED(rc))
         return rc;

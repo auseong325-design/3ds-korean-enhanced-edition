@@ -226,7 +226,8 @@ impl Pack {
         if util::exists(out) {
             util::remove_file(out)?;
         }
-        std::fs::rename(&part, out).map_err(|e| Fail::Msg(format!("만든 파일을 제자리에 놓지 못했습니다: {out} ({e})")))
+        util::cut_point();
+        util::rename(&part, out).map_err(|e| Fail::Msg(format!("만든 파일을 제자리에 놓지 못했습니다: {out} ({e})")))
     }
 
     fn write(&self, part: &str, report: &dyn Report, open: &mut dyn FnMut(&Source) -> Res<Box<dyn ContentReader>>) -> Res<()> {
@@ -234,6 +235,9 @@ impl Pack {
         let table = (HEAD + self.sources.len() * 0x18 + self.probes.len() * 0x30 + self.ops.len() * 0x10) as u64;
         std::io::Seek::seek(&mut pack, std::io::SeekFrom::Start(table)).map_err(|_| Fail::Msg("팩 파일을 읽지 못했습니다".into()))?;
         let mut output = File::create(part).map_err(|e| Fail::Msg(format!("파일을 만들 수 없습니다: {part} ({e})")))?;
+        if util::fault() {
+            fail!("파일을 쓰지 못했습니다(SD 카드 용량·상태 확인): {part} (시험)");
+        }
         let mut readers: Vec<Option<Box<dyn ContentReader>>> = (0..self.sources.len()).map(|_| None).collect();
         let mut buffer = util::chunk_buffer()?;
         buffer.resize(buffer.len().max(BLOCK_MAX), 0);

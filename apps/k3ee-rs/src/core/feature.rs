@@ -433,7 +433,9 @@ impl Tool {
 
     /// SD와 설치된 타이틀을 모두 다시 읽는다. `deep`이면 패치 파일을 하나하나 해시한다.
     pub fn scan(&mut self, plat: &mut dyn Plat, deep: bool, report: &dyn Report) -> Res<()> {
-        // 읽기만 한다: SD에 하나씩 묻지 않고 폴더 목록으로 답한다(util::ReadCache)
+        // 지난 실행이 패치 폴더를 고치다 꺼졌으면 먼저 마무리한다(표식이 없으면 물음 하나로 끝난다)
+        luma::recover(&self.env, &self.pkg, report)?;
+        // 그 뒤로는 읽기만 한다: SD에 하나씩 묻지 않고 폴더 목록으로 답한다(util::ReadCache)
         let cache = util::ReadCache::begin(&self.env.sd);
         let start = util::clock_ms();
         let count = self.pkg.modules.len();

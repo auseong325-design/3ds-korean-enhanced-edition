@@ -20,6 +20,100 @@ pub fn set_io_chunk(bytes: usize) {
     IO_CHUNK.store(bytes.clamp(16 * 1024, 1024 * 1024), Ordering::Relaxed);
 }
 
+// ── 시험 전용: 전원이 끊기는 지점 ──────────────────────────────────────
+// SD를 바꾸는 함수와 흉내 본체의 쓰는 명령 앞에서 부른다. 시험(tests.rs의 전원 차단 전수 시험)이 세어 둔 횟수에 이르면
+// 그 자리에서 실행을 끊는다(뒷정리 코드가 돌지 않는다). 시험 빌드가 아니면 아무 일도 하지 않는다.
+#[cfg(test)]
+thread_local! {
+    pub static CUT_AFTER: std::cell::Cell<Option<u32>> = std::cell::Cell::new(None);
+}
+
+#[cfg(test)]
+pub struct PowerCut;
+
+#[cfg(test)]
+pub fn cut_point() {
+    CUT_AFTER.with(|left| match left.get() {
+        Some(0) => {
+            left.set(None);
+            std::panic::resume_unwind(Box::new(PowerCut));
+        }
+        Some(n) => left.set(Some(n - 1)),
+        None => {}
+    });
+}
+
+#[cfg(not(test))]
+#[inline(always)]
+pub fn cut_point() {}
+
+// ── 시험 전용: 쓰기 하나가 실패하는 지점 ────────────────────────────────
+// 전원 차단과 달리 도구는 계속 돈다: 그 자리의 쓰기·본체 명령 하나만 실패하고(SD가 꽉 참, AM의 거절), 뒷정리 코드와
+// 다음 조작이 이어진다(tests.rs의 쓰기 실패 전수 시험). 시험 빌드가 아니면 늘 false다.
+#[cfg(test)]
+thread_local! {
+    pub static FAULT_AFTER: std::cell::Cell<Option<u32>> = std::cell::Cell::new(None);
+    /// 켜 두면 실패가 한 번으로 끝나지 않는다: 그 지점부터 SD에 쓰는 일이 모두 실패한다(SD 카드가 빠짐). 본체의 명령은 그 한 번만 실패한다.
+    pub static FAULT_STICKS: std::cell::Cell<bool> = std::cell::Cell::new(false);
+    pub static SD_GONE: std::cell::Cell<bool> = std::cell::Cell::new(false);
+}
+
+/// SD에 쓰는 자리에서 부른다.
+#[cfg(test)]
+pub fn fault() -> bool {
+    SD_GONE.with(|gone| gone.get()) || fault_once()
+}
+
+/// 본체의 명령 자리에서 부른다(SD가 빠져도 본체 저장소의 명령은 된다).
+#[cfg(test)]
+pub fn fault_once() -> bool {
+    FAULT_AFTER.with(|left| match left.get() {
+        Some(0) => {
+            left.set(None);
+            SD_GONE.with(|gone| gone.set(FAULT_STICKS.with(|on| on.get())));
+            true
+        }
+        Some(n) => {
+            left.set(Some(n - 1));
+            false
+        }
+        None => false,
+    })
+}
+
+#[cfg(not(test))]
+#[inline(always)]
+pub fn fault() -> bool {
+    false
+}
+
+#[cfg(not(test))]
+#[inline(always)]
+pub fn fault_once() -> bool {
+    false
+}
+
+/// 시험 전용: 흉내 본체의 명령 하나가 도는 동안에는 끊지 않는다(본체의 명령 하나는 통째로 되거나 안 된 것으로 본다).
+pub struct CutPause(#[cfg(test)] Option<u32>, #[cfg(test)] Option<u32>, #[cfg(test)] bool);
+
+pub fn cut_pause() -> CutPause {
+    #[cfg(test)]
+    return CutPause(CUT_AFTER.with(|left| left.replace(None)), FAULT_AFTER.with(|left| left.replace(None)), SD_GONE.with(|gone| gone.replace(false)));
+    #[cfg(not(test))]
+    CutPause()
+}
+
+impl Drop for CutPause {
+    fn drop(&mut self) {
+        #[cfg(test)]
+        {
+            CUT_AFTER.with(|left| left.set(self.0));
+            FAULT_AFTER.with(|left| left.set(self.1));
+            SD_GONE.with(|gone| gone.set(self.2));
+        }
+    }
+}
+
 pub fn join(a: &str, b: &str) -> String {
     format!("{}/{}", a.trim_end_matches('/'), b.trim_start_matches('/'))
 }
@@ -351,7 +445,29 @@ pub fn mkdirs_for(file: &str) -> Res<()> {
 }
 
 /// 없으면 성공으로 본다.
+#[cfg(test)]
+thread_local! {
+    /// 시험: 본체처럼, 이미 있는 이름 위로는 옮기지 못하게 한다(PC의 rename은 덮어쓴다).
+    pub static STRICT_RENAME: std::cell::Cell<bool> = std::cell::Cell::new(true);
+}
+
+/// 이름을 바꾼다. 본체의 rename은 그 이름이 이미 있으면 실패한다.
+pub fn rename(from: impl AsRef<std::path::Path>, to: impl AsRef<std::path::Path>) -> std::io::Result<()> {
+    #[cfg(test)]
+    if STRICT_RENAME.with(|on| on.get()) && fs::symlink_metadata(to.as_ref()).is_ok() {
+        return Err(std::io::Error::new(std::io::ErrorKind::AlreadyExists, "이미 있는 이름"));
+    }
+    if fault() {
+        return Err(std::io::Error::new(std::io::ErrorKind::Other, "시험: 이름을 바꾸지 못함"));
+    }
+    fs::rename(from, to)
+}
+
 pub fn remove_file(path: &str) -> Res<()> {
+    cut_point();
+    if fault() {
+        fail!("파일을 지우지 못했습니다: {path} (시험)");
+    }
     match fs::remove_file(path) {
         Ok(()) => Ok(()),
         Err(_) if !exists(path) => Ok(()),
@@ -363,25 +479,127 @@ fn temp_name(path: &str) -> String {
     format!("{path}.k3tmp")
 }
 
-/// 임시 파일을 제자리로 옮긴다. 본체의 rename은 있는 파일 위로 옮기지 못하므로 먼저 지운다.
+fn old_name(path: &str) -> String {
+    format!("{path}.k3old")
+}
+
+// 바꿔 쓴 뒤 치우지 못한 옛 파일(`.k3old`)의 수. 패치 폴더를 고치는 쪽(`luma::apply`)은 이것이 늘었으면 표식을 남겨
+// 다음 실행이 치우게 한다(남은 `.k3old`는 Luma에 쓰이지 않지만, 그 자리의 파일을 지운 뒤의 복구가 되살릴 수 있다).
+#[cfg(not(test))]
+static STALE: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+#[cfg(test)]
+thread_local! {
+    static STALE: std::cell::Cell<u32> = std::cell::Cell::new(0);
+}
+
+pub fn stale_count() -> u32 {
+    #[cfg(not(test))]
+    return STALE.load(Ordering::Relaxed);
+    #[cfg(test)]
+    STALE.with(|count| count.get())
+}
+
+/// 새 파일이 제자리에 놓인 뒤 옛 파일을 치운다. 못 치우면 세어 둔다(`stale_count`).
+fn drop_old(old: &str) {
+    if remove_file(old).is_err() {
+        #[cfg(not(test))]
+        STALE.fetch_add(1, Ordering::Relaxed);
+        #[cfg(test)]
+        STALE.with(|count| count.set(count.get() + 1));
+    }
+}
+
+/// 있던 파일을 옆으로 비켜 둔다(`.k3old`). 낡은 `.k3old`가 남아 있으면 먼저 지운다.
+fn set_aside(path: &str, old: &str) -> Res<()> {
+    if exists(old) {
+        remove_file(old)?;
+    }
+    cut_point();
+    rename(path, old).map_err(|e| Fail::Msg(format!("있던 파일을 비켜 두지 못했습니다: {path} ({e})")))
+}
+
+/// 임시 파일을 제자리로 옮긴다. 본체의 rename은 있는 파일 위로 옮기지 못한다: 있던 파일은 옆으로 비켜 두고(`.k3old`)
+/// 새 파일을 놓은 뒤 지운다. 그 사이에 꺼지면 제자리는 비고 `.k3old`가 남아, `mend`가 옛 파일을 되돌린다.
+/// 있던 파일을 먼저 지우면, 그 사이에 꺼졌을 때 ｢다른 까닭으로 없어진 파일｣과 가릴 수 없다(남의 패치를 병합한 파일이 그렇게 빠진다, docs/TESTING.md T74).
 fn settle(temp: &str, path: &str) -> Res<()> {
-    // 대개는 새 파일이다: 먼저 옮겨 보고, 안 될 때만 있던 파일을 지운다(물음 두 번을 아낀다)
-    if fs::rename(temp, path).is_ok() {
+    // 대개는 새 파일이다: 먼저 옮겨 보고, 안 될 때만 있던 파일을 비켜 둔다(물음 두 번을 아낀다)
+    cut_point();
+    if rename(temp, path).is_ok() {
         return Ok(());
     }
-    if exists(path) {
-        remove_file(path)?;
+    let old = old_name(path);
+    // 그 이름의 폴더는 비켜 두지 않는다(파일만 바꾼다)
+    let had = match fs::metadata(path) {
+        Ok(found) if found.is_dir() => {
+            let _ = fs::remove_file(temp);
+            fail!("파일을 제자리에 놓지 못했습니다: {path} (같은 이름의 폴더가 있습니다)");
+        }
+        found => found.is_ok(),
+    };
+    if had {
+        if let Err(e) = set_aside(path, &old) {
+            let _ = fs::remove_file(temp);
+            return Err(e);
+        }
     }
-    fs::rename(temp, path).map_err(|e| {
+    cut_point();
+    if let Err(e) = rename(temp, path) {
         let _ = fs::remove_file(temp);
-        Fail::Msg(format!("파일을 제자리에 놓지 못했습니다: {path} ({e})"))
-    })
+        if had {
+            let _ = rename(&old, path);
+        }
+        fail!("파일을 제자리에 놓지 못했습니다: {path} ({e})");
+    }
+    if had {
+        drop_old(&old); // 새 파일은 제자리에 있다. 못 지운 옛 파일은 다음 `mend`·바꿔 쓰기가 치운다
+    }
+    Ok(())
+}
+
+/// 끊긴 바꿔 쓰기를 마무리한다: 제자리에 파일이 없고 비켜 둔 옛 파일(`.k3old`)이 있으면 그것을 되돌린다(쓰기 전 상태).
+/// 제자리에 파일이 있으면 옛 파일은 낡은 것이라 지운다. 쓰다 만 임시 파일(`.k3tmp`)도 지운다. 무언가 고쳤으면 true.
+pub fn mend(path: &str) -> Res<bool> {
+    let mut mended = false;
+    let old = old_name(path);
+    if exists(&old) {
+        if exists(path) {
+            remove_file(&old)?;
+        } else {
+            cut_point();
+            rename(&old, path).map_err(|e| Fail::Msg(format!("끊긴 쓰기를 되돌리지 못했습니다: {path} ({e})")))?;
+        }
+        mended = true;
+    }
+    let temp = temp_name(path);
+    if exists(&temp) {
+        remove_file(&temp)?;
+        mended = true;
+    }
+    Ok(mended)
+}
+
+/// 폴더 아래의 끊긴 바꿔 쓰기를 모두 마무리한다(`mend`). 폴더가 없으면 아무것도 하지 않는다. 무언가 고쳤으면 true.
+pub fn mend_tree(dir: &str) -> Res<bool> {
+    if !is_dir(dir) {
+        return Ok(false);
+    }
+    let mut mended = false;
+    for (rel, _) in walk_files(dir)? {
+        if let Some(main) = rel.strip_suffix(".k3old").or_else(|| rel.strip_suffix(".k3tmp")) {
+            mended |= mend(&join(dir, main))?;
+        }
+    }
+    Ok(mended)
 }
 
 pub fn write_file(path: &str, data: &[u8]) -> Res<()> {
     mkdirs_for(path)?;
+    cut_point();
     let temp = temp_name(path);
     let written = (|| -> std::io::Result<()> {
+        if fault() {
+            return Err(std::io::Error::new(std::io::ErrorKind::Other, "시험: 쓰지 못함"));
+        }
         let mut file = fs::File::create(&temp)?;
         for part in data.chunks(io_chunk()) {
             file.write_all(part)?;
@@ -401,10 +619,14 @@ pub fn write_file(path: &str, data: &[u8]) -> Res<()> {
 /// `tick`은 덩어리마다 불리며 Err을 돌려주면 멈춘다(임시 파일은 지운다).
 pub fn copy_file(src: &str, dst: &str, expect: Option<&[u8; 32]>, tick: &mut dyn FnMut(usize) -> Res<()>) -> Res<()> {
     mkdirs_for(dst)?;
+    cut_point();
     let temp = temp_name(dst);
     let result = (|| -> Res<()> {
         let mut input = fs::File::open(src).map_err(|e| Fail::Msg(format!("파일을 열 수 없습니다: {src} ({e})")))?;
         let mut output = fs::File::create(&temp).map_err(|e| Fail::Msg(format!("파일을 만들 수 없습니다: {dst} ({e})")))?;
+        if fault() {
+            fail!("파일을 쓰지 못했습니다(SD 카드 용량·상태 확인): {dst} (시험)");
+        }
         let mut hash = Sha256::new();
         let total = read_chunks(&mut input, src, &mut |part| {
             hash.update(part);
@@ -438,11 +660,24 @@ pub fn copy_plain(src: &str, dst: &str, expect: Option<&[u8; 32]>) -> Res<()> {
 /// 파일을 옮긴다(있던 대상은 바꾼다). 이름 바꾸기가 안 되면 복사하고 지운다.
 pub fn move_file(src: &str, dst: &str) -> Res<()> {
     mkdirs_for(dst)?;
-    if exists(dst) {
-        remove_file(dst)?;
+    // 있던 대상은 `settle`처럼 옆으로 비켜 두었다가 옮긴 뒤 지운다(그 사이에 꺼져도 `mend`가 되돌린다)
+    let old = old_name(dst);
+    let had = match fs::metadata(dst) {
+        Ok(found) if found.is_dir() => fail!("파일을 옮기지 못했습니다: {dst} (같은 이름의 폴더가 있습니다)"),
+        found => found.is_ok(),
+    };
+    if had {
+        set_aside(dst, &old)?;
     }
-    if fs::rename(src, dst).is_ok() {
+    cut_point();
+    if rename(src, dst).is_ok() {
+        if had {
+            drop_old(&old);
+        }
         return Ok(());
+    }
+    if had {
+        rename(&old, dst).map_err(|e| Fail::Msg(format!("파일을 옮기지 못했습니다: {src} ({e})")))?;
     }
     copy_plain(src, dst, None)?;
     remove_file(src)
@@ -511,7 +746,8 @@ pub fn move_tree(src: &str, dst: &str) -> Res<()> {
     }
     if !exists(dst) {
         mkdirs_for(dst)?;
-        if fs::rename(src, dst).is_ok() {
+        cut_point();
+        if rename(src, dst).is_ok() {
             return Ok(());
         }
     }

@@ -338,7 +338,7 @@ pub fn fetch_cia(title: &Title, fetch: &mut dyn Fetch, out: &str, report: &dyn R
         }
     };
     util::remove_file(out)?;
-    std::fs::rename(&part, out).map_err(|e| Fail::Msg(format!("받은 파일을 제자리에 놓지 못했습니다: {out} ({e})")))?;
+    util::rename(&part, out).map_err(|e| Fail::Msg(format!("받은 파일을 제자리에 놓지 못했습니다: {out} ({e})")))?;
     // 설치 단계가 읽는 그대로 다시 읽어 본다
     match cia::probe(out) {
         Ok(info) if info.tid == title.tid && info.version == title.version && info.size == size => Ok(size),

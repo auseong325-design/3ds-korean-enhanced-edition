@@ -693,6 +693,16 @@ fn apply_code(env: &Env, pkg: &Package, m: &Module, dir: &str, want: u32, man: &
         foreign_is_current = false;
         foreign_is_base = true;
     }
+    // 기록이 지금 파일과 맞지 않아도(병합본을 쓰고 기록하기 전에 꺼졌다) 남의 부분이 보관본과 레코드까지 같으면 보관본을 쓴다:
+    // 끌 때 다시 직렬화한 것이 아니라 보관해 둔 파일을 바이트 그대로 되돌린다
+    if code_exists && base_exists && !intact && !foreign_is_base && !foreign_is_current && !foreign.is_empty() {
+        if let Ok(base) = util::read_file(&base_path, ips::MAX_FILE).and_then(|d| Records::parse(&d)) {
+            if base.list == foreign.list {
+                foreign = base;
+                foreign_is_base = true;
+            }
+        }
+    }
     // 다른 프로젝트가 비켜 둔 원래 파일(`parked_path`)
     let parked = parked_path(m, dir);
     let mut foreign_raw: Option<Vec<u8>> = None; // foreign이 비켜 둔 파일 그대로일 때 그 바이트
@@ -769,6 +779,14 @@ fn apply_code(env: &Env, pkg: &Package, m: &Module, dir: &str, want: u32, man: &
 
     if want == 0 {
         // 끄기: 남의 패치만 남긴다
+        // 비켜 둔 파일에서 우리 조각을 빼는 일은 보관본을 치우기 전에 한다. 비켜 둔 파일의 남의 부분은 보관본으로 알아보므로
+        // (`foreign_part`: 적어 둔 해시와 맞는 파일에서 보관본과 같은 끝이 남의 것, 보관본이 없으면 전부 우리 것),
+        // 보관본을 먼저 치우고 꺼지면 다음 끄기가 비켜 둔 파일 전부를 우리 것으로 보고 비운다(docs/TESTING.md T74)
+        if let (Some(rest), Some(path)) = (strip_parked, parked.as_deref()) {
+            backup_file(env, m, dir, &parked_rel(m, path), report)?;
+            util::write_file(path, &rest.serialize()?)?; // 비면 빈 IPS로 둔다: 그쪽이 되돌릴 때 옮길 파일이 있어야 한다
+            report.log(&format!("고침: {}/{} - 이 프로젝트의 조각을 뺐습니다", m.name, path.rsplit('/').next().unwrap_or(path)));
+        }
         if foreign.is_empty() {
             if code_exists {
                 util::remove_file(&code_path)?;
@@ -798,11 +816,6 @@ fn apply_code(env: &Env, pkg: &Package, m: &Module, dir: &str, want: u32, man: &
             // code.ips는 이미 남의 것 그대로다. 낡은 보관본만 치운다
             backup_file(env, m, dir, &base_name, report)?;
             util::remove_file(&base_path)?;
-        }
-        if let (Some(rest), Some(path)) = (strip_parked, parked.as_deref()) {
-            backup_file(env, m, dir, &parked_rel(m, path), report)?;
-            util::write_file(path, &rest.serialize()?)?; // 비면 빈 IPS로 둔다: 그쪽이 되돌릴 때 옮길 파일이 있어야 한다
-            report.log(&format!("고침: {}/{} - 이 프로젝트의 조각을 뺐습니다", m.name, path.rsplit('/').next().unwrap_or(path)));
         }
         if consume_parked {
             finish_parked(env, m, dir, parked.as_deref(), report)?;
@@ -1003,13 +1016,17 @@ fn apply_files(env: &Env, pkg: &Package, m: &Module, dir: &str, want_files: bool
         };
         // 공존 대상의 파일이 우리 자리에 있다(처음 만남·다시 설치·업데이트): 보관본으로 옮겨 두고 그에 맞춘 파일을 쓴다.
         // 공존 대상이 없어졌으면 보관본은 낡은 것이라 치운다(우리 파일이 그대로일 때만)
+        let mut kept_theirs = false;
         if m.companion.as_ref().is_some_and(|c| c.adopts(&file.path)) && util::file_size(&dst).is_some() {
             let base_rel = format!("{}{BASE_SUFFIX}", file.path);
             let base = join(dir, &base_rel);
             let ours = ours_content(m, file, &util::sha_file(&dst)?.0, rec.as_deref());
             if on && !ours {
+                // 옮기지 않고 복사해 둔다: 그쪽 파일은 우리 파일로 바꿔 쓰는 순간까지 제자리에 있다. 옮겨 두면 우리 파일을 쓰기 전에
+                // 꺼졌을 때 그쪽 파일이 제자리에 없는 채로 남는다(docs/TESTING.md T74)
                 backup_file(env, m, dir, &base_rel, report)?;
-                util::move_file(&dst, &base)?;
+                util::copy_plain(&dst, &base, None)?;
+                kept_theirs = true;
                 report.log(&format!("보관: {}/{base_rel}(다른 프로젝트의 파일)", m.name));
             } else if !on && ours && util::file_size(&base).is_some() {
                 backup_file(env, m, dir, &base_rel, report)?;
@@ -1017,7 +1034,7 @@ fn apply_files(env: &Env, pkg: &Package, m: &Module, dir: &str, want_files: bool
                 report.log(&format!("치움: {}/{base_rel}(함께 쓰던 프로젝트가 없어 낡은 보관본)", m.name));
             }
         }
-        if util::file_size(&dst).is_some() {
+        if !kept_theirs && util::file_size(&dst).is_some() {
             let (sha, _) = util::sha_file(&dst)?;
             if sha == want_sha {
                 man.set(&file.path, &sha); // 이미 같은 내용: 우리 것으로 적는다
@@ -1053,9 +1070,31 @@ fn apply_files(env: &Env, pkg: &Package, m: &Module, dir: &str, want_files: bool
     // 보관본(`.before-k3ee`)이 딸린 파일은 다른 프로젝트의 파일을 바이트 그대로 되돌린다. 그쪽이 그 뒤에 새로 썼으면 그 파일을 두고,
     // 우리 파일이 지워져 있으면(그쪽을 지운 것일 수 있다) 되살리지 않는다. 둘 다 보관본은 낡은 것이라 백업하고 치운다
     let (mut removed, mut kept) = (0, 0);
-    let listed: Vec<(String, String)> = man.files.iter().map(|(k, v)| (k.clone(), v.clone())).collect();
+    let mut listed: Vec<(String, String, bool)> = man.files.iter().map(|(k, v)| (k.clone(), v.clone(), true)).collect();
+    if !want_files {
+        // 기록에 없어도 이 패키지의 파일과 내용이 같은 파일은 치운다. 상태 확인(`scan`)이 그런 파일을 올려 둔 것으로 세므로 끄기도
+        // 같은 눈으로 본다: 파일을 올린 뒤 기록하기 전에 꺼지면(SD 카드가 빠져도) 기록 없는 파일이 남고, 켠 것으로 보여 다시 기록되지도 않는다
+        for file in &m.files {
+            if man.get(&file.path).is_some() {
+                continue;
+            }
+            // 기록 없는 보관본(그쪽 파일을 보관하고 우리 파일을 쓰기 전에 꺼졌다)도 아래에서 같이 정리한다
+            let adopted = m.companion.as_ref().is_some_and(|c| c.adopts(&file.path))
+                && util::file_size(&join(dir, &format!("{}{BASE_SUFFIX}", file.path))).is_some();
+            let size = util::file_size(&join(dir, &file.path));
+            if size.is_none() && !adopted {
+                continue;
+            }
+            match target(pkg, m, dir, file, on, None)? {
+                Target::Ours { size: want_size, sha, .. } if size == Some(want_size) || adopted => listed.push((file.path.clone(), util::hex(&sha), false)),
+                Target::Ours { .. } => {}
+                Target::Theirs(_) | Target::Yield(_) if adopted => listed.push((file.path.clone(), String::new(), false)),
+                Target::Theirs(_) | Target::Yield(_) => {}
+            }
+        }
+    }
     let titles_root = format!("{}/luma/titles", env.sd);
-    for (rel, sha) in listed {
+    for (rel, sha, recorded) in listed {
         if code_entry(&rel) || (want_files && m.files.iter().any(|f| f.path == rel)) {
             continue;
         }
@@ -1072,7 +1111,12 @@ fn apply_files(env: &Env, pkg: &Package, m: &Module, dir: &str, want_files: bool
         if util::file_size(&dst).is_some() {
             let (now, _) = util::sha_file(&dst)?;
             if util::hex(&now) != sha {
-                if has_base {
+                if !recorded && !has_base {
+                    continue; // 기록도 없고 내용도 다르다: 이 프로젝트의 파일이 아니다
+                }
+                if !recorded {
+                    // 그쪽 파일이 제자리에 있다: 기록 없는 보관본만 아래에서 치운다
+                } else if has_base {
                     report.log(&format!("남김: {}/{rel} - 다른 프로젝트가 새로 쓴 파일입니다", m.name));
                 } else if let Some(c) = m.companion.as_ref().filter(|c| on && c.yields(&rel)) {
                     report.log(&format!("남김: {}/{rel} - {}의 파일입니다", m.name, c.name));
@@ -1081,12 +1125,15 @@ fn apply_files(env: &Env, pkg: &Package, m: &Module, dir: &str, want_files: bool
                     *conflicts += 1;
                 }
             } else {
-                util::remove_file(&dst)?;
+                if !has_base {
+                    util::remove_file(&dst)?;
+                }
                 removed += 1;
                 gone = true;
             }
         }
         if has_base && gone {
+            // 우리 파일을 지우고 나서 옮기지 않는다: 그 사이에 꺼지면 ｢우리 파일이 지워져 있다｣로 읽혀 보관본을 치우게 된다
             util::move_file(&base, &dst)?;
             report.log(&format!("되돌림: {}/{rel}(보관해 둔 다른 프로젝트의 파일)", m.name));
         } else {
@@ -1113,6 +1160,73 @@ fn apply_files(env: &Env, pkg: &Package, m: &Module, dir: &str, want_files: bool
 /// 모듈을 원하는 구성(켤 조각, 파일을 올릴지)으로 맞춘다. 충돌 수를 돌려준다.
 /// `check`는 code.bps를 낼 수 있는 모듈에서 설치된 코드를 확인한 결과다(`code_check`. 끄는 길은 `CodeCheck::Unchecked`).
 pub fn apply(env: &Env, pkg: &Package, module: usize, want_frags: u32, want_files: bool, keep_launch: bool, check: CodeCheck, report: &dyn Report) -> Res<u32> {
+    recover(env, pkg, report)?;
+    // 고치는 동안 표식을 둔다. 내용(모듈 이름)은 복구가 볼 폴더를 줄이는 데만 쓰므로 다시 읽어 확인하지 않는다
+    let busy = busy_path(env);
+    let name = pkg.modules[module].name.as_bytes();
+    util::cut_point();
+    if util::fault() || std::fs::write(&busy, name).is_err() {
+        // 대개 k3ee 폴더는 이미 있다: 안 될 때만 폴더를 만들어 다시 쓴다(SD에 묻는 횟수를 아낀다)
+        util::mkdirs_for(&busy)?;
+        if util::fault() {
+            fail!("파일을 쓰지 못했습니다(SD 카드 용량·상태 확인): {busy} (시험)");
+        }
+        std::fs::write(&busy, name).map_err(|e| Fail::Msg(format!("파일을 쓰지 못했습니다(SD 카드 용량·상태 확인): {busy} ({e})")))?;
+    }
+    // 실패하면 표식을 남긴다: 다음 실행이 그 폴더를 한 번 훑는다. 바꿔 쓴 뒤 옛 파일을 치우지 못했을 때도 남긴다
+    let stale = util::stale_count();
+    let conflicts = apply_marked(env, pkg, module, want_frags, want_files, keep_launch, check, report)?;
+    if util::stale_count() == stale {
+        util::remove_file(&busy)?;
+    }
+    Ok(conflicts)
+}
+
+/// 패치 폴더를 고치는 동안 두는 표식(내용은 고치는 모듈의 이름). 남아 있으면 지난 실행이 도중에 꺼진 것이다.
+fn busy_path(env: &Env) -> String {
+    format!("{}/k3ee/luma-busy.txt", env.sd)
+}
+
+/// 한 모듈의 끊긴 바꿔 쓰기를 마무리한다(`util::mend`).
+fn mend_module(env: &Env, m: &Module) -> Res<bool> {
+    let dir = module_dir(env, m);
+    if !m.sysmodule {
+        return util::mend_tree(&dir);
+    }
+    // 시스템 모듈 폴더는 여러 프로젝트가 함께 쓴다: 이 모듈의 파일만 본다
+    let mut mended = false;
+    let mut names = vec!["code.ips".to_string(), format!("code.ips{BASE_SUFFIX}"), MANIFEST_NAME.to_string()];
+    names.extend(PARKED_SUFFIXES.iter().map(|suffix| format!("code.ips{suffix}")));
+    for name in names {
+        mended |= util::mend(&module_file(m, &dir, &name))?;
+    }
+    Ok(mended)
+}
+
+/// 지난 실행이 패치 폴더를 고치다 꺼졌으면(표식이 남아 있다) 끊긴 바꿔 쓰기를 마무리한다: 바꾸던 파일은 쓰기 전 것으로 돌아가고
+/// 쓰다 만 임시 파일은 지워진다. 그 뒤의 확인·켜기·끄기는 평소와 같은 상태를 본다. 표식이 없으면 물음 하나로 끝난다.
+///
+/// 이것이 없으면 ｢우리가 바꿔 쓰다 꺼져 잠깐 없는 파일｣을 ｢다른 프로젝트가 지운 파일｣로 읽어 보관본을 치운다(docs/TESTING.md T74).
+pub fn recover(env: &Env, pkg: &Package, report: &dyn Report) -> Res<bool> {
+    let busy = busy_path(env);
+    if !util::exists(&busy) {
+        return Ok(false);
+    }
+    let name = util::read_file(&busy, 256).map(|data| String::from_utf8_lossy(&data).trim().to_string()).unwrap_or_default();
+    // 표식을 읽지 못하거나 그 이름의 모듈이 없으면(패키지가 바뀌었다) 모든 모듈을 본다
+    let known = pkg.modules.iter().any(|m| m.name == name);
+    let mut mended = false;
+    for m in pkg.modules.iter().filter(|m| !known || m.name == name) {
+        mended |= mend_module(env, m)?;
+    }
+    util::remove_file(&busy)?;
+    if mended {
+        report.log("지난번에 패치 폴더를 고치다 멈춘 곳을 쓰기 전 상태로 되돌렸습니다");
+    }
+    Ok(mended)
+}
+
+fn apply_marked(env: &Env, pkg: &Package, module: usize, want_frags: u32, want_files: bool, keep_launch: bool, check: CodeCheck, report: &dyn Report) -> Res<u32> {
     let m = &pkg.modules[module];
     let dir = module_dir(env, m);
     let manifest_path = module_file(m, &dir, MANIFEST_NAME);

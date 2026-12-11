@@ -36,7 +36,7 @@ fn move_dir(from: &str, to: &str) -> Res<()> {
         fail!("옮길 자리에 이미 폴더가 있습니다: {to}");
     }
     util::mkdirs(util::parent(to))?;
-    std::fs::rename(from, to).map_err(|e| Fail::Msg(format!("폴더를 옮기지 못했습니다: {from} ({e})")))
+    util::rename(from, to).map_err(|e| Fail::Msg(format!("폴더를 옮기지 못했습니다: {from} ({e})")))
 }
 
 /// 기록을 지금 본체(`tag`)의 것으로 맞춘다. 다른 본체의 기록을 치웠으면 그 본체의 표식을 돌려준다.
@@ -48,6 +48,7 @@ pub fn settle(sd: &str, tag: &str) -> Res<Option<String>> {
     }
     let root = format!("{sd}/k3ee");
     let file = format!("{root}/home.txt");
+    util::mend(&file)?; // 표식을 바꿔 쓰다 꺼졌으면 쓰기 전 것으로 되돌린다(없는 것으로 읽으면 남의 기록을 이 본체의 것으로 본다)
     let owner = match util::read_file(&file, 256) {
         Ok(data) => String::from_utf8_lossy(&data).trim().to_string(),
         Err(_) if !util::exists(&file) => String::new(),

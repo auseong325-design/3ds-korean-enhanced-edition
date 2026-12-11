@@ -131,12 +131,14 @@ fn settle_pending(sd: &str, tid: u64) -> Res<()> {
         return Ok(());
     }
     let path = journal_path(sd, tid);
-    if std::fs::rename(&pending, &path).is_ok() {
+    util::cut_point();
+    if util::rename(&pending, &path).is_ok() {
         return Ok(());
     }
     // FAT에서는 덮어쓰는 이름 바꾸기가 실패한다. 다음 기록을 남긴 채 기존 이름을 비운다.
     util::remove_file(&path)?;
-    std::fs::rename(&pending, &path)
+    util::cut_point();
+    util::rename(&pending, &path)
         .map_err(|e| super::Fail::Msg(format!("티켓 기록을 확정하지 못했습니다: {pending} ({e})")))
 }
 
@@ -376,7 +378,8 @@ pub fn restore(sd: &str, tid: u64, keep: Option<u64>, stamp: &str, plat: &mut dy
         } else {
             first
         };
-        std::fs::rename(&current, done)
+        util::cut_point();
+        util::rename(&current, done)
             .map_err(|e| super::Fail::Msg(format!("티켓 기록을 옮기지 못했습니다: {current} ({e})")))
     };
     let Some(now) = plat.ticket_ids(tid) else {

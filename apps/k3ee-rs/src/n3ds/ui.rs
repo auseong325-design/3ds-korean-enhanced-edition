@@ -1524,6 +1524,18 @@ impl App {
             }
             Some(0) => {
                 let Some(set) = self.tool.pkg.find_save(&item.set).cloned() else { return };
+                // 되돌리면 그 소프트가 열리지 않게 되는 조합(정발판 광장에 후기판 세이브)은 묻기 전에 까닭을 알린다
+                match forge::manual_restore_problem(&self.tool, &set.id, &item.path(&sd)) {
+                    Ok(None) => {}
+                    Ok(Some(why)) => {
+                        self.dialog("세이브 되돌리기", &why, &["닫기"], ORANGE);
+                        return;
+                    }
+                    Err(e) => {
+                        self.dialog("세이브 되돌리기", e.text(), &["닫기"], ORANGE);
+                        return;
+                    }
+                }
                 let body = format!(
                     "｢{}｣를 이 백업({})의 내용으로 되돌립니다.\n지금 세이브는 먼저 새 백업으로 떠 두고, 백업 사본이 온전한지 확인한 뒤에 씁니다.\n그 소프트를 닫은 상태에서 하십시오.",
                     set.label,
@@ -1532,9 +1544,8 @@ impl App {
                 if self.dialog("세이브 되돌리기", &body, &["취소", "되돌리기"], ORANGE) == Some(1) {
                     let folder = item.path(&sd);
                     let stamp = util::now_stamp();
-                    let region_ok = self.info.region_ok;
-                    self.run_op("세이브 되돌리기", Close::Ask, false, |_, plat, report| {
-                        let kept = savebak::restore(&sd, &set, &folder, &stamp, region_ok, plat, report)?;
+                    self.run_op("세이브 되돌리기", Close::Ask, false, |tool, plat, report| {
+                        let kept = forge::restore_save(tool, &set, &folder, &stamp, plat, report)?;
                         if let Some(kept) = kept {
                             report.log(&format!("되돌리기 전의 세이브: {}", sd_relative(&kept)));
                         }

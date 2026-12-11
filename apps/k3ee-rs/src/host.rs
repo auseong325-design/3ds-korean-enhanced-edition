@@ -182,7 +182,16 @@ impl SaveArchive for FakeSave {
     fn write(&mut self, path: &str, size: u64, source: &mut dyn FnMut(&mut [u8]) -> Res<usize>) -> Res<()> {
         let full = join(&self.dir, path);
         let _ = self.fixed;
+        util::cut_point();
+        if util::fault_once() {
+            fail!("시험: 세이브 파일을 열지 못했습니다: {path}");
+        }
         let mut file = File::create(&full).map_err(|e| Fail::Msg(format!("세이브 파일을 만들 수 없습니다: {path} ({e})")))?;
+        util::cut_point(); // 비운 뒤 채우기 전(확장 데이터는 쓰는 대로 반영된다)
+        if util::fault_once() {
+            fail!("시험: 세이브를 열고 나서 쓰기에 실패했습니다: {path}");
+        }
+        let _whole = util::cut_pause();
         if std::fs::read_to_string(&self.fail_write).is_ok_and(|name| name.trim() == path) {
             util::remove_file(&self.fail_write)?;
             fail!("시험: 세이브를 열고 나서 쓰기에 실패했습니다: {path}");
@@ -202,14 +211,25 @@ impl SaveArchive for FakeSave {
     }
 
     fn delete(&mut self, path: &str) -> Res<()> {
+        util::cut_point();
+        if util::fault_once() {
+            fail!("시험: 세이브 파일을 지우지 못했습니다");
+        }
+        let _whole = util::cut_pause();
         util::remove_file(&join(&self.dir, path))
     }
 
     fn mkdir(&mut self, path: &str) -> Res<()> {
+        let _whole = util::cut_pause();
         util::mkdirs(&join(&self.dir, path))
     }
 
     fn commit(&mut self) -> Res<()> {
+        util::cut_point();
+        if util::fault_once() {
+            fail!("시험: 세이브를 확정하지 못했습니다");
+        }
+        let _whole = util::cut_pause();
         util::write_file(&format!("{}.committed", self.dir), b"1")
     }
 }
@@ -253,6 +273,11 @@ impl Plat for FakePlat {
     }
 
     fn delete_title(&mut self, media: Media, tid: u64, expected: u16) -> Res<()> {
+        util::cut_point();
+        if util::fault_once() {
+            fail!("시험: AM: 타이틀을 지우지 못했습니다");
+        }
+        let _whole = util::cut_pause();
         if media != Media::Sd || self.checked_title_version(media, tid)? != Some(expected) {
             fail!("AM: 삭제할 타이틀의 상태가 맞지 않습니다({tid:016X})");
         }
@@ -260,9 +285,19 @@ impl Plat for FakePlat {
     }
 
     fn install_begin(&mut self, media: Media, tid: u64, expected: Option<u16>) -> Res<()> {
+        util::cut_point();
+        // 본체의 접착 코드는 있던 타이틀을 지운 뒤 설치 창구를 연다: 지우기 전에도, 지운 뒤에도 실패할 수 있다
+        let (refused, failed_after_delete) = (util::fault_once(), util::fault_once());
+        if refused {
+            fail!("시험: AM: 설치를 시작하지 못했습니다");
+        }
+        let _whole = util::cut_pause();
         (cia::InstallTarget { media, previous: expected }).check(self, tid)?;
         if let Some(version) = expected {
             self.delete_title(media, tid, version)?;
+        }
+        if failed_after_delete {
+            fail!("시험: AM: 있던 타이틀을 지운 뒤 설치 창구를 열지 못했습니다");
         }
         self.net_log(&format!("INSTALL {tid:016X}"));
         let path = join(&self.root, "incoming.cia");
@@ -273,6 +308,11 @@ impl Plat for FakePlat {
     }
 
     fn install_write(&mut self, data: &[u8]) -> Res<()> {
+        util::cut_point();
+        if util::fault_once() {
+            fail!("시험: AM: 설치 창구에 쓰지 못했습니다");
+        }
+        let _whole = util::cut_pause();
         let Some((_, _, file)) = self.incoming.as_mut() else {
             fail!("AM: 설치 창구가 열려 있지 않습니다");
         };
@@ -280,6 +320,11 @@ impl Plat for FakePlat {
     }
 
     fn install_finish(&mut self) -> Res<()> {
+        util::cut_point();
+        if util::fault_once() {
+            fail!("시험: AM: 설치를 확정하지 못했습니다");
+        }
+        let _whole = util::cut_pause();
         let Some((media, tid, file)) = self.incoming.take() else {
             fail!("AM: 설치 창구가 열려 있지 않습니다");
         };
@@ -291,6 +336,7 @@ impl Plat for FakePlat {
     }
 
     fn install_cancel(&mut self) {
+        let _whole = util::cut_pause();
         self.incoming = None;
         let _ = std::fs::remove_file(join(&self.root, "incoming.cia"));
     }
@@ -314,6 +360,11 @@ impl Plat for FakePlat {
     }
 
     fn ticket_delete(&mut self, tid: u64, id: u64) -> Res<()> {
+        util::cut_point();
+        if util::fault_once() {
+            fail!("시험: AM: 티켓을 지우지 못했습니다");
+        }
+        let _whole = util::cut_pause();
         let path = self.ticket_file(tid, id);
         if self.flag("no-am-net") || self.flag("ticket-delete-fails") || !util::exists(&path) {
             fail!("AM: 그 티켓을 지울 수 없습니다({tid:016X} / {id:016X})");
@@ -322,10 +373,20 @@ impl Plat for FakePlat {
     }
 
     fn ticket_delete_all(&mut self, tid: u64) -> Res<()> {
+        util::cut_point();
+        if util::fault_once() {
+            fail!("시험: AM: 티켓을 지우지 못했습니다");
+        }
+        let _whole = util::cut_pause();
         util::remove_tree(&self.ticket_dir(tid))
     }
 
     fn ticket_install(&mut self, data: &[u8]) -> Res<()> {
+        util::cut_point();
+        if util::fault_once() {
+            fail!("시험: AM: 티켓을 받지 않았습니다");
+        }
+        let _whole = util::cut_pause();
         let Some(head) = ticket::parse(data).filter(|_| !self.flag("no-am-net")) else {
             fail!("AM: 티켓을 받지 않았습니다");
         };
@@ -340,6 +401,7 @@ impl Plat for FakePlat {
     }
 
     fn nand_open(&mut self, path: &str) -> Res<Box<dyn ContentReader>> {
+        let _whole = util::cut_pause();
         if path != ticket::DB_PATH || self.flag("no-ticket-db") {
             fail!("NAND의 {path}을(를) 열 수 없습니다");
         }
@@ -418,6 +480,11 @@ impl Plat for FakePlat {
     }
 
     fn seed_add(&mut self, tid: u64, seed: &[u8; 16]) -> Res<()> {
+        util::cut_point();
+        if util::fault_once() {
+            fail!("시험: FS: 시드를 더하지 못했습니다");
+        }
+        let _whole = util::cut_pause();
         self.net_log(&format!("ADDSEED {tid:016X}"));
         if self.flag("seed-add-fails") {
             fail!("FS 결과 D8E06FC8");
@@ -759,7 +826,7 @@ fn command(args: &[String]) -> Res<u32> {
             } else {
                 let name = rest.get(5).ok_or_else(|| Fail::Msg("백업 이름이 필요합니다".into()))?;
                 let folder = format!("{sd}/k3ee/save-backup/{}/{name}", set.id);
-                let kept = savebak::restore(sd, &set, &folder, &stamp, region_ok, &mut plat, &report)?;
+                let kept = crate::core::forge::restore_save(&tool, &set, &folder, &stamp, &mut plat, &report)?;
                 println!("restored {}", kept.unwrap_or_else(|| "-".into()));
             }
         }

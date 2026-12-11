@@ -149,6 +149,42 @@ fn late_plaza_save(set: &str, folder: &str, files: &[savebak::SaveFile]) -> Res<
     Ok(false)
 }
 
+/// 백업 관리에서 고른 세이브 백업을 지금 본체에 되돌리면 그 소프트가 열리지 않게 되는 조합이면 그 까닭.
+///
+/// 후기판(업데이트를 올린 뒤)에서 쓰던 광장 세이브를 정발판 광장에 되돌리면 광장이 ｢최신 업데이트 데이터가 필요합니다｣만 되풀이한다
+/// (docs/TESTING.md T73). 되돌리기(`rollback`)는 이 조합을 막지만 백업 관리의 수동 복원은 막지 않았다(T74).
+/// 설치 상태는 마지막 평가(`ForgeState::items`) 때의 것으로 본다.
+pub fn manual_restore_problem(tool: &Tool, set: &str, folder: &str) -> Res<Option<String>> {
+    let Some(index) = tool.pkg.forges.iter().position(|f| f.save.as_deref() == Some(set)) else {
+        return Ok(None);
+    };
+    let manifest = savebak::read_manifest(folder)?;
+    if !late_plaza_save(set, folder, &manifest.files)? {
+        return Ok(None);
+    }
+    let forge = &tool.pkg.forges[index];
+    // 세이브의 형식을 정하는 것은 업데이트 타이틀이다(추가 콘텐츠만 빠진 것은 상관없다). 업데이트 항목이 없는 구성은 모든 항목을 본다
+    let update = |item: &ForgeItem| (item.tid >> 32) as u32 == 0x0004_000E;
+    let any_update = forge.items.iter().any(update);
+    let state = &tool.state.forges[index];
+    let late_installed = forge.items.iter().enumerate().filter(|(_, item)| !any_update || update(item)).all(|(k, _)| state.items.get(k).is_some_and(|s| s.done));
+    if late_installed {
+        return Ok(None);
+    }
+    Ok(Some(format!(
+        "이 백업은 ｢{0}｣를 설치한 뒤의 진행 기록입니다. 지금 이 본체는 설치 전(정발판) 상태라, 되돌리면 그 소프트가 ｢최신 업데이트 데이터가 필요합니다｣만 되풀이합니다.\n｢{0}｣를 먼저 설치한 뒤에 되돌리십시오. 세이브는 바꾸지 않았습니다.",
+        forge.label
+    )))
+}
+
+/// 백업 관리에서 고른 세이브 백업을 되돌린다(수동 복원). 되돌리면 안 되는 조합은 쓰기 전에 거절한다(`manual_restore_problem`).
+pub fn restore_save(tool: &Tool, set: &super::pkg::SaveSet, folder: &str, stamp: &str, plat: &mut dyn Plat, report: &dyn Report) -> Res<Option<String>> {
+    if let Some(why) = manual_restore_problem(tool, &set.id, folder)? {
+        fail!("{why}");
+    }
+    savebak::restore(&tool.env.sd, set, folder, stamp, tool.state.region_ok, plat, report)
+}
+
 pub fn save_in_use(sd: &str, pkg: &super::pkg::Package, set: &str, name: &str) -> Res<bool> {
     for forge in pkg.forges.iter().filter(|f| f.save.as_deref() == Some(set)) {
         if read_record(&memo_path(sd, forge))?.is_some_and(|text| text.lines().any(|line| line.strip_prefix("save ") == Some(name)))
