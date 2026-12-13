@@ -5,13 +5,19 @@
 한국판에서 꺼져 있거나 빠진 기능을 쓸 수 있게 합니다. 배포용 본체 도구의
 화면에는 **3DS 한국판 패치**로 표시됩니다.
 
+[기능 쇼케이스 보기 (30분 37초)](https://youtu.be/Aredg5SZx0U) · [최신 패치 다운로드](https://github.com/auseong325-design/3ds-korean-enhanced-edition/releases/latest)
+
+영상에서 [계정 연결](https://youtu.be/Aredg5SZx0U?t=684), [미버스](https://youtu.be/Aredg5SZx0U?t=767), [HOME 메뉴 테마](https://youtu.be/Aredg5SZx0U?t=965), [해외 앱 한글화](https://youtu.be/Aredg5SZx0U?t=1125)를 바로 볼 수 있습니다.
+
 ## 사용하기
 
 한국판 시스템 **11.16.0-42K**를 기준으로 만들었습니다.
 [릴리즈](https://github.com/auseong325-design/3ds-korean-enhanced-edition/releases)에서
 최신 ZIP을 받고, 압축을 푼 폴더 안의 `k3ee-안내서.txt`를 열어 주세요.
 
-1. Luma3DS와 Homebrew Launcher가 있는 한국판 본체에서 NAND 백업을 확인합니다.
+1. Luma3DS와 Homebrew Launcher가 있는 한국판 본체에서 NAND와 SD 카드 백업을 확인합니다.
+   SELECT를 누른 채 전원을 켜고 **Enable game patching**을 켜세요.
+   Nimbus나 시스템 모듈 패치를 쓰면 **Enable loading external FIRMs and modules**도 켜고 START로 저장하세요.
 2. ZIP의 `3ds`와 `k3ee` 폴더를 SD 카드 맨 위에 복사합니다.
 3. Homebrew Launcher에서 **k3ee 패치**를 열고 원하는 기능을 A로 고릅니다.
    처음에는 기능을 하나씩 켜고 재시작해 확인하세요.
@@ -26,6 +32,26 @@ Azahar에서 실행한 도구의 광장 화면입니다.
 [세이브 복원 뒤 다시 열린 광장](docs/screenshots/20261209-101021/plaza-restored.png),
 [일본판 배지 자료 적용 결과](docs/screenshots/20261209-002039/badge-jpn-result.png),
 [테마·계정 설정·광장 화면](docs/screenshots/20261208-000630/README.md)도 볼 수 있습니다.
+
+## 원본 준비와 광장 세이브
+
+「준비 필요」에서 A를 누르면 필요한 소프트와 버전이 나옵니다. 「직접 준비」에 해당하는 소프트는
+설치본을 쓰거나 원본 CIA를 `SD:/cias/`에 넣으세요. 파일 이름은 자유입니다.
+
+광장은 일본판 업데이트 v14464와 추가 콘텐츠 v32, 한국판 업데이트 v9216이 필요합니다.
+설치본 또는 `SD:/cias/k3ee-resources/`에 넣은 복호화된 원본 CIA를 읽어
+**「만들어 설치」에서 3DS가 직접 제작합니다.** 일본판 자료는 읽기만 하며 PC 제작 도구는 필요 없습니다.
+
+> [!WARNING]
+> **광장을 정발판으로 되돌리면 광장 세이브도 설치 직전으로 돌아갑니다.**
+> 되돌리기 직전의 진행도 따로 백업하지만, 설치 후 진행한 내용은 정발판에 합쳐지지 않습니다.
+
+## 문제가 생겼을 때
+
+- 패치를 새 버전으로 바꾸거나 Nimbus 등을 업데이트·제거한 뒤 기능이 작동하지 않으면
+  **「k3ee 패치」 → [「점검하고 손보기」](https://youtu.be/Aredg5SZx0U?t=220)** 를 실행하세요.
+- 광장 설치나 복원이 중단되면 광장을 닫고 중단된 메뉴를 다시 선택하세요.
+  남은 단계부터 이어서 진행합니다. 백업과 복원 자료가 있는 `SD:/k3ee/` 폴더는 지우지 마세요.
 
 ## 확인 범위
 
