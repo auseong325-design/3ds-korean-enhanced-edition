@@ -415,6 +415,9 @@ impl Plat for FakePlat {
     }
 
     fn content_open(&mut self, media: Media, tid: u64, index: u16) -> Res<Box<dyn ContentReader>> {
+        if util::exists(&format!("{}/deny-content/{tid:016X}", self.root)) {
+            return Err(Fail::Msg("콘텐츠를 열지 못했습니다(FS 결과 D9004676)".into()));
+        }
         let path = format!("{}/romfs/{index}.bin", self.title_dir(media, tid));
         match File::open(&path) {
             Ok(file) => Ok(Box::new(FakeContent(file))),

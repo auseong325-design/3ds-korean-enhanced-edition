@@ -143,7 +143,8 @@ pub fn probe(path: &str) -> Res<CiaInfo> {
     let Some(chunks) = tmd_chunks(&tmd, &bitmap) else {
         fail!("CIA의 TMD 형식이 예상과 다릅니다: {path}");
     };
-    if size < lay.content_off + lay.content_len || chunks.iter().map(|c| c.size).sum::<u64>() != lay.content_len {
+    if lay.content_off.checked_add(lay.content_len).is_none_or(|end| end > size)
+        || chunks.iter().try_fold(0u64, |sum, c| sum.checked_add(c.size)) != Some(lay.content_len) {
         fail!("CIA 파일이 잘렸거나 콘텐츠 구성이 맞지 않습니다: {path}");
     }
     Ok(CiaInfo {
@@ -160,6 +161,10 @@ pub fn probe(path: &str) -> Res<CiaInfo> {
 
 /// SD에서 CIA를 찾는다: 뿌리, `cias`·`cia` 폴더(세 단계 아래까지), `k3ee` 폴더. 읽을 수 없는 파일은 건너뛴다.
 pub fn scan_sd(sd: &str, report: &dyn Report) -> Vec<CiaInfo> {
+    scan(sd, report, false)
+}
+
+pub(super) fn scan(sd: &str, report: &dyn Report, resources: bool) -> Vec<CiaInfo> {
     fn walk(dir: &str, depth: u32, out: &mut Vec<CiaInfo>, report: &dyn Report) {
         if out.len() >= 400 || report.cancelled() {
             return;
@@ -167,11 +172,12 @@ pub fn scan_sd(sd: &str, report: &dyn Report) -> Vec<CiaInfo> {
         for entry in util::list_dir(dir).unwrap_or_default() {
             let path = join(dir, &entry.name);
             if entry.is_dir {
-                let skip = matches!(entry.name.as_str(), "backup" | "save-backup" | "packs" | "work");
+                let skip = matches!(entry.name.as_str(), "backup" | "save-backup" | "packs" | "work")
+                    || entry.name.eq_ignore_ascii_case("k3ee-resources");
                 if depth > 0 && !skip {
                     walk(&path, depth - 1, out, report);
                 }
-            } else if entry.name.len() > 4 && entry.name[entry.name.len() - 4..].eq_ignore_ascii_case(".cia") {
+            } else if entry.name.len() > 4 && entry.name.as_bytes()[entry.name.len() - 4..].eq_ignore_ascii_case(b".cia") {
                 report.step(&format!("SD의 CIA 확인: {}", entry.name));
                 if let Ok(info) = probe(&path) {
                     out.push(info);
@@ -181,6 +187,11 @@ pub fn scan_sd(sd: &str, report: &dyn Report) -> Vec<CiaInfo> {
     }
     let mut out = Vec::new();
     let root = format!("{}/", sd.trim_end_matches('/'));
+    if resources {
+        for folder in ["cias/k3ee-resources", "cia/k3ee-resources"] {
+            walk(&join(sd, folder), 2, &mut out, report);
+        }
+    }
     walk(&root, 0, &mut out, report);
     for (folder, depth) in [("cias", 3), ("cia", 3), ("k3ee", 2)] {
         let dir = join(sd, folder);
@@ -394,6 +405,41 @@ pub fn install_file(plat: &mut dyn Plat, sd: &str, info: &CiaInfo, target: Insta
     let file = File::open(&info.path).map_err(|e| Fail::Msg(format!("파일을 열 수 없습니다: {} ({e})", info.path)))?;
     let mut pump = Pump { file, buffer: util::chunk_buffer()?, done: 0, total: info.size * 2, report };
     let checked = verify(&mut pump, info, pins, whole)?;
+    commit_install(plat, sd, info, target, whole, &mut pump, report)?;
+    Ok(checked)
+}
+
+/// 같은 작업에서 검사한 파일만 사용한다. 경로를 다시 열지 않고 설치 중에도 SHA-256을 대조한다.
+pub(crate) struct Prepared {
+    file: File,
+    info: CiaInfo,
+    sha: [u8; 32],
+}
+
+impl Prepared {
+    pub fn open(info: CiaInfo, sha: [u8; 32], report: &dyn Report) -> Res<Self> {
+        let file = File::open(&info.path).map_err(|e| Fail::Msg(format!("파일을 열 수 없습니다: {} ({e})", info.path)))?;
+        let mut pump = Pump { file, buffer: util::chunk_buffer()?, done: 0, total: info.size, report };
+        verify(&mut pump, &info, None, Some(&sha))?;
+        Ok(Self { file: pump.file, info, sha })
+    }
+
+    pub fn info(&self) -> &CiaInfo { &self.info }
+
+    pub fn install(self, plat: &mut dyn Plat, sd: &str, target: InstallTarget, report: &dyn Report) -> Res<()> {
+        let Self { mut file, info, sha } = self;
+        check_cancel(report)?;
+        ready_to_install(plat, target.media, info.size)?;
+        if file.metadata().map(|m| m.len()).ok() != Some(info.size)
+            || file.seek(SeekFrom::Start(0)).is_err() {
+            fail!("검사한 CIA를 다시 읽을 수 없습니다: {}", info.path);
+        }
+        let mut pump = Pump { file, buffer: util::chunk_buffer()?, done: 0, total: info.size, report };
+        commit_install(plat, sd, &info, target, Some(&sha), &mut pump, report)
+    }
+}
+
+fn commit_install(plat: &mut dyn Plat, sd: &str, info: &CiaInfo, target: InstallTarget, whole: Option<&[u8; 32]>, pump: &mut Pump, report: &dyn Report) -> Res<()> {
     target.check(plat, info.tid)?;
     let guard = tickets::guard(sd, info.tid, plat, report)?;
     if let Some(id) = info.ticket_id {
@@ -402,17 +448,17 @@ pub fn install_file(plat: &mut dyn Plat, sd: &str, info: &CiaInfo, target: Insta
         }
         tickets::note_added(sd, info.tid, id)?;
     }
-    ticket_room(plat, info, &mut pump, &guard)?;
+    ticket_room(plat, info, pump, &guard)?;
     let mark = marker(sd, info.tid);
     util::mkdirs_for(&mark)?;
     util::write_file(&mark, format!("v{} {}\n", info.version, util::now_stamp()).as_bytes())?;
     // 여기서부터 본체의 타이틀을 건드린다
-    let result = install_checked(plat, sd, info, target, whole, &mut pump, &guard, report);
+    let result = install_checked(plat, sd, info, target, whole, pump, &guard, report);
     // 끝을 봤다: 설치됐거나, 실패해서 타이틀이 남지 않았다. 실패했는데 타이틀이 남아 있으면(반쯤 설치된 것) 표식을 둔다
     if result.is_ok() || matches!(plat.checked_title_version(target.media, info.tid), Ok(None)) {
         let _ = clear_interrupted(sd, info.tid);
     }
-    result.map(|()| checked)
+    result
 }
 
 /// 같은 번호라도 구입 티켓이 하나 있으면 모든 티켓을 비우는 길을 쓰지 않는다.
@@ -463,7 +509,7 @@ fn install_checked(plat: &mut dyn Plat, sd: &str, info: &CiaInfo, target: Instal
         && matches!(plat.checked_title_version(target.media, info.tid), Ok(None))
     {
         report.log("기존 티켓을 둔 채로는 본체가 설치를 받지 않아, 티켓을 잠시 빼고 다시 설치합니다(사본은 SD에 확인돼 있음)");
-        pump.done = info.size;
+        pump.done = pump.total - info.size;
         result = match plat.ticket_delete_all(info.tid) {
             Ok(()) => pump_install(plat, pump, info, InstallTarget { media: target.media, previous: None }, whole),
             Err(e) => Err((true, e)),

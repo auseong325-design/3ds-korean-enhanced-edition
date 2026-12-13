@@ -1282,9 +1282,9 @@ impl App {
         let options: &[&str] = if installed { &["만들어 설치(손보기)", "원래대로 되돌리기", "취소"] } else { &["만들어 설치", "취소"] };
         let forge = &self.tool.pkg.forges[index];
         let body = if forge.save.as_deref() == Some("plaza") && !installed && st.items.iter().zip(&forge.items).any(|(state, item)| state.have.is_some() && state.have == item.official) {
-            "지금 정발판이 설치되어 있습니다. 광장에서 업데이트를 계속 요구하면 광장을 닫으십시오. 후기판 진행을 이어가려면 ｢만들어 설치｣를 고르세요. 지금 진행을 백업하고 후기판을 설치합니다."
+            "지금 정발판이 설치되어 있습니다. 광장에서 업데이트를 계속 요구하면 광장을 닫으십시오. 후기판에서 진행한 기록이 있으면 정발판에서 쓰던 광장 백업을 먼저 확인하세요."
         } else {
-            "본체에 설치된 원본 소프트와 SD 카드의 팩 파일로 새 버전을 이 본체에서 만들어 설치합니다. 원본이 설치돼 있지 않으면 SD 카드의 CIA 파일을 찾아 먼저 설치합니다. 필요한 원본은 다음 화면에 나옵니다."
+            "설치된 자료나 SD의 복호화된 CIA를 읽어 새 버전을 만듭니다. 원본 CIA는 설치하지 않습니다. 만든 파일을 모두 확인한 뒤 설치합니다."
         };
         match (self.dialog(&label, body, options, INK), installed) {
             (Some(0), _) => self.forge_install(index, &label),
@@ -1338,7 +1338,7 @@ impl App {
         }
         let mut body = String::new();
         if self.tool.pkg.forges[index].save.as_deref() == Some("plaza") {
-            body.push_str("정발판은 후기판 진행 기록을 읽지 못해 업데이트를 계속 요구할 수 있습니다.\n");
+            body.push_str("광장을 닫고 진행해 주세요.\n");
         }
         for (k, action) in &plan.steps {
             let item = &self.tool.pkg.forges[index].items[*k];
@@ -1349,33 +1349,17 @@ impl App {
             }
         }
         body.push_str("티켓은 설치 전의 구성으로 돌아갑니다. ");
-        // 설치 전에 떠 둔 세이브가 있으면 함께 되돌릴 수 있다(후기판이 바꾼 세이브를 정발판이 못 읽을 수 있다)
         let saved = forge::saved_before(&self.tool.env.sd, &self.tool.pkg.forges[index]);
-        let save = if let Some(resume) = &plan.resume {
-            body.push_str(if resume.is_some() { "선택했던 설치 전 세이브 복원도 이어서 합니다." } else { "선택대로 세이브는 그대로 둡니다." });
-            if !self.confirm("되돌리기 이어서 하기", &body, "이어서 하기") {
-                return;
-            }
-            resume.as_deref()
-        } else {
-            match &saved {
-                Some(folder) => {
-                    body.push_str(&format!("설치 전 세이브({})로도 되돌릴 수 있습니다. 지금 세이브는 먼저 백업해 둡니다.", folder.rsplit('/').next().unwrap_or_default()));
-                    match self.dialog("원래대로 되돌리기", &body, &["취소", "세이브도 설치 전으로", "세이브는 그대로"], ORANGE) {
-                        Some(1) => saved.as_deref(),
-                        Some(2) => None,
-                        _ => return,
-                    }
-                }
-                None => {
-                    body.push_str("함께 복원할 설치 전 세이브가 없습니다. 지금 진행을 계속하려면 취소하고 후기판을 사용하십시오.");
-                    if self.dialog("원래대로 되돌리기", &body, &["취소", "세이브를 유지하고 되돌리기"], ORANGE) != Some(1) {
-                        return;
-                    }
-                    None
-                }
-            }
-        };
+        let save = plan.resume.as_ref().map_or(saved.as_deref(), |prev| prev.as_deref());
+        if let Some(folder) = save {
+            let date = folder.rsplit('/').next().unwrap_or_default();
+            body.push_str(&format!("\n현재 진행을 백업하고 광장만 설치 전({date})으로 되돌립니다. 이후 진행은 정발판에 반영되지 않습니다."));
+        } else if plan.resume.is_some() {
+            body.push_str("이전 도구에서 시작한 되돌리기를 마칩니다. 세이브는 유지됩니다.");
+        } else if self.tool.pkg.forges[index].save.as_deref() == Some("plaza") && plan.steps.iter().any(|(_, a)| !matches!(a, forge::Revert::Tickets(_))) {
+            return self.message(label, "설치 직전 백업을 확인할 수 없습니다. 현재 상태를 유지합니다.", ORANGE);
+        }
+        if self.dialog("원래대로 되돌리기", &body, &["취소", "되돌리기"], ORANGE) != Some(1) { return; }
         let stamp = util::now_stamp();
         self.run_op(&format!("되돌리기: {label}"), Close::Ask, true, |tool, plat, report| forge::rollback(tool, index, &plan, save, &stamp, plat, report).map(|()| 0));
     }

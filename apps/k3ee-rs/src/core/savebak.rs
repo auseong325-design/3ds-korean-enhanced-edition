@@ -180,13 +180,18 @@ fn copy_out(archive: &mut dyn SaveArchive, file: &mut SaveFile, folder: &str, do
 /// `set`의 세이브를 `sd/k3ee/save-backup/<id>/<stamp>`에 복사한다. 본체에 세이브가 아직 없으면 None.
 /// 실패하거나 멈추면 이번에 만들던 폴더만 지운다(전에 만든 백업은 건드리지 않는다).
 pub fn backup(sd: &str, set: &SaveSet, stamp: &str, plat: &mut dyn Plat, report: &dyn Report) -> Res<Option<SaveBackup>> {
+    snapshot(sd, set, stamp, plat, report, false)
+}
+
+// 설치 직전에는 아카이브 부재와 열기 실패를 구별한다. 일반 백업은 원복 기준으로 승격하지 않는다.
+pub(super) fn snapshot(sd: &str, set: &SaveSet, stamp: &str, plat: &mut dyn Plat, report: &dyn Report, baseline: bool) -> Res<Option<SaveBackup>> {
     if !simple_id(&set.id) {
         fail!("세이브 백업 이름이 잘못되었습니다: {}", set.id);
     }
     report.step(&format!("세이브 백업: {}", set.label));
     let mut archives = Archives::open(set, plat)?;
     let mut files = archives.list()?;
-    if files.is_empty() {
+    if files.is_empty() && !baseline {
         return Ok(None);
     }
     // 크기를 먼저 재서 빈 공간을 본다(쓰기 전에 멈춘다)
@@ -213,7 +218,12 @@ pub fn backup(sd: &str, set: &SaveSet, stamp: &str, plat: &mut dyn Plat, report:
         if files.iter().map(|f| f.size).sum::<u64>() != bytes {
             fail!("원본 세이브 크기가 읽는 사이 바뀌었습니다(게임을 끈 상태에서 다시 하십시오)");
         }
-        util::write_file(&join(&partial, "manifest.txt"), manifest_text(set, stamp, &files, bytes).as_bytes())?;
+        let mut text = manifest_text(set, stamp, &files, bytes);
+        if baseline {
+            let state = |open: bool| if open { "open" } else { "absent" };
+            text.push_str(&format!("baseline {} {}\n", state(archives.system.is_some()), state(archives.extdata.is_some())));
+        }
+        util::write_file(&join(&partial, "manifest.txt"), text.as_bytes())?;
         util::forget_dirs();
         util::cut_point();
         util::rename(&partial, &folder).map_err(|e| Fail::Msg(format!("백업 폴더 이름을 바꾸지 못했습니다: {folder} ({e})")))
@@ -228,6 +238,7 @@ pub fn backup(sd: &str, set: &SaveSet, stamp: &str, plat: &mut dyn Plat, report:
 
 #[derive(Clone, Debug, Default)]
 pub struct Manifest {
+    pub baseline: Option<(bool, bool)>,
     pub set: String,
     pub title: u64,
     pub system_save: u32,
@@ -252,6 +263,11 @@ pub fn read_manifest(folder: &str) -> Res<Manifest> {
     for line in lines {
         let (key, value) = line.split_once(' ').ok_or_else(bad)?;
         match key {
+            "baseline" => {
+                let flag = |v| match v { "open" => Ok(true), "absent" => Ok(false), _ => Err(bad()) };
+                let (a, b) = value.split_once(' ').ok_or_else(bad)?;
+                if out.baseline.replace((flag(a)?, flag(b)?)).is_some() { return Err(bad()); }
+            }
             "set" => out.set = value.to_string(),
             "title" => out.title = u64::from_str_radix(value, 16).map_err(|_| bad())?,
             "system_save" => out.system_save = u32::from_str_radix(value, 16).map_err(|_| bad())?,
@@ -274,7 +290,7 @@ pub fn read_manifest(folder: &str) -> Res<Manifest> {
             _ => {}
         }
     }
-    if out.set.is_empty() || out.files.is_empty() || count != Some(out.files.len()) || bytes != Some(sum) {
+    if out.set.is_empty() || (out.files.is_empty() && out.baseline.is_none()) || count != Some(out.files.len()) || bytes != Some(sum) {
         return Err(bad());
     }
     Ok(out)
@@ -319,6 +335,26 @@ pub fn verify_for(set: &SaveSet, folder: &str, report: &dyn Report) -> Res<Manif
 pub fn check_restore_pair(set: &str, files: &[SaveFile]) -> Res<()> {
     if set == "plaza" && (!files.iter().any(|f| f.path == "system/meet.dat") || !files.iter().any(|f| f.kind() == SaveKind::Extdata)) {
         fail!("광장 시스템 세이브와 확장 데이터가 함께 있는 백업을 선택하십시오.");
+    }
+    Ok(())
+}
+
+pub(super) fn check_baseline(m: &Manifest) -> Res<()> {
+    let Some((system, ext)) = m.baseline else { return check_restore_pair(&m.set, &m.files); };
+    let has_system = m.files.iter().any(|f| f.kind() == SaveKind::System);
+    if m.set != "plaza" || (!ext && m.files.iter().any(|f| f.kind() == SaveKind::Extdata))
+        || (has_system && (!system || !m.files.iter().any(|f| f.path == "system/meet.dat"))) {
+        fail!("광장 설치 전 기록과 백업 파일 구성이 다릅니다.");
+    }
+    Ok(())
+}
+
+pub(super) fn preflight(set: &SaveSet, m: &Manifest, plat: &mut dyn Plat) -> Res<()> {
+    let mut archives = Archives::open(set, plat)?;
+    for file in &m.files {
+        if archives.of(file.kind()).is_none() {
+            fail!("복원 대상 세이브를 열 수 없어 설치 상태를 유지합니다.");
+        }
     }
     Ok(())
 }
@@ -370,6 +406,11 @@ fn apply_backup(set: &SaveSet, folder: &str, files: &[SaveFile], kinds: u8, plat
                 fail!("복원한 세이브를 다시 읽어 보니 백업과 다릅니다: {}", file.path);
             }
         }
+        let mut actual = Vec::new();
+        walk(archive.as_mut(), if bit == 1 { "extdata" } else { "system" }, "/", 0, &mut actual)?;
+        if actual.len() != wanted.len() || actual.iter().any(|a| !wanted.iter().any(|w| w.path == a.path)) {
+            fail!("복원한 세이브 파일 목록이 백업과 다릅니다.");
+        }
         archive.commit()?;
         for file in &wanted {
             report.log(&format!("복원: {} ({}바이트)", file.path, file.size));
@@ -412,10 +453,14 @@ fn recover(sd: &str, set: &SaveSet, kinds: u8, name: &str, plat: &mut dyn Plat) 
 
 /// 쓰기 직전의 사본을 남긴다. 실패하면 즉시 복구하고, 그 복구까지 실패하면 다음 시도를 위해 기록을 둔다.
 pub fn restore(sd: &str, set: &SaveSet, folder: &str, stamp: &str, region_ok: bool, plat: &mut dyn Plat, report: &dyn Report) -> Res<Option<String>> {
+    restore_inner(sd, set, folder, stamp, region_ok, plat, report, false)
+}
+
+pub(super) fn restore_inner(sd: &str, set: &SaveSet, folder: &str, stamp: &str, region_ok: bool, plat: &mut dyn Plat, report: &dyn Report, baseline: bool) -> Res<Option<String>> {
     check(region_ok, set, plat)?;
     report.step("백업 사본을 확인하는 중");
     let manifest = verify_for(set, folder, report)?;
-    check_restore_pair(&set.id, &manifest.files)?;
+    if baseline { check_baseline(&manifest)?; } else { check_restore_pair(&set.id, &manifest.files)?; }
     if let Some((kinds, name)) = recovery_record(sd, &set.id)? {
         report.step("중단된 세이브 복구를 마치는 중");
         recover(sd, set, kinds, &name, plat)?;
@@ -423,6 +468,11 @@ pub fn restore(sd: &str, set: &SaveSet, folder: &str, stamp: &str, region_ok: bo
     let mut kinds = 0;
     {
         let mut archives = Archives::open(set, plat)?;
+        // 원래 파일이 없었던 광장도 새로 생긴 파일을 먼저 백업하고 빈 파일 목록으로 복원한다.
+        if baseline && manifest.baseline.is_some() {
+            if archives.extdata.is_some() { kinds |= 1; }
+            if archives.system.is_some() { kinds |= 2; }
+        }
         for file in &manifest.files {
             let kind = file.kind();
             if archives.of(kind).is_none() {
@@ -431,7 +481,9 @@ pub fn restore(sd: &str, set: &SaveSet, folder: &str, stamp: &str, region_ok: bo
             kinds |= if kind == SaveKind::Extdata { 1 } else { 2 };
         }
     }
+    if kinds == 0 { return Ok(None); }
     let kept = backup(sd, set, stamp, plat, report)?.map(|b| b.folder);
+    if let Some(path) = &kept { verify_for(set, path, report)?; }
     check_cancel(report)?;
     let name = kept.as_deref().and_then(|p| p.rsplit('/').next()).unwrap_or("-");
     let pending = recovery_path(sd, &set.id);

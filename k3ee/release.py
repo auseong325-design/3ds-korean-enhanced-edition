@@ -146,7 +146,7 @@ def feature_table(config: dict, index: str, packs: dict[PackKey, PackInfo]) -> s
     for forge in tool_forges(config, dev=False):
         lines = [f"■ {forge['label']} [만들어 설치]", f"  {forge['summary']}"]
         made = [text(item["title_id"].upper(), item["version"], item["label"])
-                + (f"(되돌리면 정발 v{item['official']})" if "official" in item else "") for item in forge["items"]]
+                + (f"(기존 정발 v{item['official']} 지원)" if "official" in item else "") for item in forge["items"]]
         lines.append("  설치하는 것: " + " / ".join(made))
         sources = {f"{s[0]:016X}": s[1] for item in forge["items"]
                    for s in packs[(item["title_id"].upper(), item["version"], False)].sources}
@@ -156,6 +156,11 @@ def feature_table(config: dict, index: str, packs: dict[PackKey, PackInfo]) -> s
             if tid not in sources:
                 raise BuildError(f"{forge['label']}: 재료 {tid}를 읽는 팩이 없습니다.")
             materials.append(text(tid, sources[tid], material["label"]))
+        for item in forge["items"]:
+            tid = item["title_id"].upper()
+            if tid in sources:
+                materials.append(text(tid, sources[tid], "한국판 " + item["label"]))
+        lines.append("  되돌릴 때는 설치 전에 있던 버전을 복원하고 없던 항목은 제거합니다.")
         if materials:
             lines.append("  직접 준비: " + " / ".join(materials))
         lines.append("  팩: 묶음의 k3ee/packs에 들어 있습니다. 만든 결과가 확인된 빌드와 바이트까지 같을 때만 설치합니다.")

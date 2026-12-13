@@ -939,6 +939,10 @@ fn staged_path(env: &Env, m: &Module, file: &PFile) -> String {
     format!("{}/k3ee/work/resources/{}/{}", env.sd, m.name, util::hex(&file.sha))
 }
 
+fn cached_path(env: &Env, m: &Module, file: &PFile) -> String {
+    format!("{}/k3ee/cache/{}/{}", env.sd, m.name, util::hex(&file.sha))
+}
+
 /// 변경분으로 만들 파일을 모두 검증한 뒤에만 해당 기능의 Luma 파일에 손댄다.
 pub fn stage_resources(env: &Env, pkg: &Package, m: &Module, plat: &mut dyn Plat, report: &dyn Report) -> Res<()> {
     let dir = module_dir(env, m);
@@ -949,8 +953,18 @@ pub fn stage_resources(env: &Env, pkg: &Package, m: &Module, plat: &mut dyn Plat
             continue;
         }
         let stage = staged_path(env, m, file);
+        let cache = cached_path(env, m, file);
         if util::file_size(&stage) == Some(file.size) && util::sha_file(&stage)?.0 == file.sha {
+            retain_resource(&stage, &cache, report);
             continue;
+        }
+        if util::file_size(&cache) == Some(file.size) {
+            report.step("미리 만든 한글 자료 확인");
+            if util::sha_file(&cache)?.0 == file.sha {
+                if util::exists(&stage) { util::remove_file(&stage)?; }
+                report.log(&format!("{}: 한글 자료 재사용", m.label));
+                continue;
+            }
         }
         if plat.free_space(m.target_media).is_some_and(|free| free < file.size.saturating_mul(2).saturating_add(16 << 20)) {
             fail!("{}: SD 카드의 빈 공간이 모자라서 교체 파일을 만들 수 없습니다", m.label);
@@ -968,12 +982,29 @@ pub fn stage_resources(env: &Env, pkg: &Package, m: &Module, plat: &mut dyn Plat
         }
         report.step(&format!("{}: 설치된 소프트에서 한글 자료 만드는 중", m.label));
         let rel = file.path.strip_prefix("romfs/").unwrap();
-        pack.build_from(&stage, report, &mut |s| plat.resource_open(s.tid, rel))?;
+        pack.build_from(&stage, report, &mut |s| match plat.resource_open(s.tid, rel) {
+            Err(Fail::Msg(err)) => {
+                report.log(&format!("{}: {err}. SD의 원본 CIA를 확인합니다.", m.label));
+                let reader = super::cia_resource::open(&env.sd, s, rel, report)?;
+                report.step("한글 자료 만드는 중");
+                Ok(reader)
+            }
+            result => result,
+        })?;
+        report.step("만든 한글 자료 다시 읽기");
         if util::sha_file(&stage)? != (file.sha, file.size) {
             fail!("{}: SD에 쓴 한글 자료를 다시 읽은 결과가 다릅니다", m.label);
         }
+        retain_resource(&stage, &cache, report);
     }
     Ok(())
+}
+
+// SD 안에서 이름만 바꾼다. 캐시를 만들지 못해도 검증한 작업 파일로 적용할 수 있다.
+fn retain_resource(stage: &str, cache: &str, report: &dyn Report) {
+    if util::move_file(stage, cache).is_err() {
+        report.log("한글 자료를 보관하지 못했습니다. 작업 파일로 계속합니다.");
+    }
 }
 
 pub fn clear_staged(env: &Env, m: &Module) {
@@ -1053,7 +1084,10 @@ fn apply_files(env: &Env, pkg: &Package, m: &Module, dir: &str, want_files: bool
         }
         let base = done - file.size;
         let mut copied = 0u64;
-        let src = if file.delta && src == pkg.file_path(m, file) { staged_path(env, m, file) } else { src };
+        let src = if file.delta && src == pkg.file_path(m, file) {
+            let stage = staged_path(env, m, file);
+            if util::exists(&stage) { stage } else { cached_path(env, m, file) }
+        } else { src };
         util::copy_file(&src, &dst, Some(&want_sha), &mut |n| {
             copied += n as u64;
             report.progress(base + copied.min(file.size), total);
@@ -1312,7 +1346,9 @@ pub fn scan_ips(sd: &str) -> IpsReport {
     let mut check = |rel: String| {
         // 바로 열어 본다: 코드 패치가 없는 타이틀 폴더가 대부분이고, 없는 파일은 여는 요청 하나로 끝난다
         // (먼저 있는지 물으면 폴더마다 목록을 한 번 더 읽는다)
-        let Ok(data) = util::read_file(&join(sd, &rel), ips::MAX_FILE) else {
+        let path = join(sd, &rel);
+        if util::known_missing(&path) { return; }
+        let Ok(data) = util::read_file(&path, ips::MAX_FILE) else {
             return;
         };
         out.checked += 1;

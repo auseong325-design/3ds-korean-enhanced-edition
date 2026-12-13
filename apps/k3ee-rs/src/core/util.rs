@@ -244,6 +244,15 @@ impl Drop for ReadCache {
 
 /// 기억으로 답할 수 있으면 Some(있으면 (폴더인가, 크기)). 꺼져 있거나 답할 수 없는 경로면 None.
 fn cached(path: &str) -> Option<Option<(bool, u64)>> {
+    lookup(path, true)
+}
+
+/// 이미 읽은 폴더에서만 부재를 판정한다. 미확인 폴더는 기존 열기 경로를 따른다.
+pub fn known_missing(path: &str) -> bool {
+    lookup(path, false) == Some(None)
+}
+
+fn lookup(path: &str, list: bool) -> Option<Option<(bool, u64)>> {
     let mut guard = CACHE.lock().ok()?;
     let cache = guard.as_mut()?;
     if !path.starts_with(&cache.root) || path.contains("//") {
@@ -257,6 +266,7 @@ fn cached(path: &str) -> Option<Option<(bool, u64)>> {
     // SD(FAT)는 대소문자를 가리지 않는다: 하나씩 묻던 때와 같게 답한다
     let key = dir.to_ascii_lowercase();
     if !cache.dirs.contains_key(&key) {
+        if !list { return None; }
         let listing = LISTER.get().map_or_else(|| std_listing(dir), |lister| lister(dir));
         cache.listed += 1;
         let known = match listing {

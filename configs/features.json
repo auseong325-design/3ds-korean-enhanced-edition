@@ -338,7 +338,7 @@
     "features": [
       {"id": "badge-usa-patch", "label": "배지 뽑기 센터 (미국판)",
        "summary": "센터의 문구와 그림, 확인된 BadgeCade 안내를 한국어로 표시하고 HOME에서 센터를 연결합니다.",
-       "note": "미국판 본편과 업데이트 v5136이 필요합니다. BadgeCade를 먼저 설치하고 센터용 설정을 마치십시오.",
+       "note": "미국판 본편과 업데이트 v5136이 필요합니다. 온라인 접속은 BadgeCade를 따로 설치하고 설정해야 합니다.",
        "needs_title": {"ref": ["Nintendo Badge Arcade", "usa", "eshop-app"], "media": "sd"},
        "requires": ["title-media"],
        "parts": [{"module": "home-menu", "fragments": ["badge-arcade"]}, {"module": "badge-arcade-installed"}]},
@@ -395,7 +395,7 @@
     "forges": [
       {"id": "plaza", "required": true, "label": "엇갈림 Mii 광장 후기 콘텐츠",
        "summary": "엇갈림 Mii 광장을 후기 버전으로 올리고 추가 게임을 한국어로 넣습니다. 일본판 광장의 업데이트·추가 콘텐츠와 팩 파일로 이 본체에서 만들어 설치합니다.",
-       "note": "일본판은 설치돼 있거나 SD에 CIA로 있으면 됩니다(미국·유럽판 불가). 설치 전에 세이브를 백업합니다.",
+       "note": "일본판 자료는 설치본이나 복호화된 CIA에서 읽습니다. 되돌리면 광장 진행도 설치 직전으로 돌아갑니다.",
        "base_title": {"id": "0004001000027800", "media": "nand"},
        "materials": [
          {"title_id": "0004000E00020800", "label": "일본판 광장 업데이트"},

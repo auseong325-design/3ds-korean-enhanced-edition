@@ -65,6 +65,11 @@ def test_guide_table_lists_every_release_feature_and_needed_title(tool_package):
         assert f"■ {forge['label']} [만들어 설치]" in table
         for material in forge["materials"]:
             assert material["title_id"].upper() in table
+        if forge["id"] == "plaza":
+            section = table.split(f"■ {forge['label']} [만들어 설치]")[1].split("■")[0]
+            supply = next(line for line in section.splitlines() if "직접 준비" in line)
+            assert "한국판 업데이트" in supply and "v9216" in supply
+            assert "없던 항목은 제거" in section
     for tid, version in release.index_titles(index).items():      # 도구가 받는 시스템 타이틀
         assert f"{tid} v{version}" in table
     assert "포켓몬 전국도감 Pro (공용판) " + lookup("Pokédex 3D Pro", "jpn", "eshop-app") + " v1040" in table

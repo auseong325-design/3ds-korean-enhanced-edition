@@ -506,9 +506,9 @@ def test_rust_installs_what_python_packed(rust_host, sample, tmp_path):
     assert world.romfs(DLC, 0) == sample["new"][0] and world.romfs(DLC, 1) == sample["new"][1]
     assert not (world.sd / "k3ee" / "work").exists()                          # 만든 임시 CIA는 남기지 않는다
 
-    # 번호가 정발과 같으므로 되돌린 뒤에는 내용 표본으로 ｢아직 설치 안 됨｣을 가려낸다
+    # 원본은 SD에서만 읽었으므로 되돌리면 타이틀도 없어야 한다.
     assert forge_line(world.run("forge-rollback", "demo"), "demo") == "ready"
-    assert world.version(DLC) == 3 and world.romfs(DLC, 0) == sample["old"][0] and world.romfs(DLC, 3) == sample["old"][3]
+    assert world.version(DLC) is None
 
     # 손상된 팩은 목록에서 빠진다(준비 필요)
     data = bytearray(sample["pack"].read_bytes())
@@ -672,6 +672,50 @@ def test_badge_patch_reconstructs_only_from_verified_installed_data(rust_host, t
     assert not (world.sd / "k3ee" / "work" / "resources").exists()
     world.run("disable", feature)
     assert not dst.exists() and source.read_bytes() == stock
+
+    cached = world.sd / "k3ee" / "cache" / module / delta.output_sha.hex()
+    assert hashlib.sha256(cached.read_bytes()).digest() == delta.output_sha
+    cached.unlink()
+
+    # 설치본을 열 수 없는 구형 실기 상황. 실제 경로와 같은 단일 파일 RomFS를 만든다.
+    source.unlink()
+    names = [part.encode("utf-16le") for part in rel.split("/")]
+    dirs = bytearray()
+    parent = 0
+    for i, name in enumerate([b""] + names[:-1]):
+        here = len(dirs)
+        last = i == len(names) - 1
+        nxt = here + 24 + len(name) + (-len(name) % 4)
+        dirs += struct.pack("<6I", parent, 0xffffffff, 0xffffffff if last else nxt,
+                            0 if last else 0xffffffff, 0xffffffff, len(name)) + name + bytes(-len(name) % 4)
+        parent = here
+    files = struct.pack("<IIQQII", parent, 0xffffffff, 0, len(stock), 0xffffffff, len(names[-1])) + names[-1]
+    head = struct.pack("<10I", 40, 0, 0, 40, len(dirs), 0, 0, 40 + len(dirs), len(files), 40 + len(dirs) + len(files))
+    archive = plain_cia(int(meta["title_id"], 16), meta["version"], {0: ncch(head + dirs + files + stock)})
+    path = world.sd / "cias" / "k3ee-resources" / "아무 이름.CiA"
+    path.parent.mkdir(parents=True)
+    path.write_bytes(archive[:-1] + bytes([archive[-1] ^ 1]))
+    before = world.tree()
+    assert world.run("enable", feature, check=False).returncode != 0
+    assert world.tree() == before
+    path.write_bytes(archive)
+    world.run("enable", feature)
+    assert hashlib.sha256(dst.read_bytes()).digest() == delta.output_sha
+    localized = dst.read_bytes()
+    assert path.read_bytes() == archive and not source.exists()
+    world.run("disable", feature)
+    assert not dst.exists()
+
+    path.unlink()
+    assert cached.read_bytes() == localized
+    cached.write_bytes(bytes(len(localized)))
+    assert world.run("enable", feature, check=False).returncode != 0
+    assert not dst.exists()
+    cached.write_bytes(localized)
+    assert "한글 자료 재사용" in world.run("enable", feature).stdout
+    assert dst.read_bytes() == localized
+    world.run("disable", feature)
+    assert not dst.exists() and cached.read_bytes() == localized
 
 
 def test_tool_package_adds_pins_and_forges_to_the_same_patches(rust_host, tool_package, release_package, tmp_path):
@@ -987,8 +1031,20 @@ def test_real_plaza_update_undo_pack(rust_host, tmp_path):
     shutil.copytree(packs, world.sd / "k3ee" / "packs")
     (world.sd / "cias").mkdir()
     shutil.copyfile(official, world.sd / "cias" / "update.cia")
-    assert forge_line(world.run("forge-install", "plaza"), "plaza") == "done"       # 정발판을 CIA로 설치한 뒤 새 버전
-    assert forge_line(world.run("forge-rollback", "plaza"), "plaza") == "ready"     # 정발판으로
+    assert forge_line(world.run("forge-install", "plaza"), "plaza") == "done"
+    assert forge_line(world.run("forge-rollback", "plaza"), "plaza") == "ready"
+    assert world.version(UPDATE) is None
+    from contextlib import ExitStack
+    from k3ee.pack import open_cia
+    world.set_title(UPDATE, 9216, "S")
+    romfs = world.console / "titles" / "S" / f"{UPDATE:016X}" / "romfs"
+    romfs.mkdir(exist_ok=True)
+    with ExitStack() as stack:
+        cia = open_cia(stack, official)
+        for content in cia.contents:
+            if content.level3:
+                offset, size = content.level3
+                (romfs / f"{content.index}.bin").write_bytes(cia.data[offset:offset + size])
     (world.sd / "cias" / "update.cia").unlink()                                      # 이제 정발 CIA 파일이 없는 사용자
     done = world.run("forge-install", "plaza")
     assert "되돌리기용 정발 v9216 파일을 SD에 만들어 둠" in done.stdout and world.version(UPDATE) == 14464
@@ -1087,7 +1143,7 @@ def test_owner_console_ticket_survives_the_real_plaza_update(rust_host, strict):
         copy = world.sd / "k3ee" / "tickets" / f"{UPDATE:016X}" / f"{ticket_id:016X}-{hashlib.sha256(owned[0]).hexdigest()[:8]}.tik"
         assert copy.read_bytes() == owned[0]
 
-        assert forge_line(world.run("forge-rollback", "plaza"), "plaza") == "ready" and world.version(UPDATE) == 9216
+        assert forge_line(world.run("forge-rollback", "plaza"), "plaza") == "ready" and world.version(UPDATE) is None
         assert console_tickets(world, UPDATE) == {ticket_id: owned[0]}
     finally:
         shutil.rmtree(root, ignore_errors=True)

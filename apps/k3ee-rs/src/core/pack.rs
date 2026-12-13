@@ -1,6 +1,6 @@
 //! 차이 팩(`*.k3k`, "K3EEPAK3"): 설치된 타이틀의 내용과 팩에 든 새 데이터로 목표 CIA를 본체에서 다시 만든다.
 //!
-//! 원본은 CIA 파일이 아니라 **설치된 타이틀의 RomFS**(본체가 풀어 준 바이트)다. 그래서 사용자의 CIA가 암호화돼 있든
+//! 설치본 또는 검증한 평문 CIA의 RomFS를 원본으로 쓴다. CIA가 암호화돼 있든
 //! 복호화돼 있든, 어디서 났든 본체에 설치만 되면 같은 원본이 된다. 만든 결과는 파일 전체 SHA-256이 팩에 적힌 값과
 //! 같을 때만 쓴다.
 //!
@@ -8,7 +8,7 @@
 //! 만드는 쪽은 scripts/build_pack.py다.
 
 use std::fs::File;
-use std::io::{Read, Write};
+use std::io::{BufReader, BufWriter, Read, Write};
 
 use super::pkg::Media;
 use super::sha256::{sha256, Sha256};
@@ -234,10 +234,12 @@ impl Pack {
         let mut pack = File::open(&self.path).map_err(|e| Fail::Msg(format!("팩 파일을 열 수 없습니다: {} ({e})", self.path)))?;
         let table = (HEAD + self.sources.len() * 0x18 + self.probes.len() * 0x30 + self.ops.len() * 0x10) as u64;
         std::io::Seek::seek(&mut pack, std::io::SeekFrom::Start(table)).map_err(|_| Fail::Msg("팩 파일을 읽지 못했습니다".into()))?;
-        let mut output = File::create(part).map_err(|e| Fail::Msg(format!("파일을 만들 수 없습니다: {part} ({e})")))?;
+        let mut pack = BufReader::with_capacity(65536, pack);
+        let output = File::create(part).map_err(|e| Fail::Msg(format!("파일을 만들 수 없습니다: {part} ({e})")))?;
         if util::fault() {
             fail!("파일을 쓰지 못했습니다(SD 카드 용량·상태 확인): {part} (시험)");
         }
+        let mut output = BufWriter::with_capacity(65536, output);
         let mut readers: Vec<Option<Box<dyn ContentReader>>> = (0..self.sources.len()).map(|_| None).collect();
         let mut buffer = util::chunk_buffer()?;
         buffer.resize(buffer.len().max(BLOCK_MAX), 0);

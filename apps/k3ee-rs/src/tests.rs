@@ -1227,6 +1227,8 @@ fn user_cia_is_found_by_content_and_installed() {
     put(&format!("{}/cias/아무 이름.cia", w.sd), &good);
     put(&format!("{}/cias/old/other.CIA", w.sd), &plain_cia(NNID, 2048, &[(0, b"old".to_vec())]));
     put(&format!("{}/cias/not-a-cia.cia", w.sd), b"hello");
+    put(&format!("{}/cias/한글.txt한글", w.sd), b"ignore");
+    put(&format!("{}/cias/k3ee-resources/자료.CIA", w.sd), &good);
     let (mut tool, mut plat) = w.tool("s");
     let wants = tool.missing(&tool.closure(0));
     let (found, missing) = tool.plan_titles(&wants, &Quiet);
@@ -1238,6 +1240,25 @@ fn user_cia_is_found_by_content_and_installed() {
     assert_eq!(status(&tool, "nnid"), Status::Off);
     enable(&mut tool, &mut plat, "nnid").unwrap();
     assert_eq!(status(&tool, "nnid"), Status::On);
+}
+
+#[test]
+fn prepared_cia_checks_size_before_install_and_hash_before_finish() {
+    for truncate in [true, false] {
+        let w = World::new();
+        let path = format!("{}/tested.cia", w.sd);
+        let mut data = plain_cia(UPDATE, 14464, &[(0, vec![7u8; 5000])]);
+        put(&path, &data);
+        let info = cia::probe(&path).unwrap();
+        let prepared = cia::Prepared::open(info, sha256(&data), &Quiet).unwrap();
+        if truncate { data.pop(); } else { *data.last_mut().unwrap() ^= 1; }
+        std::fs::write(&path, data).unwrap();
+        let mut plat = FakePlat::new(&w.console);
+        let target = cia::InstallTarget { media: Media::Sd, previous: None };
+        let err = prepared.install(&mut plat, &w.sd, target, &Quiet).unwrap_err();
+        assert!(err.text().contains(if truncate { "다시 읽을" } else { "검사 때와" }), "{}", err.text());
+        assert_eq!(plat.title_version(Media::Sd, UPDATE), None);
+    }
 }
 
 #[test]
@@ -1333,6 +1354,19 @@ fn make_pack(w: &World, source_rom: &[u8], target: &[u8]) -> String {
     path
 }
 
+fn source_cia(tid: u64, version: u16, rom: &[u8]) -> Vec<u8> {
+    let mut b = vec![0; 0x1200 + rom.len().next_multiple_of(512)];
+    b[0x100..0x104].copy_from_slice(b"NCCH");
+    b[0x1b0..0x1b4].copy_from_slice(&1u32.to_le_bytes());
+    let units = (b.len() / 512 - 1) as u32;
+    b[0x1b4..0x1b8].copy_from_slice(&units.to_le_bytes());
+    b[0x200..0x204].copy_from_slice(b"IVFC");
+    b[0x244..0x24c].copy_from_slice(&(rom.len() as u64).to_le_bytes());
+    b[0x24c..0x250].copy_from_slice(&12u32.to_le_bytes());
+    b[0x1200..0x1200+rom.len()].copy_from_slice(rom);
+    plain_cia(tid, version, &[(0, b)])
+}
+
 fn plaza_world() -> (World, Vec<u8>, Vec<u8>) {
     let w = World::new();
     let source_rom: Vec<u8> = (0..6000u32).map(|i| (i * 7 + i / 13) as u8).collect();
@@ -1341,7 +1375,7 @@ fn plaza_world() -> (World, Vec<u8>, Vec<u8>) {
     new_rom.extend_from_slice(&[0u8; 500]);
     let target = plain_cia(UPDATE, 14464, &[(0, new_rom)]);
     make_pack(&w, &source_rom, &target);
-    put(&format!("{}/cias/update-official.cia", w.sd), &plain_cia(UPDATE, 9216, &[(0, source_rom.clone())]));
+    put(&format!("{}/cias/update-official.cia", w.sd), &source_cia(UPDATE, 9216, &source_rom));
     put(&format!("{}/saves/system/00020278/meet.dat", w.console), b"plaza system save");
     put(&format!("{}/saves/extdata/00000278/user/a b.bin", w.console), &[5u8; 3000]);
     (w, source_rom, target)
@@ -1425,23 +1459,23 @@ fn forge_installs_from_any_matching_cia_and_rolls_back() {
     let plan = forge::plan(&mut tool, 0, &mut plat, &Quiet);
     assert!(plan.sources.is_empty() && plan.lines.iter().all(|l| l.contains("이미 설치됨")), "{:?}", plan.lines);
 
-    // 되돌리기: SD의 정발 CIA로
+    // 되돌리기: 설치 전에는 업데이트가 없었다
     let back = forge::rollback_plan(&mut tool, 0, &mut plat, &Quiet).unwrap();
     assert!(matches!(back.steps[0].1, forge::Revert::Remove | forge::Revert::Install(..)));
     forge::rollback(&mut tool, 0, &back, None, "undo", &mut plat, &Quiet).unwrap();
-    assert_eq!(plat.title_version(Media::Sd, UPDATE), Some(9216));
+    assert_eq!(plat.title_version(Media::Sd, UPDATE), None);
     assert_eq!(tool.state.forges[0].status, ForgeStatus::Ready);
 
-    // 정발 그대로면 되돌릴 것이 없다: 정발 CIA가 SD에 없어도 정발판을 지우지 않는다(2026-12-07)
+    // 원본 파일도 제거하면 다시 설치할 수 없다.
     std::fs::remove_file(format!("{}/cias/update-official.cia", w.sd)).unwrap();
     tool.state.cias = None;
     assert!(!forge::has_changes(&tool, 0));
     assert!(forge::rollback_plan(&mut tool, 0, &mut plat, &Quiet).unwrap().is_empty());
-    assert_eq!(plat.title_version(Media::Sd, UPDATE), Some(9216));
+    assert_eq!(plat.title_version(Media::Sd, UPDATE), None);
 
     let blocked = forge::plan(&mut tool, 0, &mut plat, &Quiet);
-    assert!(blocked.problems.iter().any(|p| p.contains("복원할 파일")));
-    assert_eq!(plat.title_version(Media::Sd, UPDATE), Some(9216));
+    assert!(blocked.problems.iter().any(|p| p.contains("CIA")));
+    assert_eq!(plat.title_version(Media::Sd, UPDATE), None);
 
     // 실제로 정발판이 설치되지 않은 경우에만, 정발 CIA가 없으면 설치 전의 부재 상태로 돌아간다
     let (w, _, _) = plaza_world();
@@ -1592,6 +1626,35 @@ fn plaza_restore_refuses_a_single_archive_before_changing_the_update() {
 }
 
 #[test]
+fn plaza_returns_to_the_pinned_file_set_even_when_extdata_was_absent() {
+    for empty in [false, true] {
+        let (w, _, _) = plaza_world();
+        let ext = format!("{}/saves/extdata/00000278", w.console);
+        let system = format!("{}/saves/system/00020278", w.console);
+        std::fs::rename(&ext, format!("{ext}.old")).unwrap();
+        if empty { std::fs::rename(&system, format!("{system}.old")).unwrap(); }
+        let (mut tool, mut plat) = w.tool("start");
+        forge_install(&w, &mut tool, &mut plat, &Quiet).unwrap();
+        let saved = forge::saved_before(&w.sd, &tool.pkg.forges[0]).unwrap();
+        let manifest = format!("{saved}/manifest.txt");
+        let original = get(&manifest);
+        assert_eq!(savebak::read_manifest(&saved).unwrap().baseline, Some((!empty, false)));
+        put(&format!("{ext}/meet_u001.dat"), b"new progress");
+        put(&format!("{system}/meet.dat"), b"new system");
+        let back = forge::rollback_plan(&mut tool, 0, &mut plat, &Quiet).unwrap();
+        put(&manifest, &[original.as_slice(), b"\n"].concat());
+        assert!(forge::rollback(&mut tool, 0, &back, None, "undo", &mut plat, &Quiet).is_err());
+        assert_eq!(plat.title_version(Media::Sd, UPDATE), Some(14464));
+        put(&manifest, &original);
+        forge::rollback(&mut tool, 0, &back, None, "undo", &mut plat, &Quiet).unwrap();
+        assert_eq!(get(&format!("{}/k3ee/save-backup/plaza/undo/extdata/meet_u001.dat", w.sd)), b"new progress");
+        assert!(!util::exists(&format!("{ext}/meet_u001.dat")));
+        assert_eq!(util::exists(&format!("{system}/meet.dat")), !empty);
+        if !empty { assert_eq!(get(&format!("{system}/meet.dat")), b"plaza system save"); }
+    }
+}
+
+#[test]
 fn migrated_plaza_save_is_kept_without_becoming_the_stock_restore_point() {
     for system_only in [false, true] {
         let (w, _) = owner_world(&[]);
@@ -1603,16 +1666,10 @@ fn migrated_plaza_save_is_kept_without_becoming_the_stock_restore_point() {
             put(&format!("{}/saves/extdata/00000278/meet_u001.dat", w.console), b"late save");
         }
         let (mut tool, mut plat) = w.tool("s");
-        forge_install(&w, &mut tool, &mut plat, &Quiet).unwrap();
-        let items = backups::list(&w.sd, &tool.pkg).unwrap();
-        assert_eq!(items.len(), 1);
-        let folder = items[0].path(&w.sd);
+        assert!(forge_install(&w, &mut tool, &mut plat, &Quiet).is_err());
+        assert_eq!(plat.title_version(Media::Sd, UPDATE), Some(9216));
         assert!(forge::saved_before(&w.sd, &tool.pkg.forges[0]).is_none());
-        let plan = forge::rollback_plan(&mut tool, 0, &mut plat, &Quiet).unwrap();
-        assert!(forge::rollback(&mut tool, 0, &plan, Some(&folder), "backup", &mut plat, &Quiet).is_err());
-        assert_eq!(plat.title_version(Media::Sd, UPDATE), Some(14464));
-        forge::rollback(&mut tool, 0, &plan, None, "20260104-000000", &mut plat, &Quiet).unwrap();
-        assert_eq!(backups::list(&w.sd, &tool.pkg).unwrap().len(), 2);
+        assert_eq!(backups::list(&w.sd, &tool.pkg).unwrap().len(), 1);
     }
 }
 
@@ -1636,7 +1693,7 @@ fn late_save_is_not_restored_by_hand_onto_the_stock_version() {
     assert_eq!(forge::manual_restore_problem(&tool, "plaza", &before).unwrap(), None);
     forge::restore_save(&tool, &set, &late, "20260105-000000", &mut plat, &Quiet).unwrap();
 
-    // 정발판으로 되돌린 뒤(세이브도 설치 전으로): 후기판 세이브는 거절하고, 본체의 세이브는 그대로다
+    // 정발판으로 되돌린 뒤(세이브도 설치 전으로): 후기판 세이브는 거절하고, 본체의 자동 지정다
     let plan = forge::rollback_plan(&mut tool, 0, &mut plat, &Quiet).unwrap();
     forge::rollback(&mut tool, 0, &plan, Some(&before), "20260106-000000", &mut plat, &Quiet).unwrap();
     assert_eq!(plat.title_version(Media::Sd, UPDATE), Some(9216));
@@ -1832,14 +1889,14 @@ fn same_numbered_purchased_ticket_stops_the_install_before_am() {
 
 #[test]
 fn title_without_tickets_keeps_only_what_it_needs() {
-    // 업데이트가 없던 본체: 설치하면 CIA의 티켓 하나, 정발 CIA로 되돌리면 그 CIA의 티켓 하나, 지우면 없음
+    // 업데이트가 없던 본체: 설치하면 CIA의 티켓 하나, 되돌리면 타이틀과 티켓 모두 없음
     let (w, _, _) = plaza_world();
     let (mut tool, mut plat) = w.tool("20260103-000000");
     forge_install(&w, &mut tool, &mut plat, &Quiet).unwrap();
     assert_eq!(w.ids(UPDATE), vec![0]);
     let back = forge::rollback_plan(&mut tool, 0, &mut plat, &Quiet).unwrap();
     forge::rollback(&mut tool, 0, &back, None, "u1", &mut plat, &Quiet).unwrap();
-    assert_eq!((plat.title_version(Media::Sd, UPDATE), w.ids(UPDATE)), (Some(9216), vec![0]));
+    assert_eq!((plat.title_version(Media::Sd, UPDATE), w.ids(UPDATE)), (None, vec![]));
 }
 
 #[test]
@@ -1940,7 +1997,7 @@ fn rollback_resumes_ticket_cleanup_with_the_stock_title_already_installed() {
     std::fs::remove_file(format!("{}/ticket-delete-fails", w.console)).unwrap();
     let (mut tool, mut plat) = w.tool("20260103-000002");
     let back = forge::rollback_plan(&mut tool, 0, &mut plat, &Quiet).unwrap();
-    assert_eq!(back.resume, Some(None));
+    assert!(matches!(back.resume, Some(Some(_))));
     assert!(matches!(back.steps[0].1, forge::Revert::Tickets(_)));
     forge::rollback(&mut tool, 0, &back, None, "20260103-000002", &mut plat, &Quiet).unwrap();
     assert_eq!(plat.title_version(Media::Sd, UPDATE), Some(9216));
@@ -2003,8 +2060,7 @@ fn failed_system_save_write_recovers_both_archives_and_can_be_retried() {
     assert!(!forge::has_changes(&tool, 0));
 }
 
-#[test]
-fn official_version_is_kept_on_sd_for_rollback_when_no_cia_is_there() {
+fn undo_world() -> (World, Vec<u8>, Vec<u8>) {
     let (w, source_rom) = owner_world(&[(ID_1, PERSONAL_1)]);
     // 되돌리기 팩: 설치된 정발판(콘텐츠 0)에서 정발 CIA 그 자체를 만든다
     let official = get(&format!("{}/cias/update-official.cia", w.sd));
@@ -2022,6 +2078,32 @@ fn official_version_is_kept_on_sd_for_rollback_when_no_cia_is_there() {
     let probes = [Probe { source: 0, index: 0, length: 64, offset: 16, sha: sha256(&source_rom[16..80]) }];
     put(&format!("{}/k3ee/packs/plaza-update-undo.k3k", w.sd), &pack::encode(UPDATE, 9216, Media::Sd, None, true, &official, &sources, &probes, &ops, &literals));
 
+    (w, source_rom, official)
+}
+
+#[test]
+fn unreadable_stock_requires_the_exact_verified_undo_cia() {
+    let (w, _, official) = undo_world();
+    let kept = forge::undo_path(&w.sd, UPDATE, 9216);
+    put(&format!("{}/deny-content/{UPDATE:016X}", w.console), b"");
+    let (mut tool, mut plat) = w.tool("start");
+    assert!(!forge::plan(&mut tool, 0, &mut plat, &Quiet).problems.is_empty());
+    let mut damaged = official.clone();
+    *damaged.last_mut().unwrap() ^= 1;
+    put(&kept, &damaged);
+    assert!(forge_install(&w, &mut tool, &mut plat, &Quiet).is_err());
+    assert_eq!(plat.title_version(Media::Sd, UPDATE), Some(9216));
+    put(&kept, &official);
+    forge_install(&w, &mut tool, &mut plat, &Quiet).unwrap();
+    let back = forge::rollback_plan(&mut tool, 0, &mut plat, &Quiet).unwrap();
+    forge::rollback(&mut tool, 0, &back, None, "undo", &mut plat, &Quiet).unwrap();
+    assert_eq!(plat.title_version(Media::Sd, UPDATE), Some(9216));
+    assert_eq!(w.tickets(UPDATE), vec![(ID_1, PERSONAL_1.to_vec())]);
+}
+
+#[test]
+fn official_version_is_kept_on_sd_for_rollback_when_no_cia_is_there() {
+    let (w, source_rom, official) = undo_world();
     let (mut tool, mut plat) = w.tool("20260103-000000");
     assert_eq!(tool.state.forges[0].status, ForgeStatus::Ready, "되돌리기 팩은 설치 팩으로 치지 않는다");
     let plan = forge::plan(&mut tool, 0, &mut plat, &Quiet);
@@ -2126,24 +2208,24 @@ fn material_from_another_region_is_named_and_used_whether_installed_or_given_as_
     put(&format!("{}/titles/S/{JPN_UPDATE:016X}/romfs/0.bin", w.console), &jpn_rom);
     let plan = forge::plan(&mut tool, 0, &mut plat, &Quiet);
     assert!(plan.problems.is_empty() && plan.sources.is_empty(), "{:?}", plan.problems);
-    assert!(plan.lines.iter().any(|l| l.contains("일본판 광장 업데이트 v14464") && l.contains("지워도 됩니다")), "{:?}", plan.lines);
+    assert!(plan.lines.iter().any(|l| l.contains("일본판 광장 업데이트 v14464") && l.contains("만드는 데만")), "{:?}", plan.lines);
     forge::install(&mut tool, 0, &plan, "20260103-000000", &mut plat, &Quiet).unwrap();
     assert_eq!(plat.title_version(Media::Sd, UPDATE), Some(14464));
     assert_eq!(get(&format!("{}/titles/S/{UPDATE:016X}/romfs/0.bin", w.console)), target);
     assert_eq!(plat.title_version(Media::Sd, JPN_UPDATE), Some(14464));
 
-    // 5. 설치돼 있지 않고 CIA 파일로 있다: 먼저 설치해서 쓴다
+    // 5. 설치돼 있지 않고 CIA 파일로 있다: 설치 없이 직접 읽는다
     let (w, jpn_rom, kor_rom, target) = borrowed_world();
-    put(&format!("{}/cias/any name.cia", w.sd), &plain_cia(JPN_UPDATE, 14464, &[(0, jpn_rom)]));
+    put(&format!("{}/cias/any name.cia", w.sd), &source_cia(JPN_UPDATE, 14464, &jpn_rom));
     put(&format!("{}/cias/official.cia", w.sd), &plain_cia(UPDATE, 9216, &[(0, kor_rom)]));
     let (mut tool, mut plat) = w.tool("20260103-000000");
     let plan = forge::plan(&mut tool, 0, &mut plat, &Quiet);
     assert!(plan.problems.is_empty() && plan.sources.len() == 1, "{:?}", plan.problems);
-    assert!(plan.lines.iter().any(|l| l.contains("일본판 광장 업데이트 v14464: SD의 CIA로 먼저 설치")), "{:?}", plan.lines);
+    assert!(plan.lines.iter().any(|l| l.contains("일본판 광장 업데이트 v14464: SD의 CIA에서 직접 읽기")), "{:?}", plan.lines);
     let logs = Logs::default();
     forge::install(&mut tool, 0, &plan, "20260103-000000", &mut plat, &logs).unwrap();
     assert_eq!(get(&format!("{}/titles/S/{UPDATE:016X}/romfs/0.bin", w.console)), target);
-    assert!(logs.0.borrow().iter().any(|l| l.contains("설치: 원본 일본판 광장 업데이트 v14464")), "{:?}", logs.0.borrow());
+    assert_eq!(plat.title_version(Media::Sd, JPN_UPDATE), None);
     // 되돌리기는 정발판으로(재료와 무관)
     let back = forge::rollback_plan(&mut tool, 0, &mut plat, &Quiet).unwrap();
     forge::rollback(&mut tool, 0, &back, None, "u", &mut plat, &Quiet).unwrap();
@@ -2153,7 +2235,7 @@ fn material_from_another_region_is_named_and_used_whether_installed_or_given_as_
 #[test]
 fn imported_material_keeps_the_existing_foreign_title_even_with_an_install_file() {
     let (w, jpn_rom, _, _) = borrowed_world();
-    put(&format!("{}/cias/jpn.cia", w.sd), &plain_cia(JPN_UPDATE, 14464, &[(0, jpn_rom.clone())]));
+    put(&format!("{}/cias/jpn.cia", w.sd), &source_cia(JPN_UPDATE, 14464, &jpn_rom));
     let (mut tool, mut plat) = w.tool("20260103-000000");
     let old_plan = forge::plan(&mut tool, 0, &mut plat, &Quiet);
     assert!(old_plan.problems.is_empty() && old_plan.sources.len() == 1);
@@ -2161,9 +2243,8 @@ fn imported_material_keeps_the_existing_foreign_title_even_with_an_install_file(
     let path = format!("{}/titles/S/{JPN_UPDATE:016X}/romfs/0.bin", w.console);
     put(&path, &jpn_rom);
     let plan = forge::plan(&mut tool, 0, &mut plat, &Quiet);
-    assert!(plan.problems[0].contains("다른 버전(v14432)") && plan.sources.is_empty());
-    let error = forge::install(&mut tool, 0, &old_plan, "20260103-000001", &mut plat, &Quiet).unwrap_err();
-    assert!(error.text().contains("기존 타이틀"), "{}", error.text());
+    assert!(plan.problems.is_empty() && plan.sources.len() == 1);
+    forge::install(&mut tool, 0, &old_plan, "20260103-000001", &mut plat, &Quiet).unwrap();
     assert_eq!(plat.title_version(Media::Sd, JPN_UPDATE), Some(14432));
     assert_eq!(get(&path), jpn_rom);
 }
@@ -3355,12 +3436,29 @@ fn two_item_world() -> World {
     new_rom.extend_from_slice(&source_rom[1000..4000]);
     new_rom.extend_from_slice(&[1u8; 300]);
     make_pack_for(&w, DLC, 0, 32, "plaza-dlc", &source_rom, &plain_cia(DLC, 32, &[(0, new_rom)]));
-    put(&format!("{}/cias/dlc-official.cia", w.sd), &plain_cia(DLC, 0, &[(0, source_rom.clone())]));
+    put(&format!("{}/cias/dlc-official.cia", w.sd), &source_cia(DLC, 0, &source_rom));
     w.title(Media::Sd, DLC, 0);
     put(&format!("{}/titles/S/{DLC:016X}/romfs/0.bin", w.console), &source_rom);
     w.ticket(DLC, 5, &numbered_ticket(DLC, 5, 0x44));
     w
 }
+
+#[test]
+fn damaged_second_target_stops_before_the_first_install() {
+    let w = two_item_world();
+    let (mut tool, mut plat) = w.tool("start");
+    let plan = forge::plan(&mut tool, 0, &mut plat, &Quiet);
+    assert!(plan.problems.is_empty());
+    let path = format!("{}/k3ee/packs/plaza-dlc.k3k", w.sd);
+    let mut file = get(&path);
+    *file.last_mut().unwrap() ^= 1;
+    put(&path, &file);
+    assert!(forge::install(&mut tool, 0, &plan, "start", &mut plat, &Quiet).is_err());
+    assert_eq!(plat.title_version(Media::Sd, UPDATE), Some(9216));
+    assert_eq!(plat.title_version(Media::Sd, DLC), Some(0));
+    assert_eq!(w.tickets(UPDATE), vec![(ID_1, PERSONAL_1.to_vec())]);
+}
+
 
 struct CutWorld {
     name: &'static str,
@@ -3485,7 +3583,7 @@ fn power_cut_anywhere_in_the_rollback_can_be_finished_without_losing_progress() 
                 put(&format!("{}/saves/system/00020278/meet.dat", w.console), b"late progress");
                 put(&format!("{}/saves/extdata/00000278/meet_u000.dat", w.console), &[7u8; 900]);
                 let late = console(&w, world.tids).saves;
-                let want = if with_save { &start.saves } else { &late };
+                let want = &start.saves;
                 let saved = forge::saved_before(&w.sd, &Package::load(&w.pkg).unwrap().forges[0]).expect("설치 전 세이브가 지정돼 있어야 한다");
                 let done = cut_power(n, || finish_rollback(&w, "20260106-000000", with_save));
                 if let Some(result) = done {
@@ -3494,7 +3592,7 @@ fn power_cut_anywhere_in_the_rollback_can_be_finished_without_losing_progress() 
                     break;
                 }
                 points += 1;
-                let at = format!("{}, 되돌리기({}) {n}번째 지점에서 끊김", world.name, if with_save { "세이브도" } else { "세이브는 그대로" });
+                let at = format!("{}, 되돌리기({}) {n}번째 지점에서 끊김", world.name, if with_save { "세이브도" } else { "자동 지정" });
                 if let Err(e) = purchased_tickets_kept(&w, &start) {
                     bad.push(format!("{at}: {e}"));
                 }
@@ -3511,7 +3609,7 @@ fn power_cut_anywhere_in_the_rollback_can_be_finished_without_losing_progress() 
                 if let Err(e) = settled(&console(&w, world.tids), &baseline, &start, want) {
                     bad.push(format!("{at}: 다시 한 뒤 {e}"));
                 }
-                if with_save && !save_backed_up(&w, &late) {
+                if !save_backed_up(&w, &late) {
                     bad.push(format!("{at}: 후기판 진행의 백업이 남지 않았다"));
                 }
             }
@@ -3956,7 +4054,7 @@ fn a_failed_write_anywhere_in_the_rollback_can_be_retried_without_losing_progres
                 put(&format!("{}/saves/system/00020278/meet.dat", w.console), b"late progress");
                 put(&format!("{}/saves/extdata/00000278/meet_u000.dat", w.console), &[7u8; 900]);
                 let late = console(&w, world.tids).saves;
-                let want = if with_save { &start.saves } else { &late };
+                let want = &start.saves;
                 let saved = forge::saved_before(&w.sd, &Package::load(&w.pkg).unwrap().forges[0]).expect("설치 전 세이브가 지정돼 있어야 한다");
                 let (mut tool, mut plat) = w.tool("20260106-000000");
                 let (result, hit) = fail_write(n, || rollback_with(&w, &mut tool, &mut plat, "20260106-000000", with_save));
@@ -3968,7 +4066,7 @@ fn a_failed_write_anywhere_in_the_rollback_can_be_retried_without_losing_progres
                 let at = format!(
                     "{}, 되돌리기({}) {n}번째 쓰기 실패 → {}",
                     world.name,
-                    if with_save { "세이브도" } else { "세이브는 그대로" },
+                    if with_save { "세이브도" } else { "자동 지정" },
                     if reopen { "도구를 다시 열어 다시 함" } else { "같은 도구로 다시 함" }
                 );
                 if let Err(e) = purchased_tickets_kept(&w, &start) {
@@ -4002,7 +4100,7 @@ fn a_failed_write_anywhere_in_the_rollback_can_be_retried_without_losing_progres
                 if let Err(e) = settled(&console(&w, world.tids), &baseline, &start, want) {
                     bad.push(format!("{at}: 다시 한 뒤 {e}"));
                 }
-                if with_save && !save_backed_up(&w, &late) {
+                if !save_backed_up(&w, &late) {
                     bad.push(format!("{at}: 후기판 진행의 백업이 남지 않았다"));
                 }
             }
@@ -4140,7 +4238,7 @@ fn sd_card_pulled_anywhere_in_the_install_or_rollback_loses_nothing() {
                 put(&format!("{}/saves/system/00020278/meet.dat", w.console), b"late progress");
                 put(&format!("{}/saves/extdata/00000278/meet_u000.dat", w.console), &[7u8; 900]);
                 let late = console(&w, world.tids).saves;
-                let want = if with_save { &start.saves } else { &late };
+                let want = &start.saves;
                 let saved = forge::saved_before(&w.sd, &Package::load(&w.pkg).unwrap().forges[0]).expect("설치 전 세이브가 지정돼 있어야 한다");
                 let (mut tool, mut plat) = w.tool("20260106-000000");
                 let (result, hit) = fail_from(n, true, || rollback_with(&w, &mut tool, &mut plat, "20260106-000000", with_save));
@@ -4150,7 +4248,7 @@ fn sd_card_pulled_anywhere_in_the_install_or_rollback_loses_nothing() {
                     break;
                 }
                 points += 1;
-                let at = format!("{}, 되돌리기({}) {n}번째 지점에서 SD가 빠짐", world.name, if with_save { "세이브도" } else { "세이브는 그대로" });
+                let at = format!("{}, 되돌리기({}) {n}번째 지점에서 SD가 빠짐", world.name, if with_save { "세이브도" } else { "자동 지정" });
                 if let Err(e) = purchased_tickets_kept(&w, &start) {
                     bad.push(format!("{at}: {e}"));
                 }
@@ -4167,7 +4265,7 @@ fn sd_card_pulled_anywhere_in_the_install_or_rollback_loses_nothing() {
                 if let Err(e) = settled(&console(&w, world.tids), &baseline, &start, want) {
                     bad.push(format!("{at}: 다시 한 뒤 {e}"));
                 }
-                if with_save && !save_backed_up(&w, &late) {
+                if !save_backed_up(&w, &late) {
                     bad.push(format!("{at}: 후기판 진행의 백업이 남지 않았다"));
                 }
             }

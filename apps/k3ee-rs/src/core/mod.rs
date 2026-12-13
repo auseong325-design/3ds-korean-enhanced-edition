@@ -4,6 +4,7 @@ pub mod backups;
 pub mod blz; // 코드(ExeFS .code) 압축 풀기: code.bps를 넣기 전에 설치된 코드를 확인한다
 pub mod cdn; // 닌텐도 서버에서 시스템 타이틀 받기(받기는 SD에만 쓰고, 설치는 그 뒤에 따로)
 pub mod cia;
+mod cia_resource;
 pub mod feature;
 pub mod forge;
 pub mod home;

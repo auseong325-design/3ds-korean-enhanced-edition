@@ -117,6 +117,13 @@ impl Report for Progress {
     fn step(&self, text: &str) {
         if let Ok(mut texts) = self.texts.lock() {
             if texts.step != text {
+                let elapsed = now().saturating_sub(self.numbers().2);
+                if elapsed >= 1000 && !texts.step.is_empty() {
+                    let previous = std::mem::take(&mut texts.step);
+                    if let Some(file) = texts.file.as_mut() {
+                        let _ = writeln!(file, "단계 {elapsed} ms  {previous}");
+                    }
+                }
                 texts.step.clear();
                 texts.step.push_str(text);
                 self.set(|n| n.2 = now());
@@ -153,6 +160,7 @@ pub fn run<R>(progress: &Progress, job: impl FnOnce() -> R, mut idle: impl FnMut
         let finished = &progress.finished;
         let mut boxed: Job = Some(Box::new(move || {
             *slot = Some(job());
+            progress.step("");
             finished.store(true, Ordering::Release);
         }));
         let arg = (&mut boxed as *mut Job).cast::<c_void>();
