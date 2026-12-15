@@ -22,6 +22,7 @@ use crate::fail;
 use crate::plat::Plat;
 
 pub const MANIFEST_NAME: &str = ".k3ee-manifest.json";
+pub(super) mod olv;
 pub const BASE_SUFFIX: &str = ".before-k3ee";
 
 pub const HAZ_BPS: u32 = 1; // code.bps·code.ups: Luma 로더가 멈출 수 있다
@@ -689,9 +690,16 @@ fn apply_code(env: &Env, pkg: &Package, m: &Module, dir: &str, want: u32, man: &
             *conflicts += 1;
             return Ok(());
         };
-        foreign = base;
-        foreign_is_current = false;
-        foreign_is_base = true;
+        // 다른 앱이 접속처를 바꾼 뒤 보관본만 예전 것일 수 있다. 현재 병합본과
+        // 맞지 않는 미버스 사본으로 접속처를 되살리지 않는다.
+        if let Some(live) = current.as_ref().filter(|c| m.name == "olv" && olv::opposite_routes(c, &base)) {
+            foreign = live.without(&all);
+            foreign_is_current = foreign.list == live.list;
+        } else {
+            foreign = base;
+            foreign_is_current = false;
+            foreign_is_base = true;
+        }
     }
     // 기록이 지금 파일과 맞지 않아도(병합본을 쓰고 기록하기 전에 꺼졌다) 남의 부분이 보관본과 레코드까지 같으면 보관본을 쓴다:
     // 끌 때 다시 직렬화한 것이 아니라 보관해 둔 파일을 바이트 그대로 되돌린다
@@ -1194,6 +1202,10 @@ fn apply_files(env: &Env, pkg: &Package, m: &Module, dir: &str, want_files: bool
 /// 모듈을 원하는 구성(켤 조각, 파일을 올릴지)으로 맞춘다. 충돌 수를 돌려준다.
 /// `check`는 code.bps를 낼 수 있는 모듈에서 설치된 코드를 확인한 결과다(`code_check`. 끄는 길은 `CodeCheck::Unchecked`).
 pub fn apply(env: &Env, pkg: &Package, module: usize, want_frags: u32, want_files: bool, keep_launch: bool, check: CodeCheck, report: &dyn Report) -> Res<u32> {
+    with_busy(env, pkg, module, report, || apply_marked(env, pkg, module, want_frags, want_files, keep_launch, check, report))
+}
+
+fn with_busy<T>(env: &Env, pkg: &Package, module: usize, report: &dyn Report, write: impl FnOnce() -> Res<T>) -> Res<T> {
     recover(env, pkg, report)?;
     // 고치는 동안 표식을 둔다. 내용(모듈 이름)은 복구가 볼 폴더를 줄이는 데만 쓰므로 다시 읽어 확인하지 않는다
     let busy = busy_path(env);
@@ -1209,7 +1221,7 @@ pub fn apply(env: &Env, pkg: &Package, module: usize, want_frags: u32, want_file
     }
     // 실패하면 표식을 남긴다: 다음 실행이 그 폴더를 한 번 훑는다. 바꿔 쓴 뒤 옛 파일을 치우지 못했을 때도 남긴다
     let stale = util::stale_count();
-    let conflicts = apply_marked(env, pkg, module, want_frags, want_files, keep_launch, check, report)?;
+    let conflicts = write()?;
     if util::stale_count() == stale {
         util::remove_file(&busy)?;
     }

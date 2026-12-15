@@ -453,7 +453,7 @@ apps/k3ee-rs/
 ```
 
 - 코어는 `Plat`·`Report` 두 약속만 보고 일한다. 같은 코드가 PC에서 `cargo test`와 pytest로 돌고, 본체에서는 `n3ds::plat`이 AM·FS로 채운다.
-- 외부 크레이트는 `miniz_oxide`(팩의 zlib 풀기) 하나다. 3DS용 Rust 래퍼 크레이트는 쓰지 않고 필요한 libctru 호출만 `shim.c`로 감쌌다.
+- 외부 크레이트는 `miniz_oxide`(팩의 zlib 풀기)와 `serde_json`([미버스 손보기](TESTING.md#t98)에서 SD에 있는 BadgeCade 설정 읽기)이다. 필요한 libctru 호출만 `shim.c`로 감쌌다.
 - 빌드: `armv6k-nintendo-3ds` 대상, 고정한 야간 컴파일러(`apps/k3ee-rs/rust-toolchain.toml`, `configs/tools.lock.json`의 `rust-3ds`),
   `-Z build-std=std,panic_abort`, 링크는 devkitARM. 모두 WSL Ubuntu에서 한다.
 

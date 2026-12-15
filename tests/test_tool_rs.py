@@ -575,6 +575,85 @@ def foreign_ips(seed: int) -> bytes:
     return make_ips(old, bytes(new))
 
 
+def test_miiverse_gallery_repair(rust_host, tool_package, tmp_path):
+    """켜짐·모호한 설정은 보호하고, 끄다 남은 주소와 보관본만 복원한다."""
+    meta = module_meta(ROOT / "modules/olv")
+    tid = meta["title_id"]
+    code = (find_extracted(tid, meta["version"]) / "exefs/code.bin").read_bytes()
+    stock = b"https://discovery.olv.nintendo.net/v1/endpoint\0"
+    assert code.count(stock) == 1
+    offset = code.index(stock)
+    assert offset == 0x5748C
+    gallery = b"https://olv.badgecade.com/v1/endpoint".ljust(len(stock), b"\0")
+    normal = b"https://discovery.olv.pretendo.cc/v1/endpoint".ljust(len(stock), b"\0")
+
+    def patch(url, *, restored=False):
+        # 다른 패치의 레코드를 앞뒤에 둔다. 실제 외부 패치를 가져오지 않는다.
+        first = b"\x00\x01\x00\x00\x01A"
+        last = b"\x00\x02\x00\x00\x01B"
+        record = offset.to_bytes(3, "big") + len(url).to_bytes(2, "big") + url
+        return b"PATCH" + first + (last + record if restored else record + last) + b"EOF"
+
+    w = World(rust_host, tmp_path, tool_package)
+    for entry in index_titles(tool_package)[0]:
+        w.set_title(*entry)
+    path = w.sd / "luma/titles" / tid / "code.ips"
+    base = path.with_suffix(".ips.before-k3ee")
+    path.parent.mkdir(parents=True)
+    path.write_bytes(patch(gallery))
+    w.run("enable", "miiverse")
+    merged = path.read_bytes()
+    assert merged.endswith(patch(gallery)[5:])
+    folder = w.sd / "3ds/BadgeCade"
+    folder.mkdir(parents=True)
+    (folder / "proxyless-off").touch()
+    state = folder / "state.json"
+    state.write_text(json.dumps(dict(proxyless_optin=False, setup_done=True, fixes={})))
+    setup = folder / "setup-saved.json"
+    target = "/" + path.relative_to(w.sd).as_posix()
+    ops = [dict(type=op, path=target, records=[dict(addr=offset, data=data.hex())])
+           for op, data in [("ips_remove", gallery), ("ips_add", normal)]]
+
+    def save():
+        setup.write_text(json.dumps(dict(fixes=[dict(id="proxyless-miiverse", remove=ops)])))
+
+    save()
+    unchanged = w.tree()
+    active = folder / "proxyless"
+    active.touch()
+    w.run("repair")
+    assert w.tree() == unchanged
+    active.unlink()
+    ops[1]["records"][0]["addr"] = offset - 1
+    save()
+    w.run("repair")
+    assert w.tree() == unchanged
+    ops[1]["records"][0]["addr"] = offset
+    save()
+    w.run("repair", options=("--stamp", "fix"))
+    assert (w.sd / "k3ee/backup/fix" / path.relative_to(w.sd)).read_bytes() == merged
+    # 철회 자료는 주소 끝에 추가되므로 앞뒤의 외부 레코드는 원래 순서로 남는다.
+    expected = patch(normal, restored=True)
+    assert base.read_bytes() == expected
+    assert path.read_bytes() == merged.removesuffix(patch(gallery)[5:]) + expected[5:]
+    fixed = w.tree()
+    base.write_bytes(patch(gallery))
+    w.run("repair", options=("--stamp", "base"))
+    after = w.tree()
+    # World.tree에는 백업의 luma 폴더도 들어간다. 새 백업 세 파일만 더 생겨야 한다.
+    backup = w.sd / "k3ee/backup/base"
+    assert after.keys() - fixed.keys() == {
+        (backup / p.relative_to(w.sd)).relative_to(w.sd).as_posix()
+        for p in (path, base, path.parent / ".k3ee-manifest.json")
+    }
+    assert (backup / base.relative_to(w.sd)).read_bytes() == patch(gallery)
+    assert all(after[name] == digest for name, digest in fixed.items())
+    w.run("repair", options=("--stamp", "again"))
+    assert w.tree() == after
+    w.run("disable", "miiverse")
+    assert path.read_bytes() == expected
+
+
 def test_same_files_as_the_c_manager(rust_host, c_host, release_package, tmp_path):
     """설치본 패치 묶음의 기능을 모두 켜고·하나 끄고·모두 껐을 때, SD의 luma 폴더가 C 관리 앱이 만든 것과 파일 하나까지 같다."""
     titles, features = index_titles(release_package)

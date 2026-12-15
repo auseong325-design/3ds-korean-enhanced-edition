@@ -685,6 +685,20 @@ impl Tool {
             }
         }
         if result.is_ok() {
+            // 한글 조각은 정상이어도 다른 앱의 미버스 접속처 전환만 어긋날 수 있다.
+            if let Some((i, feature)) = self.pkg.features.iter().enumerate().find(|(_, f)| f.id == "miiverse") {
+                let st = &self.state.feats[i];
+                if st.status == Status::On && !st.held && !st.parked {
+                    if let Some(part) = feature.parts.iter().find(|p| self.pkg.modules[p.module].name == "olv") {
+                        let module = part.module;
+                        check_cancel(report)?;
+                        if luma::olv::repair(&self.env, &self.pkg, module, report)? {
+                            self.scan_module(module, false, report)?;
+                            self.evaluate_all();
+                        }
+                    }
+                }
+            }
             // 손보기는 설치한 타이틀을 자동으로 바꾸지 않는다. 별도 확인이 필요한 광장으로 안내한다.
             for (forge, st) in self.pkg.forges.iter().zip(&self.state.forges) {
                 if forge.save.as_deref() == Some("plaza") && st.status == super::forge::ForgeStatus::Partial {

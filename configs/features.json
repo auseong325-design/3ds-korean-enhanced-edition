@@ -54,7 +54,7 @@
       "id": "miiverse",
       "label": "미버스",
       "summary": "HOME 메뉴의 미버스와 본체 설정의 Miiverse 사용 제한을 되살리고, 관련 애플릿을 한국어로 띄웁니다.",
-      "note": "접속에는 Nimbus와 연결된 PNID가 필요합니다. Nimbus의 미버스 패치와는 자동으로 병합합니다.",
+      "note": "Nimbus와 연결된 PNID가 필요합니다. 배지 갤러리만 열리면 BadgeCade에서 Pretendo와 BadgeCade Off를 선택해 재시작한 뒤 손보기를 실행하세요.",
       "recommended": true,
       "requires": ["nnid"],
       "parts": [

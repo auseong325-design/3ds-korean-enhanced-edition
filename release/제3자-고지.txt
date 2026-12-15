@@ -60,6 +60,12 @@ Noto Sans KR을 굵기 500으로 고정하고 글자를 줄여 다시 만든 글
 - adler2 2.0.1
   0BSD, MIT, Apache-2.0 가운데 0BSD를 따릅니다. Copyright (C) Jonas Schievink
 
+- serde_json 1.0.157, serde_core 1.0.230, itoa 1.0.19, zmij 1.0.23
+  MIT 라이선스를 따릅니다. https://crates.io/crates/serde_json
+
+- memchr 2.8.4
+  Unlicense와 MIT 가운데 MIT를 따릅니다. Copyright (c) 2015 Andrew Gallant
+
 
 3. 닌텐도 소프트웨어
 --------------------
@@ -70,7 +76,7 @@ The Pokémon Company, Nintendo, Creatures Inc., GAME FREAK inc.에 있습니다.
 
 
 -----------------------------------------------------------------------
-MIT License (Rust 표준 라이브러리)
+MIT License (Rust 표준 라이브러리, serde_json, serde_core, itoa, zmij, memchr)
 -----------------------------------------------------------------------
 
 Permission is hereby granted, free of charge, to any
