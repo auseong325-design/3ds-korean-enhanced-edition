@@ -425,7 +425,54 @@ OPT_STOCK_BADGE equ 1       ; 1: 배지 데이터의 NNID 검사를 순정 그�
 ; 일본 0x134600, 미국 0x153500, 유럽 0x153600, (호주 없음), 중국 0x153800, 한국 0x153700, 대만 0x153900.
 .org 0x00200B24
   .if OPT_BADGE_ARCADE == 1
-    .word 0x00153500
+    .include "badge-target.s"
+    .word BADGE_USA_LOW
+
+; B1의 지역 분기를 같은 함수 안의 원래 리터럴 표 조회로 줄여 B2 자리를 확보한다.
+; 3(호주)과 범위 밖은 0, 4~6은 호주 칸이 없는 표에서 하나 앞 칸이다.
+.org 0x00200AA0
+.area 0x74
+    push {r4, lr}
+    bl 0x002320BC
+    cmp r0, #7
+    movhs r0, #3
+    cmp r0, #3
+    subhi r0, r0, #1
+    adr r1, BadgeRegions
+    ldrne r0, [r1, r0, lsl #2]
+    moveq r0, #0
+    movne r1, #BADGE_USA_BASE
+    moveq r1, #0
+    pop {r4, pc}
+
+; B2. 캐시 조회 뒤 HOME의 실행 정보에 약관 판을 옮길 때만 미국판 1.3을 1.0으로 맞춘다.
+; 동의 필요 플래그 검사·본체 동의 기록·SMDH는 그대로 둔다. 복귀 직후 cmp가 플래그를 갱신한다.
+BadgeAgreement:
+    ldrh r0, [r5, #0x2C]
+    push {r1, r12}
+    sub r12, r0, #0x100
+    cmp r12, #3
+    bne BadgeAgreementDone
+    ldr r12, [r4, #8]
+    ldr r1, [BadgeRegions+4]
+    cmp r12, r1
+    bne BadgeAgreementDone
+    ldr r12, [r4, #12]
+    cmp r12, #BADGE_USA_BASE
+    ldrne r1, =BADGE_USA_UPDATE
+    cmpne r12, r1
+    moveq r0, #0x100
+BadgeAgreementDone:
+    pop {r1, r12}
+    b 0x002207A4
+    .pool
+.endarea
+.org 0x00200B14
+BadgeRegions:
+    .org 0x00200B18
+    .word BADGE_USA_LOW
+.org 0x002207A0
+    b BadgeAgreement
   .elseif OPT_BADGE_ARCADE == 2
     .word 0x00153600
   .else

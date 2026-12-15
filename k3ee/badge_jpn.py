@@ -34,11 +34,11 @@ TAIL = re.compile(r"(?:<(?:0|2)\.\d+(?::[0-9A-F]*)?>)+$")
 DECOR = re.compile(r"<0\.\d+(?::[0-9A-F]*)?>")
 FORMAT = re.compile(r"%%|%[-+0-9.#]*(?:ll?|z)?[adiufseEgGxXcpo]")
 STYLE = ("<0.2:", "<0.3:", "<2.0:", "<3.1:")
-# 미국판 그리기(badge_pics.LAYOUT)를 일본판 region_common 레이아웃에 그대로 쓰는 묶음. 판 크기가 다른 MgCrBonusStart·MgCrShutter와
+# 미국판 그리기(badge_pics.LAYOUT)를 일본판 region_common 레이아웃에 그대로 쓰는 묶음. 판 크기가 다른 MgCrStart·MgCrBonusStart·MgCrShutter와
 # 바탕이 다른 MgPostBtnPost는 badge_jpn_pics.LAYOUTS·US_LAYOUT_TEXTURES가 한다.
 COMMON_LAYOUTS = (
     "CmnBoardIcon", "MgCrBonusResultTitle", "MgCrBtnSlotStart", "MgCrEftGetLotWin",
-    "MgCrEftGetPrize", "MgCrRsltSignD", "MgCrStart",
+    "MgCrEftGetPrize", "MgCrRsltSignD",
 )
 COMMON_MODELS = {"CrObSeal2Day", "CrObSealFinishedFourAM", "CrObSealNew", "CrSt"}
 US_UPDATE_VERSION = 5136          # 대화 그림·게시 단추·경품 이름을 옮겨 올 미국판 업데이트(modules/badge-arcade와 같은 판)
@@ -127,7 +127,7 @@ def _pictures(romfs: Path) -> dict[str, bytes]:
             filename = f"{name}.bch.szs"
             original = shutter if name == "CrSt" else stock_common / "model" / filename
             shutil.copyfile(original, models / filename)
-        for name in localize_models(common, shutter, stock_common / "model", daily_sticker=daily, names=COMMON_MODELS):
+        for name in localize_models(common, shutter, daily_sticker=daily, names=COMMON_MODELS):
             filename = f"{name}.bch.szs"
             files[f"region_common/model/{filename}"] = (models / filename).read_bytes()
         shutil.copyfile(stock_common / "model" / "PtOb.bch.szs", models / "PtOb.bch.szs")

@@ -129,6 +129,7 @@
     {"id": "0004000000141200", "region": "eur", "kind": "eshop-app", "name": "Nintendo Anime Channel", "input_version": 16, "source": "owner CIA (2026-11-29)", "cdn": false, "missing_in_kor": true},
     {"id": "0004000000034700", "region": "jpn", "kind": "eshop-app", "name": "Itsunoma TV (いつの間にテレビ)", "input_version": 3072, "source": "owner CIA (2026-11-29)", "cdn": false, "missing_in_kor": true},
 
+    {"id": "000400000FD3EF00", "region": "common", "kind": "homebrew", "name": "k3ee Rust tool", "unique_id": "0xFD3EF", "note": "Rust 본체 도구의 별도 설치형. 이 프로젝트에서 정한 비소매 ID. 기존 C 관리 앱과 구분한다.", "cdn": false},
     {"id": "000400000FD3EE00", "region": "common", "kind": "homebrew", "name": "k3ee manager (installed dev build)", "unique_id": "0xFD3EE", "note": "이 프로젝트가 정한 ID(닌텐도 타이틀 아님). 관리 앱 설치형 CIA(SD). 고유 ID는 순정 NS(0x111454)가 소매용 판단에서 빼는 0xF8000~0xFEFFF 안에서 골랐고, 이 파일·소유자 NAND 사본·풀어 둔 원본·격리 에뮬레이터의 모든 타이틀과 고유 ID가 겹치지 않는다(k3ee/manager_cia.check_title_id, 2026-11-30). 다른 홈브류와의 충돌은 인터넷 목록 대조를 하지 않아 확인하지 않았다(docs/MANAGER.md 10절)"}
   ],
   "groups": {

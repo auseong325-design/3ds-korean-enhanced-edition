@@ -45,47 +45,55 @@ fn word(b: &[u8], n: usize) -> u64 {
 }
 
 impl Region {
-    fn read(&mut self, pos: u64, buf: &mut [u8]) -> Option<()> {
-        (self.read_at(pos, buf).ok()? == buf.len()).then_some(())
-    }
-
-    // 형제 연결을 무한히 따라가지 않도록 한 단계에서 찾는 항목 수를 제한한다.
     fn locate(mut self, path: &str) -> Option<Self> {
-        let mut h = [0; 40];
-        self.read(0, &mut h)?;
-        if word(&h, 0) != 40 { return None; }
-        let mut parent = 0;
-        let mut parts = path.split('/').peekable();
-        while let Some(part) = parts.next() {
-            let last = parts.peek().is_none();
-            let (table, width) = if last { (28, 32) } else { (12, 24) };
-            let mut dir = [0; 24];
-            self.read(word(&h, 12) + parent, &mut dir)?;
-            let mut at = word(&dir, if last { 12 } else { 8 });
-            let mut entry = [0; 32];
-            let mut name = [0; 512];
-            let mut left = 4096;
-            loop {
-                if left == 0 || at + width as u64 > word(&h, table + 4) { return None; }
-                left -= 1;
-                let pos = word(&h, table) + at;
-                self.read(pos, &mut entry[..width])?;
-                let len = word(&entry, width - 4) as usize;
-                if word(&entry, 0) != parent || len > name.len() || at + (width + len) as u64 > word(&h, table + 4) { return None; }
-                self.read(pos + width as u64, &mut name[..len])?;
-                if part.encode_utf16().flat_map(u16::to_le_bytes).eq(name[..len].iter().copied()) { break; }
-                at = word(&entry, 4);
-            }
-            if last {
-                let off = u64::from_le_bytes(entry[8..16].try_into().ok()?).checked_add(word(&h, 36))?;
-                let size = u64::from_le_bytes(entry[16..24].try_into().ok()?);
-                if off.checked_add(size)? > self.size { return None; }
-                return Some(Self { file: self.file, start: self.start + off, size, cached: 0, cache: Vec::new() });
-            }
-            parent = at;
-        }
-        None
+        let (off, size) = file_range(&mut self, path)?;
+        if off.checked_add(size)? > self.size { return None; }
+        Some(Self { file: self.file, start: self.start.checked_add(off)?, size, cached: 0, cache: Vec::new() })
     }
+}
+
+// 설치본과 원본 CIA의 RomFS에 같은 경로 검사를 쓴다. 형제 연결을 무한히 따라가지 않는다.
+fn file_range(romfs: &mut dyn ContentReader, path: &str) -> Option<(u64, u64)> {
+    let mut read = |pos, buf: &mut [u8]| (romfs.read_at(pos, buf).ok()? == buf.len()).then_some(());
+    let mut h = [0; 40];
+    read(0, &mut h)?;
+    if word(&h, 0) != 40 { return None; }
+    let mut parent = 0;
+    let mut parts = path.split('/').peekable();
+    while let Some(part) = parts.next() {
+        let last = parts.peek().is_none();
+        let (table, width) = if last { (28, 32) } else { (12, 24) };
+        let mut dir = [0; 24];
+        read(word(&h, 12) + parent, &mut dir)?;
+        let mut at = word(&dir, if last { 12 } else { 8 });
+        let mut entry = [0; 32];
+        let mut name = [0; 512];
+        let mut left = 4096;
+        loop {
+            if left == 0 || at + width as u64 > word(&h, table + 4) { return None; }
+            left -= 1;
+            let pos = word(&h, table) + at;
+            read(pos, &mut entry[..width])?;
+            let len = word(&entry, width - 4) as usize;
+            if word(&entry, 0) != parent || len > name.len() || at + (width + len) as u64 > word(&h, table + 4) { return None; }
+            read(pos + width as u64, &mut name[..len])?;
+            if part.encode_utf16().flat_map(u16::to_le_bytes).eq(name[..len].iter().copied()) { break; }
+            at = word(&entry, 4);
+        }
+        if last {
+            let off = u64::from_le_bytes(entry[8..16].try_into().ok()?).checked_add(word(&h, 36))?;
+            let size = u64::from_le_bytes(entry[16..24].try_into().ok()?);
+            return Some((off, size));
+        }
+        parent = at;
+    }
+    None
+}
+
+/// 점검 전용. 디렉터리 항목뿐 아니라 표본 파일의 마지막 바이트까지 읽을 수 있는지 확인한다.
+pub(super) fn sample_readable(romfs: &mut dyn ContentReader, path: &str) -> bool {
+    let Some((off, size)) = file_range(romfs, path) else { return false };
+    size != 0 && off.checked_add(size - 1).is_some_and(|last| matches!(romfs.read_at(last, &mut [0; 1]), Ok(1)))
 }
 
 fn region(info: &cia::CiaInfo, index: u16) -> Option<Region> {

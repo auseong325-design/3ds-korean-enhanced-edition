@@ -29,12 +29,97 @@ pub trait SaveArchive {
     fn commit(&mut self) -> Res<()>;
 }
 
+/// 본체의 온라인 계정 상태(읽기만 한 것, core/netdiag.rs). 한 무리를 읽다 실패하면 `error`에 첫 결과 코드가 남고 못 읽은 칸은 None이다.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct OnlineState {
+    /// 인터넷 설정의 프록시: Ok(None) 안 씀, Ok(Some) 씀, Err(결과 코드) 읽지 못함
+    pub proxy: Result<Option<ProxyUse>, u32>,
+    pub friends: FriendsState,
+    pub account: AccountState,
+}
+
+impl Default for OnlineState {
+    fn default() -> Self {
+        OnlineState { proxy: Ok(None), friends: FriendsState::default(), account: AccountState::default() }
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ProxyUse {
+    pub host: String,
+    pub port: u16,
+    /// 사용자 인증을 쓰는가(이름·암호는 읽어도 내놓지 않는다)
+    pub auth: bool,
+}
+
+/// friends 모듈(frd:u)
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct FriendsState {
+    pub error: Option<u32>,
+    /// 모듈이 친구 서버에 붙어 있는가(frd:u IsOnline). HasLoggedIn은 ｢이 세션이 Login을 불렀는가｣라서 읽지 않는다
+    pub online: Option<bool>,
+    /// 지금 쓰는 친구 계정 번호(1 닌텐도, 2 Nimbus가 만든 Pretendo용)
+    pub account: Option<u8>,
+    /// (NASC 환경, 친구 서버 종류, 친구 서버 번호). NASC 환경 0 운영·1 시험·2 개발
+    pub server: Option<(u8, u8, u8)>,
+}
+
+/// 계정 모듈(act:u)의 지금 계정
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct AccountState {
+    pub error: Option<u32>,
+    pub count: Option<u8>,
+    pub slot: Option<u8>,
+    /// 서버 계정(NNID·PNID)이 연결돼 있는가. ID는 내놓지 않는다
+    pub linked: Option<bool>,
+    pub country: Option<String>,
+    pub timezone: Option<String>,
+    /// (계정 서버 종류, 친구 서버 종류, 친구 서버 번호)
+    pub server: Option<(u8, u8, u8)>,
+    pub friends_account: Option<u8>,
+    pub committed: Option<bool>,
+    pub last_auth: Option<u32>,
+}
+
+/// 게임 서버 인증 요청 한 번의 결과(frd:u RequestGameAuthentication → GetGameAuthenticationData)
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct GameAuth {
+    /// 요청이 바로 돌려준 결과 코드
+    pub request: u32,
+    /// 그 결과 코드를 friends 모듈이 바꿔 준 오류 번호(XXXYYYY). 없으면 0
+    pub error_code: u32,
+    pub waited_ms: u64,
+    /// 기다리다 그만둠(시간 초과)
+    pub timed_out: bool,
+    /// 요청이 받아들여지고 끝났을 때: 받아 둔 답, 또는 답을 읽지 못한 결과 코드
+    pub data: Option<Result<AuthData, u32>>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct AuthData {
+    /// NASC의 결과 값
+    pub nasc_result: u32,
+    pub http_status: u32,
+    pub address: String,
+    pub port: u16,
+    /// 토큰의 길이(내용은 내놓지 않는다)
+    pub token_len: usize,
+}
+
 pub trait Plat {
+    /// 온라인 계정 상태를 읽는다(읽기만, 서버에 붙지 않는다).
+    fn online_state(&mut self) -> OnlineState;
+    /// 게임 서버 인증 요청을 한 번 보내고 답을 기다린다(friends 모듈이 NASC에 묻는다). 기다리는 동안 `tick`을 불러 멈춤을 확인한다.
+    /// `sdk_version`은 그 게임이 frd:u를 열고 알리는 앱 SDK 버전이다(알리지 않으면 friends 모듈이 옛 앱으로 보고 바로 거절한다).
+    /// 실패해도 다시 보내지 않는다(AGENTS 2절).
+    fn game_auth(&mut self, server_id: u32, sdk_version: u32, tick: &mut dyn FnMut() -> Res<()>) -> Res<GameAuth>;
     fn title_version(&mut self, media: Media, tid: u64) -> Option<u16>;
     /// 쓰기 전에 확인하는 상태. 타이틀이 없다는 AM 응답만 `Ok(None)`으로 받는다.
     fn checked_title_version(&mut self, media: Media, tid: u64) -> Res<Option<u16>>;
     /// SD 타이틀의 티켓이 지금 켠 NAND에 있는가. 알 수 없으면 true(막지 않는다).
     fn title_ticket(&mut self, tid: u64) -> bool;
+    /// 광장 v32 콘텐츠 0~12의 설치·권한 비트. AM에서 전체 목록을 확인하지 못하면 None.
+    fn plaza_contents(&mut self, tid: u64) -> Option<(u16, u16)>;
     fn title_running(&mut self, tid: u64) -> bool;
     fn free_space(&mut self, media: Media) -> Option<u64>;
     /// 배터리가 얼마 남지 않았고 충전 중도 아니다.

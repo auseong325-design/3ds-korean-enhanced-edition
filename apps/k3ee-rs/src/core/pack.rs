@@ -107,9 +107,13 @@ impl Pack {
             return Err(bad());
         }
         let (sources, probes, ops) = (usize::from(u16_at(&head, 0x12)), u32_at(&head, 0x14) as usize, u32_at(&head, 0x18) as usize);
-        let table = sources * 0x18 + probes * 0x30 + ops * 0x10;
         let literal_size = u64_at(&head, 0x28);
-        if sources > 4096 || probes > 65536 || ops > MAX_OPS || size != (HEAD + table) as u64 + literal_size {
+        // 구형·New 모두 usize가 32비트다. 손상된 표 길이는 계산하기 전에 거른다.
+        if sources > 4096 || probes > 65536 || ops > MAX_OPS {
+            return Err(bad());
+        }
+        let table = sources * 0x18 + probes * 0x30 + ops * 0x10;
+        if literal_size.checked_add((HEAD + table) as u64) != Some(size) {
             return Err(bad());
         }
         let mut data = Vec::new();
@@ -188,16 +192,32 @@ impl Pack {
     /// 표본으로 설치된 콘텐츠가 기대한 것인지 본다. `source`가 `TARGET`이면 목표 타이틀을 본다.
     /// 표본이 하나도 없으면 None(가릴 수 없음).
     pub fn probes_match(&self, plat: &mut dyn Plat, source: u16) -> Option<bool> {
+        let (media, tid) = if source == TARGET { (self.media, self.tid) } else { (self.sources[usize::from(source)].media, self.sources[usize::from(source)].tid) };
+        self.check_probes(source, |index| plat.content_open(media, tid, index))
+    }
+
+    /// 이름과 버전이 같은 부분 CIA가 여럿이어도 팩에서 읽을 모든 콘텐츠가 한 파일에 있어야 한다.
+    pub(super) fn cia_source_matches(&self, info: &super::cia::CiaInfo) -> bool {
+        self.sources.iter().enumerate().filter(|(_, s)| s.tid == info.tid && s.version == info.version).all(|(i, s)| {
+            let Ok(mut reader) = super::cia_resource::content(info, s) else { return false };
+            let mut buffer = Vec::new();
+            self.probes.iter().filter(|p| p.source == i as u16).all(|probe| {
+                probe.index == s.index && probe.matches(&mut *reader, &mut buffer)
+            })
+        })
+    }
+
+    fn check_probes(&self, source: u16, mut open: impl FnMut(u16) -> Res<Box<dyn ContentReader>>) -> Option<bool> {
         let mut any = false;
         let mut buffer = Vec::new();
+        let mut current = None;
         for probe in self.probes.iter().filter(|p| p.source == source) {
             any = true;
-            let (media, tid) = if source == TARGET { (self.media, self.tid) } else { (self.sources[usize::from(source)].media, self.sources[usize::from(source)].tid) };
-            let Ok(mut reader) = plat.content_open(media, tid, probe.index) else {
-                return Some(false);
-            };
-            buffer.resize(probe.length as usize, 0);
-            if !matches!(reader.read_at(probe.offset, &mut buffer), Ok(n) if n == buffer.len()) || sha256(&buffer) != probe.sha {
+            if !matches!(current, Some((i, _)) if i == probe.index) {
+                let Ok(reader) = open(probe.index) else { return Some(false) };
+                current = Some((probe.index, reader));
+            }
+            if !probe.matches(&mut *current.as_mut()?.1, &mut buffer) {
                 return Some(false);
             }
         }
@@ -313,12 +333,19 @@ impl Pack {
     }
 }
 
+impl Probe {
+    fn matches(&self, reader: &mut dyn ContentReader, buffer: &mut Vec<u8>) -> bool {
+        buffer.resize(self.length as usize, 0);
+        matches!(reader.read_at(self.offset, buffer), Ok(n) if n == buffer.len()) && sha256(buffer) == self.sha
+    }
+}
+
 /// SD의 `k3ee/packs`에서 읽을 수 있는 팩을 모두 연다.
 pub fn list(sd: &str) -> Vec<Pack> {
     let dir = util::join(sd, "k3ee/packs");
     let mut out = Vec::new();
     for entry in util::list_dir(&dir).unwrap_or_default() {
-        if !entry.is_dir && entry.name.len() > 4 && entry.name[entry.name.len() - 4..].eq_ignore_ascii_case(".k3k") {
+        if !entry.is_dir && entry.name.len() > 4 && entry.name.as_bytes()[entry.name.len() - 4..].eq_ignore_ascii_case(b".k3k") {
             if let Ok(pack) = Pack::open(&util::join(&dir, &entry.name)) {
                 out.push(pack);
             }

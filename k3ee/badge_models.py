@@ -9,77 +9,55 @@ import math
 from statistics import median
 from pathlib import Path
 
-from PIL import Image, ImageChops, ImageDraw, ImageFilter
+from PIL import Image, ImageDraw
 
 from k3ee import bch, sarc
 from k3ee.badge_title import title_gloss, title_logo
-from k3ee.badge_pics import (SCALE, WHITE, _color_mask, _grow, _layer, _mask, _paste_rotated,
-                             _recompress, _restore_stripes, _text_left, daily_sticker_master, styled)
+from k3ee.badge_pics import (WHITE, _color_mask, _paste_rotated, _recompress,
+                             daily_sticker_master, styled)
+from .badge_type import fit_ink, lettering, place
 
 
-def _seal_background(original, reference, silhouette, ink, clean, box, *,
-                     slope=0.75, period=5, stripe_color=None):
-    """순정의 별 윤곽을 보존하면서 글자가 가린 빗금을 복원한다."""
-    bounds = (0, 0, *original.size)
-    shape = _color_mask(original, bounds, silhouette, grow=0)
-    if reference is not None:
-        shape = ImageChops.lighter(shape, _color_mask(reference, bounds, silhouette, grow=0))
-    ImageDraw.floodfill(shape, (0, 0), 128)
-    inside = shape.point(lambda v: 0 if v == 128 else 255).filter(ImageFilter.MinFilter(3))
-    mask = ImageChops.multiply(_color_mask(original, box, ink, grow=1), inside)
-    ref_mask = _color_mask(reference, box, ink, grow=1) if reference is not None else None
-    return _restore_stripes(original, mask, bounds, slope=slope, period=period, clean=clean,
-                            reference=reference, reference_mask=ref_mask, stripe_color=stripe_color)
+def _seal(size, lines, palette, colors, angle):
+    """RGB565 판 전체를 재단한다. 옛 인쇄를 고르지 않고 별과 빗금의 위상을 한 번에 만든다."""
+    ground, rim, base, stripe = colors
+    canvas = Image.new("RGBA", (256, 256), ground)
+    pattern = Image.new("RGBA", canvas.size, base)
+    pen = ImageDraw.Draw(pattern)
+    for x in range(-192, 256, 19):
+        pen.line((x, 0, x+179, 256), fill=stripe, width=6)
+    mask = Image.new("L", canvas.size)
+    for radius, fill in ((123, rim), (111, None)):
+        points = []
+        for i in range(28):
+            theta = (i + .12) * math.pi / 14
+            r = radius if i % 2 == 0 else radius * .866
+            points.append((128 + r*math.cos(theta), 128 + r*math.sin(theta)))
+        if fill:
+            ImageDraw.Draw(canvas).polygon(points, fill=fill)
+        else:
+            ImageDraw.Draw(mask).polygon(points, fill=255)
+    canvas.paste(pattern, (0, 0), mask)
+    words = Image.new("RGBA", canvas.size)
+    for text, w, h, cy in lines:
+        place(words, lettering(text, (w, h), palette), (128, cy))
+    canvas.alpha_composite(words.rotate(angle, Image.Resampling.BICUBIC))
+    return canvas.resize(size, Image.Resampling.LANCZOS)
 
 
-def seal_two_days(original, _reference=None):
-    """기존 한글판의 별과 두 줄 배치. 빨간 글자의 안쪽에 바탕이 보인다."""
-    img = original.copy()
-    large = Image.new("RGBA", (256, 256))
-    d = ImageDraw.Draw(large)
-    points = []
-    for i in range(28):
-        radius = 112 if i % 2 == 0 else 96
-        angle = 0.2 + i * math.pi / 14
-        points.append((130 + radius * math.cos(angle), 126 + radius * math.sin(angle)))
-    d.polygon(points, fill=(255, 234, 0))
-    d.line(points + points[:1], fill=(228, 24, 12), width=9, joint="curve")
-    img.alpha_composite(large.resize(img.size, Image.Resampling.LANCZOS))
-    size = (64, 56)
-    glyph = _mask(size, ["2일", "남음!"], 17, spacing=0.075)
-    interior = glyph.filter(ImageFilter.MinFilter(2 * round(SCALE * 0.45) + 1))
-    outline = ImageChops.subtract(_grow(glyph, 0.75), interior)
-    label = _layer(glyph.size, (228, 24, 12), outline).resize(size, Image.Resampling.LANCZOS)
-    _paste_rotated(img, label, (32, 31), 10)
-    return img
+def seal_two_days(original):
+    return _seal(original.size, [("2일", 136, 77, 88), ("남음!", 163, 75, 166)], "two",
+                 ("#fff223", "#ed2514", "#ffe500", "#fffa50"), 10)
 
 
-def seal_final_day(original, reference=None):
-    period = 4.6
-
-    def red_stripe(phase):
-        # 순정 상단 빗금의 간격·위상과 밝은 붉은색을 겹치는 글자 자리까지 잇는다.
-        light = max(0, (math.cos((phase - 1.7) * math.tau / period) + 0.21) / 1.21)
-        return 255, round(99 * light), round(92 * light)
-
-    img = _seal_background(original, reference, lambda c: c[0] > 90 and c[1] < 105 and c[2] < 120,
-                           lambda c: c[1] > 130 or c[0] < 232,
-                           lambda c: c[0] >= 244 and c[1] <= 130 and abs(c[1] - c[2]) <= 24,
-                           (6, 8, 61, 57), slope=0.70, period=period, stripe_color=red_stripe)
-    label = styled((61, 61), ["오늘", "까지!"], 18, fill=(255, 251, 12),
-                   outlines=[(2.45, (168, 0, 0)), (0.55, (219, 29, 0))], spacing=0.03)
-    _paste_rotated(img, label, (32, 31), 12)
-    return img
+def seal_final_day(original):
+    return _seal(original.size, [("오늘", 146, 76, 88), ("까지!", 165, 76, 166)], "last",
+                 ("#fff223", "#cf0903", "#ff160c", "#ff5d4d"), 11)
 
 
-def seal_new(original, reference=None):
-    img = _seal_background(original, reference, lambda c: c[1] > max(c[0], c[2]) + 27,
-                           lambda c: c[0] > 120 or c[1] < 102,
-                           lambda c: c[0] < 69 and 102 <= c[1] < 218 and c[2] < 76,
-                           (7, 18, 60, 47))
-    label = styled((62, 48), ["신규"], 23, fill=(255, 246, 18), outlines=[(2.15, (0, 89, 0))])
-    _paste_rotated(img, label, (32, 32), 15)
-    return img
+def seal_new(original):
+    return _seal(original.size, [("신규", 193, 103, 128)], "new",
+                 ("#fff223", "#005c08", "#008f08", "#13b82a"), 13)
 
 
 def bonus_tomorrow(original: Image.Image) -> Image.Image:
@@ -90,11 +68,10 @@ def bonus_tomorrow(original: Image.Image) -> Image.Image:
         # 무늬 경계는 12, 26, 40, 54행. 반대 위상의 깨끗한 두 행에서
         # 같은 x를 옮겨야 가로로 이동하며 경계가 틀어지지 않는다.
         row = 14 if ((y - 12) // 14) % 2 == 0 else 9
-        for x in range(1, 126):
+        for x in range(128):
             pixels[x, y] = pixels[x, row]
-    red = dict(fill=(221, 51, 59), outlines=[(1.45, WHITE)], weight=850)
-    img.alpha_composite(styled((128, 26), ["내일 다시"], 16, **red), (0, 7))
-    img.alpha_composite(styled((128, 26), ["플레이할 수 있어요."], 14, **red), (0, 27))
+    place(img, lettering("내일 다시", (83, 18), "notice"), (64, 21))
+    place(img, lettering("플레이하세요!", (106, 18), "notice"), (64, 41))
     return img
 
 
@@ -114,8 +91,8 @@ def campaign_sign(original: Image.Image) -> Image.Image:
             edge = left[3] if x < 140 else right[3]
             blend = min(1.0, (x - 39) / 22, (246 - x) / 22)
             pixels[x, y] = (*rgb, round(edge + (center_alpha - edge) * blend))
-    for i, line in enumerate(("지금 특별 행사를", "하고 있어요!")):
-        _text_left(img, (44, 81 + i * 25), line, 22, (250, 246, 240), weight=725)
+    place(img, lettering("지금 특별 행사를", (164, 21), "sign"), (143, 80))
+    place(img, lettering("하고 있어요!", (133, 21), "sign"), (143, 104))
     return img
 
 
@@ -163,7 +140,7 @@ def crane_shutter(sticker: Image.Image | None):
 # ── 홀 포스터(region_common/model/PtOb, 미국판·일본판이 함께 쓴다) ────────────────
 # 256×256 판에 Mii 사진, HOME 메뉴 화면 사진 넷, 포스터 한 장이 있다. 포스터는 일본어 ｢HOMEメニュー 作品ぼしゅう中!｣
 # (크림색 딱지 위 빨간 글자, 13° 기울어짐)와 초록 단추 ｢Miiverseに投稿しよう!｣, 화면 사진 둘의 아래 띠에 ｢はじめる｣가 있다
-# (2026-12-07 한글화 누락 점검). 다른 화면 사진의 영어 띠(｢Manual｣·｢Open｣)는 장식 영어처럼 둔다(docs/SHOP.md).
+# (2026-12-07 한글화 누락 점검). 오른쪽 위의 작은 ｢Manual｣·｢Open｣ 띠도 같은 판에 있다.
 POSTER_TEXT = (46, 54, 98, 82)            # 빨간 두 줄(딱지 안). 오른쪽 아래(x ≥ 73, y ≥ 76)의 빨강은 토끼 귀다
 POSTER_EAR = (73, 76)
 POSTER_PILL = (55, 149, 128, 158)         # 초록 단추 안 흰 글자(58–123, 151–156)
@@ -200,6 +177,13 @@ def hall_poster(original: Image.Image) -> Image.Image:
     pill = POSTER_PILL
     label = styled((pill[2] - pill[0] + 20, 16), ["Miiverse에 올려 보세요!"], 6.5, fill=WHITE, weight=800)
     img.alpha_composite(label, (round((pill[0] + pill[2]) / 2 - label.width / 2), round(153.5 - label.height / 2)))
+
+    # 맨 위 사진은 87px 폭이다. 띠에 보이는 높이는 4행뿐이므로 작은 글자를 따로 맞춘다.
+    for box, sample_x, word in [((158, 68, 183, 73), 185, "설명서"), ((202, 68, 224, 73), 227, "시작")]:
+        _row_fill_rgba(img, box, sample_x)
+        label = styled((24, 10), [word], 5, fill=(57, 80, 32), weight=700)
+        label = fit_ink(label.crop(label.getbbox()), (len(word)*5, 5))
+        place(img, label, ((box[0]+box[2])/2, 70.5))
 
     for box, sample_x in HOME_START_BARS:
         ink_color = min(original.crop(box).convert("RGB").getdata(), key=sum)
@@ -245,7 +229,7 @@ def recipes(daily_sticker: Image.Image | None = None) -> dict:
 
 
 def localize_models(region_dir: Path, shutter_reference: Path | None = None,
-                    seal_references: Path | None = None, *, daily_sticker: Image.Image | None = None,
+                    *, daily_sticker: Image.Image | None = None,
                     names: set[str] | None = None) -> list[str]:
     """region_USA/model의 텍스처를 그 자리에서 바꾼다. 바꾼 파일 이름들을 돌려준다."""
     if daily_sticker is None:
@@ -263,16 +247,7 @@ def localize_models(region_dir: Path, shutter_reference: Path | None = None,
         for width, height, fmt, addr, draw in items:
             tex = bch.find(data, width, height, fmt, addr)
             original = bch.decode(data, tex).convert("RGBA")
-            if name.startswith("CrObSeal") and seal_references is not None:
-                regional = seal_references / path.name
-                if regional.is_file():
-                    blob = sarc.yaz0_decompress(regional.read_bytes())
-                    donor = bch.decode(blob, bch.find(blob, width, height, fmt, addr)).convert("RGBA")
-                    new = draw(original, donor)
-                else:
-                    new = draw(original)
-            else:
-                new = draw(original)
+            new = draw(original)
             if fmt in ("RGB565", "ETC1"):
                 new = Image.alpha_composite(Image.new("RGBA", new.size, (0, 0, 0, 255)), new)
             data = bch.replace(data, tex, new, reference=shutter_bch if name == "CrSt" else None)

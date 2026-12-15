@@ -118,9 +118,11 @@ pub fn tmd_chunks(tmd: &[u8], bitmap: &[u8]) -> Option<Vec<Chunk>> {
         return None;
     }
     let mut out = Vec::new();
+    let mut seen = std::collections::BTreeSet::new();
     for i in 0..count {
         let c = &tmd[TMD_CHUNKS + 0x30 * i..TMD_CHUNKS + 0x30 * (i + 1)];
         let index = be16(&c[4..]);
+        if !seen.insert(index) { return None; }
         let present = bitmap.get(usize::from(index) / 8).is_some_and(|byte| byte & (0x80 >> (index % 8)) != 0);
         if present {
             out.push(Chunk { index, kind: be16(&c[6..]), size: be64(&c[8..]), sha: c[0x10..0x30].try_into().unwrap() });
@@ -439,13 +441,18 @@ impl Prepared {
     }
 }
 
+pub fn check_ticket(info: &CiaInfo, guard: &tickets::Guard) -> Res<()> {
+    if guard.present.iter().any(|k| k.personal && Some(k.id) == info.ticket_id) {
+        fail!("설치 파일의 티켓 번호가 이미 있는 구입 티켓과 같습니다. 구입 티켓을 보존하기 위해 설치를 시작하지 않았습니다.");
+    }
+    Ok(())
+}
+
 fn commit_install(plat: &mut dyn Plat, sd: &str, info: &CiaInfo, target: InstallTarget, whole: Option<&[u8; 32]>, pump: &mut Pump, report: &dyn Report) -> Res<()> {
     target.check(plat, info.tid)?;
     let guard = tickets::guard(sd, info.tid, plat, report)?;
+    check_ticket(info, &guard)?;
     if let Some(id) = info.ticket_id {
-        if guard.present.iter().any(|k| k.id == id && k.personal) {
-            fail!("설치 파일의 티켓 번호가 이미 있는 구입 티켓과 같습니다. 구입 티켓을 보존하기 위해 설치를 시작하지 않았습니다.");
-        }
         tickets::note_added(sd, info.tid, id)?;
     }
     ticket_room(plat, info, pump, &guard)?;

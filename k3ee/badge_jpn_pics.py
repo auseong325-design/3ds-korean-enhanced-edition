@@ -27,8 +27,9 @@ from tempfile import TemporaryDirectory
 from PIL import Image, ImageFilter
 
 from . import bch, ctrtex, flim, sarc
+from .badge_type import lettering, place
 from .badge_data import CATEGORY_NAMES_AT, PRIZE_NAMES_AT, _rename, _slot, category_name, prize_name
-from .badge_pics import (BLACK, WHITE, _grow, _layer, _mask, _recompress, daily_sticker_master, localize_layout_archive,
+from .badge_pics import (BLACK, WHITE, _layer, _mask, _recompress, daily_sticker_master, draw_layout, localize_layout_archive,
                          localize_talkpics, replace_layout_textures, styled)
 
 # ── 대화 그림 ────────────────────────────────────────────────────────────────
@@ -114,7 +115,7 @@ def _centered(size, lines, px, box, **style) -> Image.Image:
     return styled(size, lines, px, offset=(cx - size[0] / 2, cy - size[1] / 2), **style)
 
 
-def _black_label(lines, px, *, shear=0.18, weight=900):
+def _black_label(lines, px, *, shear=0.25, weight=900):
     """검은 글자(LA8, 재질 색을 입힌다): 원래 글자 자리 가운데에 다시 쓴다."""
     def draw(original: Image.Image) -> Image.Image:
         return _centered(original.size, lines, px, _glyph_box(original), fill=BLACK, shear=shear, weight=weight)
@@ -132,7 +133,7 @@ def _slot_particle(original: Image.Image) -> Image.Image:
     box = (57, 57, 82, 71)
     old = _glyph_box(original, box)
     out = _erase(original, box)
-    out.alpha_composite(_centered(original.size, ["로"], 13.5, old, fill=BLACK, shear=0.18))
+    out.alpha_composite(_centered(original.size, ["로"], 13.5, old, fill=BLACK, shear=0.25))
     return out
 
 
@@ -141,20 +142,18 @@ def _slot_start(original: Image.Image) -> Image.Image:
     box = (0, 14, original.width, 68)
     old = _glyph_box(original, box)
     out = _erase(original, box)
-    out.alpha_composite(_centered(original.size, ["시작"], 30, old, fill=BLACK, shear=0.18))
+    out.alpha_composite(_centered(original.size, ["시작"], 30, old, fill=BLACK, shear=0.25))
     return out
 
 
 def _play_price(original: Image.Image) -> Image.Image:
     """가격표 ｢プレイ      円｣ → ｢플레이      엔｣(흰 글자, 검은 테). 숫자는 다른 판이 그 사이에 놓는다."""
     out = Image.new("RGBA", original.size, (0, 0, 0, 0))
-    style = dict(fill=WHITE, outlines=[(1.6, BLACK)])
-    left = _glyph_box(original, (0, 0, 70, original.height))
-    right = _glyph_box(original, (100, 0, original.width, original.height))
-    word = styled(original.size, ["플레이"], 16, align="left", **style)
-    box = word.getchannel("A").getbbox()
-    out.alpha_composite(word, (left[0] - box[0], 0))
-    out.alpha_composite(_centered(original.size, ["엔"], 16, right, **style))
+    for box, word, w in (((0, 0, 70, original.height), "플레이", 49),
+                         ((100, 0, original.width, original.height), "엔", 17)):
+        l, t, r, b = _glyph_box(original, box)
+        w = min(w, r-l)
+        place(out, lettering(word, (w, 17), "white"), ((l+r)/2, original.height/2))
     return out
 
 
@@ -163,7 +162,7 @@ UNIT_EXCLAIM_X = 64                          # ｢枚め!｣의 ｢!｣는 x 64�
 
 def _unit_label(original: Image.Image) -> Image.Image:
     """｢まい 枚め!｣(86×52) → ｢개째!｣. ｢!｣는 원래 화소를 두고, 글자 칠은 원본처럼 텍스처 행마다 정해진 세로 그러데이션
-    (위 흰색 → 31행부터 검정, ｢!｣의 행별 밝기를 그대로 쓴다)에 검은 번짐 테를 두른다. 후리가나 ｢まい｣는 없앤다."""
+    (위 흰색 → 31행부터 검정, ｢!｣의 행별 밝기를 그대로 쓴다)에 검은 테를 두른다. 후리가나 ｢まい｣는 없앤다."""
     w, h = original.size
     src = original.convert("LA").load()
     shade = {}
@@ -183,7 +182,7 @@ def _unit_label(original: Image.Image) -> Image.Image:
     size = (left, h)
     big = (size[0] * 4, size[1] * 4)
     mask = _mask(size, ["개째"], 29, shear=0.12, offset=(33 - left / 2, 31.5 - h / 2))
-    halo = _grow(mask, 1.7).filter(ImageFilter.GaussianBlur(4)).point(lambda v: min(190, v))
+    halo = mask.filter(ImageFilter.MaxFilter(13))
     paint = Image.new("L", (1, h))
     paint.putdata(ramp)
     fill = Image.merge("RGBA", [paint.resize(big)] * 3 + [mask])
@@ -193,12 +192,16 @@ def _unit_label(original: Image.Image) -> Image.Image:
     return out
 
 
+def _free_start(original: Image.Image) -> Image.Image:
+    """일본판 StartGT는 미국판(322×128)과 달리 256×128 그림을 256×160으로 표시한다."""
+    return draw_layout(("MgCrStart", "MgCrTextStart"), original, original.size, display_x=128/160)
+
+
 def _training_line(original: Image.Image) -> Image.Image:
     """｢れんしゅう 練習スタート!!｣(256×106, 한 줄) → ｢연습 시작!!｣ 한 줄. 칠·테는 미국판 ｢연습 시작｣과 같다."""
-    w, h = original.size
-    style = dict(fill=((47, 225, 255), (0, 96, 236)), outlines=[(2.7, WHITE), (3.5, (250, 228, 40))],
-                 shine=((219, 255, 255), 0.66))
-    return styled((w, h), ["연습 시작!!"], 50, **style)
+    result = Image.new("RGBA", original.size)
+    place(result, lettering("연습 시작!", (223, 59), "training", arch=.06, display_x=326/256), (128, 53))
+    return result
 
 
 SHUTTER_TEXT = (57, 156, 202, 188)             # 셔터 글자와 테(원본 62–197, 157–181), 아래 그림자(182–186). 위는 토끼 둥근 테
@@ -225,13 +228,8 @@ def _shutter_jpn(original: Image.Image) -> Image.Image:
             else:
                 rgb = [(down[c] + src[x, y - period][c]) / 2 for c in range(3)]
             out[x, y] = (*(max(0, min(255, round(v))) for v in rgb), src[x, y][3])
-    soft = Image.new("L", img.size, 0)
-    soft.paste(255, (x0 + 1, y0 + 1, x1 - 1, y1 - 1))
-    img.paste(filled, (0, 0), soft.filter(ImageFilter.GaussianBlur(1.5)))
-    # 원본 글자 줄과 같은 높이(테 포함 157–181행)로, 위 테가 토끼 둥근 테의 아랫단(지운 경계)을 덮는다. 폭은 원본보다 넓다(셔터 바탕 위)
-    text = styled((220, 40), ["잠시만 기다려 주세요…"], 16.5, fill=(252, 252, 236),
-                  outlines=[(2.0, (28, 150, 205)), (1.4, WHITE)])
-    img.alpha_composite(text, (128 - 110, 167 - 20))
+    img.paste(filled.crop(SHUTTER_TEXT), (x0, y0))
+    place(img, lettering("잠시만 기다려 주세요...", (186, 25), "wait"), (128, 168))
     return img
 
 
@@ -243,6 +241,7 @@ LAYOUTS = {
         "MgCrPlayTextRest": _black_label(["남은"], 12), "MgCrPlayTextUnit": _black_label(["회"], 13)},
     "region_common/layout/MgCrBonusLot.szs": {
         "MgCrBonusLotGet": _black_label(["획득!"], 12.5), "MgCrBonusLotUnit": _unit_label},
+    "region_common/layout/MgCrStart.szs": {"MgCrTextStart": _free_start},
     "region_common/layout/MgCrBonusStart.szs": {"MgCrBonusTextStart": _training_line},
     "region_common/layout/MgCrShutter.szs": {"MgCrShutter00": _shutter_jpn},
 }
@@ -283,9 +282,8 @@ def _bonus_tomorrow_jpn(original: Image.Image) -> Image.Image:
         src = rows[((y - 6) // 14) % 2]
         for x in range(4, 124):
             px[x, y] = px[x, src]
-    red = dict(fill=(221, 51, 59), outlines=[(1.7, WHITE)], weight=900)
-    img.alpha_composite(styled((128, 34), ["내일 다시"], 21, **red), (0, 74 - 17))
-    img.alpha_composite(styled((128, 34), ["플레이할 수 있어요."], 14.5, **red), (0, 103 - 17))
+    place(img, lettering("내일 다시", (88, 23), "notice"), (64, 74))
+    place(img, lettering("플레이하세요!", (112, 22), "notice"), (64, 103))
     return img
 
 
@@ -325,9 +323,8 @@ GET_SHA256 = "487e0b70faec74310d8bee938837a0c32d9246e1631b48853c755e3e8c2be9d8" 
 
 def _get_label(size) -> Image.Image:
     """금색 ｢획득!｣(미국판 경품 획득 ｢○개 획득!｣과 같은 칠)."""
-    label = styled(size, ["획득!"], 46, fill=((255, 245, 119), (246, 166, 0)), shear=0.14,
-                   outlines=[(1.6, (213, 110, 0)), (1.7, (255, 241, 162))],
-                   glow=(4.0, (255, 222, 110), 0.75), shine=((255, 255, 225), 0.45))
+    label = Image.new("RGBA", size)
+    place(label, lettering("획득!", (116, 47), "prize", arch=.13), (64, 32))
     return label
 
 

@@ -1,4 +1,4 @@
-//! 화면과 조작. 배치(좌표·크기·색)는 C 관리 앱의 것을 그대로 잇는다:
+//! 화면과 조작. 두 테마가 같은 배치와 버튼을 쓴다.
 //! 위 화면에 기능 목록(타일·아이콘·줄 보기), 아래 화면에 고른 항목의 설명과 대화 창, 작업 중에는 진행 화면.
 
 use std::sync::atomic::Ordering;
@@ -86,7 +86,7 @@ const ACTIONS: [(Action, &str, &str, &str); 5] = [
         Action::Info,
         "본체·환경 정보",
         "environment",
-        "기종·지역·펌웨어·Luma3DS 설정과 함께 쓰는 다른 프로젝트의 파일을 보여 줍니다. 그 화면에서 \u{E003}를 누르면 실기 점검 보고서를 SD에 만듭니다(읽기만 함).",
+        "기종·지역·펌웨어·Luma3DS 설정과 함께 쓰는 다른 프로젝트의 파일을 보여 줍니다. 그 화면에서 \u{E003}를 누르면 실기 점검 보고서를, \u{E002}를 누르면 온라인 접속 진단 보고서를 SD에 만듭니다(읽기만 함).",
     ),
 ];
 
@@ -165,6 +165,7 @@ pub struct App {
     marks: Vec<bool>,
     draws_left: u32,
     idle_frames: u32,
+    focus_at: u64,
 }
 
 fn status_mark(status: Status) -> &'static str {
@@ -195,9 +196,10 @@ fn feature_word(st: &FeatState) -> &'static str {
     }
 }
 
-fn forge_look(status: ForgeStatus, region_ok: bool) -> (&'static str, &'static str, u32) {
-    match status {
+fn forge_look(st: &forge::ForgeState, region_ok: bool) -> (&'static str, &'static str, u32) {
+    match st.status {
         ForgeStatus::Done => ("●", "설치됨", GREEN),
+        ForgeStatus::Partial if st.needs_report => ("△", "점검 필요", RED),
         ForgeStatus::Partial => ("△", "손볼 곳 있음", ORANGE),
         ForgeStatus::Ready => ("○", "설치 가능", DIM),
         ForgeStatus::NoPack => ("○", "준비 필요", DIM),
@@ -228,7 +230,7 @@ impl App {
     pub fn new(gfx: Gfx, info: Info, tool: Tool, plat: N3dsPlat) -> App {
         let list = list_rows(&tool);
         let marks = vec![false; tool.pkg.features.len()];
-        App { gfx, input: Input::default(), info, tool, plat, selected: 0, list, view: View::Tiles, icons: Icons::default(), backup_view: None, changed: false, marks, draws_left: 2, idle_frames: 0 }
+        App { gfx, input: Input::default(), info, tool, plat, selected: 0, list, view: View::Tiles, icons: Icons::default(), backup_view: None, changed: false, marks, draws_left: 2, idle_frames: 0, focus_at: now_ms() }
     }
 
     // ── 표시(한꺼번에 켜기) ────────────────────────────────────────────
@@ -355,7 +357,7 @@ impl App {
                 let st = &self.tool.state.feats[self.family_first(f)];
                 Some((status_mark(st.status), feature_word(st), status_color(st.status)))
             }
-            Row::Forge(i) => Some(forge_look(self.tool.state.forges[i].status, self.tool.state.region_ok)),
+            Row::Forge(i) => Some(forge_look(&self.tool.state.forges[i], self.tool.state.region_ok)),
             Row::Action(_) => None,
         }
     }
@@ -476,56 +478,69 @@ impl App {
         self.info.luma.is_none_or(|(a, b, c)| self.tool.pkg.luma_is_tested(u32::from(a) << 16 | u32::from(b) << 8 | u32::from(c)))
     }
 
+    // 160ms 동안만 테두리 빛을 줄인다. 멈춘 뒤에는 기존의 절전 그리기로 돌아간다.
+    fn focus_pulse(&self) -> f32 {
+        let left = 1.0 - now_ms().saturating_sub(self.focus_at).min(160) as f32 / 160.0;
+        left * left
+    }
+
     fn draw_tiles(&self, top: f32) {
+        let pulse = self.focus_pulse();
         let per_page = TILE_COLS * TILE_ROWS;
         let first = self.selected / per_page * per_page;
-        let height = (216.0 - top) / TILE_ROWS as f32;
+        let height = (214.0 - top) / TILE_ROWS as f32;
         for index in first..self.rows().min(first + per_page) {
             let offset = index - first;
             let row = self.row(index);
             let x = 8.0 + (offset % TILE_COLS) as f32 * 129.0;
-            let y = top + (offset / TILE_COLS) as f32 * height;
+            let y = (top + (offset / TILE_COLS) as f32 * height).round();
             let selected = index == self.selected;
-            self.gfx.rect(x, y, 0.30, 122.0, height - 5.0, if selected { HILITE } else { PAPER_BOTTOM });
-            if selected {
-                self.gfx.rect(x, y, 0.35, 3.0, height - 5.0, BLUE);
+            self.gfx.tile(x, y, 122.0, (height - 5.0).round(), selected, pulse);
+            let title = self.row_label(row);
+            let size = if self.gfx.layout(title, 108.0, 0.43).len() > 2 { 0.39 } else { 0.43 };
+            let lines = self.gfx.layout(title, 108.0, size);
+            let line = self.gfx.line(size);
+            let y0 = y + ((height - 19.0 - line * lines.len() as f32) * 0.5).max(2.0);
+            for (n, (start, end)) in lines.into_iter().take(2).enumerate() {
+                let part = &title[start..end];
+                self.gfx.text((x + 61.0 - self.gfx.width(part, size) * 0.5).round(), (y0 + n as f32 * line).round(), size, INK, part);
             }
-            self.gfx.wrapped(x + 9.0, y + 6.0, 105.0, 0.43, INK, y + height - 16.0, self.row_label(row));
+            let marked = self.row_marked(row);
             if let Some((_, word, color)) = self.row_state(row) {
-                self.gfx.text(x + 9.0, y + height - 20.0, 0.34, color, word);
+                let center = if marked { 42.0 } else { 55.0 };
+                let label_x = x + (center - self.gfx.width(word, 0.34) * 0.5).round().max(4.0);
+                self.gfx.lamp(label_x, y + height - 17.0, color);
+                self.gfx.text(label_x + 11.0, y + height - 20.0, 0.34, color, word);
             }
-            if self.row_marked(row) {
-                self.badge(x + 92.0, y + height - 21.0);
+            if marked {
+                self.gfx.mark(x + 116.0, (y + height - 21.0).round());
             }
         }
     }
 
-    /// 표시한 줄에 붙이는 작은 딱지.
-    fn badge(&self, x: f32, y: f32) {
-        let width = self.gfx.width("표시", 0.34).max(18.0) + 8.0;
-        self.gfx.rect(x + 26.0 - width, y, 0.45, width, 13.0, BLUE);
-        self.gfx.text(x + 30.0 - width, y, 0.34, WHITE, "표시");
-    }
-
     fn draw_icons(&self, top: f32) {
+        let pulse = self.focus_pulse();
         let first = self.icons.first.unwrap_or(0);
-        let height = (218.0 - top) / 2.0;
+        let height = (214.0 - top) / 2.0;
         for index in first..self.rows().min(first + ICON_SLOTS) {
             let offset = index - first;
             let x = 7.0 + (offset % ICON_COLS) as f32 * 98.0;
-            let y = top + (offset / ICON_COLS) as f32 * height;
+            let y = (top + (offset / ICON_COLS) as f32 * height).round();
             let selected = index == self.selected;
-            self.gfx.rect(x, y, 0.30, 92.0, height - 4.0, if selected { HILITE } else { PAPER_BOTTOM });
-            if selected {
-                self.gfx.rect(x, y, 0.35, 3.0, height - 4.0, BLUE);
-            }
+            self.gfx.tile(x, y, 92.0, (height - 6.0).round(), selected, pulse);
             if offset < self.icons.next && self.icons.ready[offset] {
-                self.gfx.icon(offset, x + 22.0, y + 3.0);
+                self.gfx.icon(offset, x + 22.0, y + 2.0);
             }
             if self.row_marked(self.row(index)) {
-                self.badge(x + 64.0, y + 3.0);
+                self.gfx.mark(x + 89.0, y + 4.0);
             }
-            self.gfx.wrapped(x + 6.0, y + 52.0, 80.0, 0.34, INK, y + height - 4.0, self.row_label(self.row(index)));
+            let title = self.row_label(self.row(index));
+            let size = if height < 80.0 || self.gfx.layout(title, 84.0, 0.34).len() > 2 { 0.30 } else { 0.34 };
+            for (n, (start, end)) in self.gfx.layout(title, 84.0, size).into_iter().take(2).enumerate() {
+                let part = &title[start..end];
+                let left = x + (46.0 - self.gfx.width(part, size) * 0.5).round();
+                self.gfx.text(left, y + 50.0 + n as f32 * self.gfx.line(size), size, INK, part);
+            }
         }
     }
 
@@ -537,7 +552,7 @@ impl App {
             let y = top + (index - first) as f32 * step;
             let row = self.row(index);
             if index == self.selected {
-                self.gfx.rect(6.0, y, 0.4, 388.0, step, HILITE);
+                self.gfx.cursor(6.0, y, 388.0, step);
             }
             match self.row_state(row) {
                 Some((mark, word, color)) => {
@@ -563,24 +578,33 @@ impl App {
     fn draw_list(&self) {
         let g = &self.gfx;
         g.scene(false, PAPER_TOP);
-        g.text(10.0, 6.0, 0.55, INK, "3DS 한국판 패치");
+        g.header(400.0);
+        g.footer(400.0);
+        for i in 0..4 {
+            let c = [GREEN, BLUE, ORANGE, RED][i];
+            g.lamp(8.0 + (i%2) as f32 * 8.0, 5.0 + (i/2) as f32 * 8.0, c);
+        }
+        g.text(29.0, 4.0, 0.53, INK, "3DS 한국판 패치");
         let build = &self.tool.pkg.build;
         let build_x = 392.0 - g.width(build, 0.38);
-        g.text(build_x, 10.0, 0.38, DIM, build);
+        g.text(build_x, 6.0, 0.38, DIM, build);
         let marked = self.mark_count();
         if marked > 0 {
             // 표시한 기능 수와 켜는 법: 제목과 판 번호 사이에 들어가지 않으면 짧게
-            let x = 20.0 + g.width("3DS 한국판 패치", 0.55);
+            let x = 36.0 + g.width("3DS 한국판 패치", 0.53);
             let long = format!("표시 {marked}개 · SELECT 켜기");
             if x + g.width(&long, 0.36) < build_x - 6.0 {
-                g.text(x, 10.0, 0.36, BLUE, &long);
+                g.text(x, 6.0, 0.36, BLUE, &long);
             } else {
-                g.text(x, 9.0, 0.4, BLUE, &format!("표시 {marked}개"));
+                g.text(x, 6.0, 0.4, BLUE, &format!("표시 {marked}개"));
             }
+        } else {
+            let hint = if g.dark() { "\u{E004} 밝게" } else { "\u{E004} 어둡게" };
+            g.text(181.0, 5.0, 0.41, BLUE, hint);
         }
         let top = match self.banner() {
-            Some((text, color)) => g.wrapped(10.0, 26.0, 380.0, 0.42, color, 60.0, &text) + 2.0,
-            None => 28.0,
+            Some((text, color)) => g.wrapped(10.0, 26.0, 380.0, 0.42, color, 60.0, &text).min(57.0) + 4.0,
+            None => 31.0,
         };
         let (moving, next) = match self.view {
             View::Tiles => {
@@ -596,6 +620,14 @@ impl App {
                 ("↑↓ 고르기", "타일 보기")
             }
         };
+        let per_page = match self.view { View::Tiles => TILE_COLS * TILE_ROWS, View::Icons => ICON_SLOTS, View::List => 0 };
+        if per_page > 0 {
+            let pages = self.rows().div_ceil(per_page);
+            for i in 0..pages {
+                let x = 200.0 + (i as f32 - pages as f32 / 2.0) * 12.0;
+                g.lamp(x, 212.0, if i == self.selected / per_page { BLUE } else { DIM });
+            }
+        }
         // 칸(380)에 들어가면 표시 키도 알린다(아래 화면의 설명 줄에도 있다)
         let full = format!("{moving}  {BTN_A} 선택  {BTN_R} 표시  {BTN_X} {next}  {BTN_Y} 다시 읽기  START 끝내기");
         let footer = if g.width(&full, 0.4) <= 380.0 { full } else { format!("{moving}   {BTN_A} 선택   {BTN_X} {next}   {BTN_Y} 다시 읽기   START 끝내기") };
@@ -606,11 +638,13 @@ impl App {
     fn draw_detail(&self) {
         let g = &self.gfx;
         g.scene(true, PAPER_BOTTOM);
-        let mut y = 6.0;
+        g.header(320.0);
+        g.footer(320.0);
+        let mut y = 5.0;
         match self.row(self.selected) {
             Row::Feature(i) => {
                 let (f, st) = (&self.tool.pkg.features[i], &self.tool.state.feats[i]);
-                y = g.wrapped(8.0, y, 304.0, 0.52, INK, 240.0, &f.label);
+                y = g.wrapped(8.0, y, 304.0, 0.52, INK, 240.0, &f.label).max(27.0);
                 g.text(8.0, y, 0.45, status_color(st.status), &format!("{} {}", status_mark(st.status), feature_word(st)));
                 y += g.line(0.45) + 3.0;
                 if f.id == "manual" {
@@ -655,7 +689,7 @@ impl App {
             }
             Row::Family(f) => {
                 let st = &self.tool.state.feats[self.family_first(f)];
-                y = g.wrapped(8.0, y, 304.0, 0.52, INK, 240.0, &self.tool.pkg.families[f].1);
+                y = g.wrapped(8.0, y, 304.0, 0.52, INK, 240.0, &self.tool.pkg.families[f].1).max(27.0);
                 g.text(8.0, y, 0.45, status_color(st.status), &format!("{} {}", status_mark(st.status), feature_word(st)));
                 y += g.line(0.45) + 3.0;
                 y = g.wrapped(8.0, y, 304.0, 0.43, INK, 210.0, "이 앱은 이 본체에 설치돼 있지 않습니다. 아래 지역판 가운데 가진 것을 설치하면 그 지역판의 한국어 패치를 켤 수 있습니다.") + 3.0;
@@ -667,18 +701,23 @@ impl App {
             }
             Row::Forge(i) => {
                 let (f, st) = (&self.tool.pkg.forges[i], &self.tool.state.forges[i]);
-                let (mark, word, color) = forge_look(st.status, self.tool.state.region_ok);
-                y = g.wrapped(8.0, y, 304.0, 0.52, INK, 240.0, &f.label);
+                let (mark, word, color) = forge_look(st, self.tool.state.region_ok);
+                y = g.wrapped(8.0, y, 304.0, 0.52, INK, 240.0, &f.label).max(27.0);
                 g.text(8.0, y, 0.45, color, &format!("{mark} {word}"));
                 y += g.line(0.45) + 3.0;
                 y = g.wrapped(8.0, y, 304.0, 0.43, INK, 210.0, &f.summary) + 2.0;
-                if !f.note.is_empty() {
+                // 손보기가 필요할 때는 일반 실행 안내 대신 진단 결과와 다음 동작을 끝까지 보여 준다.
+                if !f.note.is_empty() && !(f.save.as_deref() == Some("plaza") && st.status == ForgeStatus::Partial) {
                     y = g.wrapped(8.0, y, 304.0, 0.41, DIM, 210.0, &f.note) + 2.0;
                 }
                 for (item, state) in f.items.iter().zip(&st.items) {
                     let have = state.have.map_or("없음".to_string(), |v| format!("v{v}"));
                     // 설치됐으면 목표 번호는 적지 않는다(받는 다른 번호로 설치돼 있으면 ｢목표｣와 달라 보여 헷갈린다)
-                    let line = if state.done {
+                    let line = if let Some(p) = state.plaza {
+                        format!("{} {have}  자료 {}/13  권한 {}/12", item.label, p.files.count_ones(), (p.rights & !1).count_ones())
+                    } else if state.have == Some(item.version) && forge::is_plaza_dlc(f, item) {
+                        format!("{} {have}  (목록 미확인)", item.label)
+                    } else if state.done {
                         format!("{}  본체 {have}  (설치됨)", item.label)
                     } else {
                         format!("{}  본체 {have}  목표 v{}", item.label, item.version)
@@ -686,10 +725,12 @@ impl App {
                     y = g.wrapped(8.0, y, 304.0, 0.40, INK, 220.0, &line) + 1.0;
                 }
                 if !st.reason.is_empty() {
-                    g.wrapped(8.0, y + 2.0, 304.0, 0.42, if st.status == ForgeStatus::Blocked { RED } else { ORANGE }, 222.0, &st.reason);
+                    g.wrapped(8.0, y + 2.0, 304.0, 0.42, if st.status == ForgeStatus::Blocked || st.needs_report { RED } else { ORANGE }, 222.0, &st.reason);
                 }
                 let hint = if st.status == ForgeStatus::Blocked {
                     "까닭 보기"
+                } else if st.needs_report {
+                    if st.changed { "점검 보고서·되돌리기" } else { "점검 보고서" }
                 } else if forge::has_changes(&self.tool, i) {
                     "만들어 설치·되돌리기"
                 } else {
@@ -699,7 +740,7 @@ impl App {
             }
             Row::Action(a) => {
                 let (_, label, _, help) = Self::action(a);
-                y = g.wrapped(8.0, y, 304.0, 0.52, INK, 240.0, label) + 4.0;
+                y = (g.wrapped(8.0, y, 304.0, 0.52, INK, 240.0, label) + 4.0).max(29.0);
                 y = g.wrapped(8.0, y, 304.0, 0.43, INK, 220.0, help) + 3.0;
                 if a == Action::Batch {
                     let marked: Vec<&str> = (0..self.marks.len()).filter(|&i| self.marks[i]).map(|i| self.tool.pkg.features[i].label.as_str()).collect();
@@ -715,7 +756,8 @@ impl App {
     /// 고르기 창. `options`가 비면 알림(Ⓐ 확인). Ⓑ나 종료 요청은 None. 글이 길면 ←→로 넘긴다.
     fn dialog(&mut self, title: &str, body: &str, options: &[&str], color: u32) -> Option<usize> {
         let count = options.len();
-        let limit = 222.0 - if count > 0 { count as f32 * 17.0 + 4.0 } else { 0.0 };
+        let pitch = match count { 1..=3 => 30.0, 4..=5 => 23.0, _ => 17.0 };
+        let limit = 219.0 - count as f32 * pitch;
         let step = self.gfx.line(0.43);
         let lines = self.gfx.layout(body, 304.0, 0.43);
         let per_page = (((limit - 30.0) / step) as usize).max(1);
@@ -757,20 +799,26 @@ impl App {
             }
             let g = &self.gfx;
             g.scene(true, PAPER_BOTTOM);
-            g.rect(0.0, 0.0, 0.4, 320.0, 24.0, TITLE_BAR);
-            g.text(8.0, 4.0, 0.5, WHITE, title);
+            g.header(320.0);
+            g.footer(320.0);
+            g.text(8.0, 4.0, 0.5, INK, title);
             for (n, &(start, end)) in lines.iter().skip(page * per_page).take(per_page).enumerate() {
                 g.text(8.0, 30.0 + n as f32 * step, 0.43, color, &body[start..end]);
             }
             for (i, option) in options.iter().enumerate() {
-                let y = limit + 2.0 + i as f32 * 17.0;
-                if i == choice {
-                    g.rect(6.0, y, 0.4, 308.0, 17.0, HILITE);
+                let y = limit + i as f32 * pitch;
+                let h = if pitch > 17.0 { pitch - 5.0 } else { pitch };
+                let text_y = y + ((h - step) * 0.5).round().max(1.0);
+                if pitch > 17.0 {
+                    g.tile(8.0, y, 304.0, h, i == choice, 0.0);
+                } else if i == choice {
+                    g.cursor(6.0, y, 308.0, h);
                 }
                 if i == choice {
-                    g.text(12.0, y + 1.0, 0.45, BLUE, "→");
+                    g.text(13.0, text_y, 0.45, BLUE, "→");
                 }
-                g.text(30.0, y + 1.0, 0.45, INK, option);
+                let left = (160.0 - g.width(option, 0.45) * 0.5).round().max(30.0);
+                g.text(left, text_y, 0.45, INK, option);
             }
             let mut footer = if count > 0 { format!("{BTN_A} 선택   {BTN_B} 취소") } else { format!("{BTN_A} 확인") };
             if pages > 1 {
@@ -798,6 +846,7 @@ impl App {
         }
         let (step, logs) = progress.snapshot(11);
         gfx.scene(false, PAPER_TOP);
+        gfx.header(400.0);
         gfx.text(10.0, 6.0, 0.55, INK, title);
         // 칸(y 30~236)에 들어가는 만큼 최신 줄부터 고른다: 기록이 길어도 마지막 줄(실패 까닭)은 늘 보인다
         let row = gfx.line(0.42);
@@ -824,10 +873,10 @@ impl App {
             if !step.is_empty() {
                 gfx.wrapped(20.0, 60.0, 280.0, 0.45, INK, 96.0, &step);
             }
-            gfx.rect(20.0, 96.0, 0.4, 280.0, 18.0, TRACK);
+            gfx.meter(20.0, 280.0, true);
             if total > 0 {
                 let ratio = (done as f64 / total as f64).min(1.0) as f32;
-                gfx.rect(20.0, 96.0, 0.5, 280.0 * ratio, 18.0, GREEN);
+                gfx.meter(20.0, 280.0 * ratio, false);
                 let amount = if total >= 64 * 1024 {
                     format!("{} / {}", util::format_size(done), util::format_size(total))
                 } else {
@@ -844,7 +893,7 @@ impl App {
                 // 양을 알 수 없는 단계: 오가는 토막으로 살아 있음을 보인다
                 let phase = (now_ms() / 16 % 480) as f32;
                 let x = if phase < 240.0 { phase } else { 480.0 - phase };
-                gfx.rect(20.0 + x, 96.0, 0.5, 40.0, 18.0, GREEN);
+                gfx.meter(20.0 + x, 40.0, false);
                 gfx.text(20.0, 120.0, 0.42, DIM, &format!("{} 지남", clock(elapsed)));
             }
         }
@@ -1279,14 +1328,24 @@ impl App {
         }
         // 정발판만 설치돼 있으면 ｢손보기｣·｢되돌리기｣가 아니다(되돌릴 것이 없다)
         let installed = forge::has_changes(&self.tool, index);
-        let options: &[&str] = if installed { &["만들어 설치(손보기)", "원래대로 되돌리기", "취소"] } else { &["만들어 설치", "취소"] };
+        let first = if st.needs_report { "실기 점검 보고서" } else if installed { "만들어 설치(손보기)" } else { "만들어 설치" };
+        let options: &[&str] = if installed { &[first, "원래대로 되돌리기", "취소"] } else { &[first, "취소"] };
         let forge = &self.tool.pkg.forges[index];
-        let body = if forge.save.as_deref() == Some("plaza") && !installed && st.items.iter().zip(&forge.items).any(|(state, item)| state.have.is_some() && state.have == item.official) {
+        let note = forge.note.clone();
+        let body = if forge.save.as_deref() == Some("plaza") && st.status == ForgeStatus::Partial {
+            &st.reason
+        } else if forge.save.as_deref() == Some("plaza") && st.status == ForgeStatus::Done {
+            &note
+        } else if forge.save.as_deref() == Some("plaza") && !installed && st.items.iter().zip(&forge.items).any(|(state, item)| state.have.is_some() && state.have == item.official) {
             "지금 정발판이 설치되어 있습니다. 광장에서 업데이트를 계속 요구하면 광장을 닫으십시오. 후기판에서 진행한 기록이 있으면 정발판에서 쓰던 광장 백업을 먼저 확인하세요."
         } else {
             "설치된 자료나 SD의 복호화된 CIA를 읽어 새 버전을 만듭니다. 원본 CIA는 설치하지 않습니다. 만든 파일을 모두 확인한 뒤 설치합니다."
         };
-        match (self.dialog(&label, body, options, INK), installed) {
+        match (self.dialog(&label, body, options, if st.needs_report { RED } else { INK }), installed) {
+            (Some(0), _) if st.needs_report => {
+                let (_, status) = self.ticket_status();
+                self.run_selftest(&status);
+            }
             (Some(0), _) => self.forge_install(index, &label),
             (Some(1), true) => self.forge_rollback(index, &label),
             _ => {}
@@ -1359,6 +1418,9 @@ impl App {
         } else if self.tool.pkg.forges[index].save.as_deref() == Some("plaza") && plan.steps.iter().any(|(_, a)| !matches!(a, forge::Revert::Tickets(_))) {
             return self.message(label, "설치 직전 백업을 확인할 수 없습니다. 현재 상태를 유지합니다.", ORANGE);
         }
+        if let Some(warning) = plan.stock_warning {
+            if self.dialog("정발 업데이트 필요", warning, &["취소", "설치 전 상태로 계속"], RED) != Some(1) { return; }
+        }
         if self.dialog("원래대로 되돌리기", &body, &["취소", "되돌리기"], ORANGE) != Some(1) { return; }
         let stamp = util::now_stamp();
         self.run_op(&format!("되돌리기: {label}"), Close::Ask, true, |tool, plat, report| forge::rollback(tool, index, &plan, save, &stamp, plat, report).map(|()| 0));
@@ -1373,6 +1435,7 @@ impl App {
         const VISIBLE: usize = BACKUP_ROWS;
         let g = &self.gfx;
         g.scene(false, PAPER_TOP);
+        g.header(400.0);
         g.text(10.0, 7.0, 0.55, INK, "백업 관리");
         let count = format!("{}개", items.len());
         g.text(392.0 - g.width(&count, 0.42), 9.0, 0.42, DIM, &count);
@@ -1383,7 +1446,7 @@ impl App {
         for (i, item) in items.iter().enumerate().skip(first).take(VISIBLE) {
             let y = 35.0 + (i - first) as f32 * 22.0;
             if i == selected {
-                g.rect(7.0, y - 1.0, 0.3, 386.0, 21.0, HILITE);
+                g.cursor(7.0, y - 1.0, 386.0, 21.0);
             }
             g.text(13.0, y, 0.45, INK, &item.when());
             let label = if item.deleting { "삭제 재시도".to_string() } else { self.backup_label(item) };
@@ -1456,6 +1519,7 @@ impl App {
             self.draw_backup_list(&items, selected);
             let g = &self.gfx;
             g.scene(true, PAPER_BOTTOM);
+            g.header(320.0);
             if let Some(item) = items.get(selected) {
                 g.text(8.0, 8.0, 0.52, INK, &self.backup_label(item));
                 let mut y = g.wrapped(8.0, 39.0, 304.0, 0.43, DIM, 120.0, sd_relative(&item.path(&self.tool.env.sd))) + 6.0;
@@ -1592,15 +1656,20 @@ impl App {
     }
 
     // ── 본체·환경 정보 ──────────────────────────────────────────────────
-    fn show_info(&mut self) {
+    fn ticket_status(&mut self) -> (bool, String) {
         // 티켓 보존이 되는 본체인지 한 번 본다(티켓 데이터베이스를 읽기 전용으로 열어 서명된 티켓 한 장을 확인)
         let tickets = tickets::selfcheck(&mut self.plat);
         if !tickets.2.is_empty() {
             // 안 되는 까닭(결과 코드 등)은 화면에 다 못 적으므로 기록 파일에 남긴다
             worker::note_line(&format!("{} - {}", tickets.1, tickets.2));
         }
+        (tickets.0, tickets.1)
+    }
+
+    fn show_info(&mut self) {
+        let tickets = self.ticket_status();
         self.touch();
-        let mut selftest = false;
+        let (mut selftest, mut netdiag) = (false, false);
         while self.input.alive() {
             let (down, _) = self.input.scan();
             if down & (KEY_A | KEY_B) != 0 {
@@ -1610,11 +1679,16 @@ impl App {
                 selftest = true;
                 break;
             }
+            if down & KEY_X != 0 {
+                netdiag = true;
+                break;
+            }
             if !self.due() || !self.gfx.begin() {
                 continue;
             }
             let (g, info, state, pkg) = (&self.gfx, &self.info, &self.tool.state, &self.tool.pkg);
             g.scene(false, PAPER_TOP);
+            g.header(400.0);
             g.text(10.0, 6.0, 0.55, INK, "본체·환경 정보");
             let mut y = 32.0;
             // 줄이 길면(긴 Luma 경고·큰 숫자) 잘리지 않고 다음 줄로 넘어간다
@@ -1690,8 +1764,9 @@ impl App {
                 "문제가 생기면 SELECT를 누른 채 켜서 ｢Enable game patching｣을 끄십시오. \
                  설치·삭제는 지금 켠 NAND에 하고, 패치 파일(SD)은 두 NAND에 함께 걸립니다.",
             );
-            g.text(10.0, 225.0, 0.4, DIM, &format!("{BTN_A} 돌아가기   {BTN_Y} 실기 점검 보고서 만들기(읽기만 함)"));
+            g.text(10.0, 225.0, 0.4, DIM, &format!("{BTN_A} 돌아가기   {BTN_Y} 실기 점검 보고서(읽기만 함)   {BTN_X} 온라인 접속 진단"));
             g.scene(true, PAPER_BOTTOM);
+            g.header(320.0);
             g.text(8.0, 6.0, 0.5, INK, "함께 쓰는 다른 프로젝트의 파일");
             let mut y = 30.0;
             for ((_, label), present) in pkg.others.iter().zip(&state.other_present) {
@@ -1736,6 +1811,44 @@ impl App {
         if selftest {
             self.run_selftest(&tickets.1);
         }
+        if netdiag {
+            self.run_netdiag();
+        }
+    }
+
+    /// 온라인 접속 진단(core::netdiag): 프록시·friends·계정 모듈의 상태를 읽어 SD의 k3ee/netdiag-<때>.txt에 적는다.
+    /// 고르면 게임 서버 인증 요청을 한 번 보낸다(배지 뽑기 센터의 006-0112를 가르는 용도, docs/SHOP.md T83).
+    fn run_netdiag(&mut self) {
+        let info = &self.info;
+        let head = vec![
+            format!("기종: {}{}", info.model_name, if info.is_new3ds { " (New 계열)" } else { " (구형 계열)" }),
+            format!("지역: {}   시스템 버전: {}", if info.region_ok { "한국(KOR)" } else { "한국판이 아님" }, if info.firmware.is_empty() { "알 수 없음" } else { &info.firmware }),
+            format!(
+                "Luma3DS: {}   NAND: {}",
+                info.luma.map_or("확인되지 않음".to_string(), |(a, b, c)| format!("v{a}.{b}.{c}")),
+                match info.emunand {
+                    None if info.luma.is_some() => "sysNAND".to_string(),
+                    None => "알 수 없음".to_string(),
+                    Some(n) => format!("EmuNAND {}", n + 1),
+                }
+            ),
+        ];
+        let body = "인터넷 설정의 프록시와 friends·계정 모듈의 상태(로그인, 서버 구분, 계정의 국가·시간대)를 읽기만 해서 SD 카드의 k3ee/netdiag-<때>.txt에 적습니다. \
+                    계정 ID·암호·토큰은 적지 않습니다. ｢게임 서버 로그인도 시험｣을 고르면 센터의 접속 준비에 쓰이는 인증 요청을 \
+                    지금 계정의 서버(Pretendo·닌텐도, 프록시를 쓰면 그 프록시)에 한 번 보냅니다. 배지 저장은 시험하지 않습니다.";
+        let Some(choice) = self.dialog("온라인 접속 진단", body, &["읽기만", "게임 서버 로그인도 시험", "취소"], INK).filter(|&c| c < 2) else {
+            return;
+        };
+        let server = choice == 1;
+        let (sd, stamp) = (self.tool.env.sd.clone(), util::now_stamp());
+        self.run_op("온라인 접속 진단", Close::Ask, false, |_tool, plat, report| {
+            report.log(if server {
+                "읽기만 합니다. 게임 서버 인증은 한 번만 묻고 다시 시도하지 않습니다."
+            } else {
+                "읽기만 합니다. 인터넷에는 붙지 않습니다."
+            });
+            crate::core::netdiag::run(&sd, plat, &head, &stamp, server, report).map(|_| 0)
+        });
     }
 
     /// 실기 점검 보고서(core::selftest): 읽기만 해서 SD의 k3ee/selftest-<때>.txt에 적는다. 그 파일을 PC로 옮겨 주면 된다.
@@ -1833,6 +1946,13 @@ impl App {
             if TEST_PANIC && down & KEY_SELECT != 0 && held & KEY_L != 0 {
                 panic!("시험: 주 스레드에서 멈춤");
             }
+            if down & KEY_L != 0 {
+                if let Err(error) = self.gfx.switch_theme() {
+                    self.message("테마를 저장할 수 없습니다", &error.text(), RED);
+                }
+                self.touch();
+                continue;
+            }
             if down & KEY_R != 0 {
                 self.toggle_mark();
                 continue;
@@ -1848,7 +1968,14 @@ impl App {
                     View::List => View::Tiles,
                 };
             }
+            let previous = self.selected;
             self.move_selection(down);
+            if self.selected != previous || down & KEY_X != 0 {
+                self.focus_at = now_ms();
+            }
+            if now_ms().saturating_sub(self.focus_at) < 160 {
+                self.touch();
+            }
             if down != 0 {
                 self.touch();
             }

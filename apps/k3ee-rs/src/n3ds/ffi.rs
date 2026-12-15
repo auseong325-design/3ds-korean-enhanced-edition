@@ -19,6 +19,48 @@ pub struct KsInfo {
     pub boot_config: u32,
 }
 
+/// shim.h `KsOnline`: 온라인 접속 진단이 읽은 것. 못 읽은 칸은 0xFF로 남는다.
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct KsOnline {
+    pub proxy: i32,
+    pub proxy_port: u16,
+    pub proxy_auth: u8,
+    pub pad0: u8,
+    pub proxy_host: [u8; 64],
+    pub frd: i32,
+    pub frd_unused: u8,
+    pub frd_online: u8,
+    pub frd_account: u8,
+    pub frd_nasc_env: u8,
+    pub frd_nfs_type: u8,
+    pub frd_nfs_no: u8,
+    pub pad1: [u8; 2],
+    pub act: i32,
+    pub act_count: u8,
+    pub act_slot: u8,
+    pub act_linked: u8,
+    pub act_committed: u8,
+    pub act_nnas_type: u8,
+    pub act_nfs_type: u8,
+    pub act_nfs_no: u8,
+    pub act_frd_account: u8,
+    pub act_last_auth: i32,
+    pub act_country: [u8; 4],
+    pub act_timezone: [u8; 68],
+}
+
+/// shim.h `KsGameAuth`
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct KsGameAuth {
+    pub nasc_result: u32,
+    pub http_status: u32,
+    pub port: u16,
+    pub token_len: u16,
+    pub address: [u8; 36],
+}
+
 pub const KEY_A: u32 = 1 << 0;
 pub const KEY_B: u32 = 1 << 1;
 pub const KEY_SELECT: u32 = 1 << 2;
@@ -47,6 +89,7 @@ extern "C" {
     pub fn ks_scene(bottom: c_int, color: u32);
     pub fn ks_frame_end();
     pub fn ks_rect(x: f32, y: f32, z: f32, w: f32, h: f32, color: u32);
+    pub fn ks_gradient(x: f32, y: f32, z: f32, w: f32, h: f32, top: u32, bottom: u32);
     pub fn ks_text(x: f32, y: f32, size: f32, color: u32, text: *const c_char, length: u32);
     pub fn ks_glyph_width(code: u32) -> f32;
     pub fn ks_line_feed() -> f32;
@@ -71,6 +114,7 @@ extern "C" {
 
     pub fn ks_title_version(nand: c_int, tid: u64) -> c_int;
     pub fn ks_ticket_known(tid: u64) -> c_int;
+    pub fn ks_plaza_contents(tid: u64, installed: *mut u16, owned: *mut u16) -> c_int;
     pub fn ks_title_state(nand: c_int, tid: u64, version: *mut c_int) -> i32;
     pub fn ks_title_delete(nand: c_int, tid: u64, expected: c_int) -> i32;
     pub fn ks_ticket_ids(tid: u64, out: *mut u64, max: u32, count: *mut u32) -> i32;
@@ -120,6 +164,13 @@ extern "C" {
 
     pub fn ks_seed_get(tid: u64, seed: *mut u8) -> i32;
     pub fn ks_seed_add(tid: u64, seed: *const u8) -> i32;
+
+    pub fn ks_online_state(out: *mut KsOnline);
+    pub fn ks_game_auth_begin(server_id: u32, sdk_version: u32) -> i32;
+    pub fn ks_game_auth_wait(ms: i32) -> i32;
+    pub fn ks_game_auth_data(out: *mut KsGameAuth) -> i32;
+    pub fn ks_game_auth_error_code(result: i32) -> u32;
+    pub fn ks_game_auth_end();
 
     pub fn ks_thread_start(entry: extern "C" fn(*mut c_void), arg: *mut c_void, stack: u32) -> *mut c_void;
     pub fn ks_thread_join(thread: *mut c_void);

@@ -8,7 +8,9 @@
     k3ee/제3자-고지.txt        release/제3자-고지.txt + SIL OFL 1.1 전문
     k3ee/SHA256SUMS.txt       위 파일들의 SHA-256
 
-완성된 타이틀 CIA·키·본체 고유 파일은 넣지 않는다(PLAN 8절). 도구 빌드가 배포용인지(개발용 ｢만들어 설치｣ 항목·시험용 주소가 없는지),
+설치형 ZIP은 3ds/k3ee.3dsx 대신 k3ee/installer/k3ee-<빌드>.cia 한 개만 담고, 해시 목록을
+k3ee/SHA256SUMS-CIA.txt로 따로 만든다. sd 폴더는 일반 ZIP과 같은 3DSX용이다.
+패치 대상의 완성 CIA·키·본체 고유 파일은 넣지 않는다(PLAN 8절). 도구 빌드가 배포용인지(개발용 ｢만들어 설치｣ 항목·시험용 주소가 없는지),
 팩이 빠지지 않았는지 확인하고 아니면 BuildError를 낸다.
 """
 
@@ -289,3 +291,38 @@ def build_release(tool_dir: Path, pack_dir: Path, out: Path) -> dict:
                 raise BuildError(f"zip 안의 {path.name}이 묶음 폴더와 다릅니다.")
     return {"build": stamp, "zip": archive, "zip_sha256": _sha_file(archive), "sd": sd,
             "files": {p.relative_to(sd).as_posix(): (p.stat().st_size, _sha_file(p)) for p in sorted(sd.rglob("*")) if p.is_file()}}
+
+
+def cia_path(stamp: str) -> str:
+    return f"k3ee/installer/k3ee-{stamp}.cia"
+
+
+def build_cia_release(summary: dict, tool_dir: Path) -> Path:
+    """3DSX 공개 묶음의 공용 파일만 재사용하고, 설치형 전용 검증 목록을 새로 쓴다."""
+    from .tool_cia import verified_cia
+
+    stamp = summary["build"]
+    name = cia_path(stamp)
+    try:
+        cia = verified_cia(tool_dir, summary["files"]["3ds/k3ee.3dsx"][1])
+    except ValueError as error:
+        raise BuildError(str(error)) from error
+    archive = summary["zip"].with_name(f"k3ee-{stamp}-cia.zip")
+    if _sha_file(summary["zip"]) != summary["zip_sha256"]:
+        raise BuildError("공개용 ZIP이 바뀌었습니다.")
+    digests = {name: hashlib.sha256(cia).hexdigest()}
+    with zipfile.ZipFile(summary["zip"]) as src, zipfile.ZipFile(archive, "x", zipfile.ZIP_DEFLATED, compresslevel=9) as zf:
+        zf.writestr(name, cia)
+        for item, (_, digest) in summary["files"].items():
+            if item in ("3ds/k3ee.3dsx", "k3ee/SHA256SUMS.txt"):
+                continue
+            zf.writestr(item, src.read(item))
+            digests[item] = digest
+        sums = "".join(f"{digest} *{item}\r\n" for item, digest in sorted(digests.items())).encode()
+        zf.writestr("k3ee/SHA256SUMS-CIA.txt", sums)
+    with zipfile.ZipFile(archive) as zf:
+        if (zf.read("k3ee/SHA256SUMS-CIA.txt") != sums or len(zf.namelist()) != len(digests)+1
+                or any(hashlib.sha256(zf.read(item)).hexdigest() != digest for item, digest in digests.items())):
+            raise BuildError("설치형 ZIP 대조 실패")
+    summary.update(cia_zip=archive, cia_zip_sha256=_sha_file(archive))
+    return archive

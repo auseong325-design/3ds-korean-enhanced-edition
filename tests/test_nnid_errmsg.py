@@ -121,15 +121,18 @@ def test_bindings_are_what_the_patch_assumes(binaries):
 
 
 def test_dead_function_is_unreferenced(binaries):
-    """N9 자리를 가리키는 분기·호출·주소 값·PC 기준 읽기·ADR가 순정 code.bin 어디에도 없다(T63 배지 센터와 같은 기준)."""
+    """N9 앞은 무조건 복귀한다. 절대·상대 포인터와 분기, PC 기준 읽기, ADR도 검사한다(T89)."""
     stock, _ = binaries
     lo, hi = DEAD
+    # 배지 센터처럼 바로 앞 명령으로 간접 진입해 본문으로 이어지는 경우를 놓치지 않는다.
+    assert _word(stock, lo - 4) == 0xE8BD8010  # pop {r4, pc}
     for i in range(0, len(stock) - 3, 4):
         here = i + BASE
         if lo <= here < hi:
             continue
         w = struct.unpack_from("<I", stock, i)[0]
         assert not lo <= (w & ~1) < hi, hex(here)
+        assert not lo <= ((here + w) & 0xFFFFFFFE) < hi, hex(here)
         if here >= TEXT_END:
             continue
         if (w >> 25) & 7 == 5:

@@ -1,8 +1,13 @@
 3DS 한국판 패치 (k3ee) — 제3자 고지
 =====================================
 
-이 묶음의 도구(3ds/k3ee.3dsx)와 그 안의 패치 자료에는 아래의 글꼴과 라이브러리가 들어 있습니다.
+이 묶음의 도구(3DSX 또는 CIA)와 그 안의 패치 자료에는 아래의 글꼴과 라이브러리가 들어 있습니다.
 도구와 이 프로젝트의 패치 코드는 GPL-3.0입니다(k3ee/LICENSE.txt).
+
+HOME 설치형 CIA에만 한국판 본체 설정에서 가져온 닌텐도의 표준 기동 로고가 포함됩니다.
+이 로고의 권리는 닌텐도에 있으며 이 프로젝트의 GPL 적용 대상에 포함되지 않습니다.
+HOME에서 아이콘을 고르면 보이는 K3EE 입체 배너와 효과음은 이 프로젝트에서 제작했습니다.
+이 프로젝트는 닌텐도의 공식 소프트웨어가 아닙니다.
 
 
 1. 글꼴 (SIL Open Font License 1.1)
@@ -14,7 +19,7 @@ Noto Sans KR을 굵기 500으로 고정하고 글자를 줄여 다시 만든 글
 
 - Noto Sans KR
   © 2014-2021 Adobe (http://www.adobe.com/), with Reserved Font Name 'Source'.
-  쓰인 곳: 미버스·닌텐도 네트워크 ID 설정의 웹 글꼴, 배지 뽑기 센터·닌텐도 존·마리오와 함께 사진 등의 한글 그림
+  쓰인 곳: K3EE 배너의 한글 부제, 미버스·닌텐도 네트워크 ID 설정의 웹 글꼴, 배지 뽑기 센터·닌텐도 존·마리오와 함께 사진 등의 한글 그림
 
 - Black Han Sans
   Copyright 2015 The Black Han Sans Project Authors (https://github.com/zesstype/Black-Han-Sans)
@@ -26,7 +31,7 @@ Noto Sans KR을 굵기 500으로 고정하고 글자를 줄여 다시 만든 글
 
 - Jua
   Copyright 2018 The Jua Project Authors
-  쓰인 곳: 어느새 TV 제목 그림
+  쓰인 곳: 어느새 TV 제목 그림, 배지 뽑기 센터의 효과 글자와 안내 그림
 
 - Gamja Flower
   Copyright (c) YoonDesign Inc. All Rights Reserved.

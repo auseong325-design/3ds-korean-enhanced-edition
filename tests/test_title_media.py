@@ -38,6 +38,9 @@ def binaries():
         meta = module_meta(module)
         code = find_extracted(meta["title_id"], meta["version"]) / "exefs/code.bin"
         fragments = build_fragments(module)
+        if key == "home-menu":
+            result["stock"] = code.read_bytes()
+            result["badge"] = apply_ips(result["stock"], fragments["badge-arcade"])
         result[key] = apply_ips(code.read_bytes(), fragments["all" if key == "activity-log" else "title-media"])
     return result
 
@@ -55,6 +58,57 @@ def cpu(code):
 
 def words(code, address, count):
     return struct.unpack(f"<{count}I", code.mem_read(address, count * 4))
+
+
+@pytest.mark.parametrize("region", [*range(8), 0xFFFFFFFF])
+def test_badge_region_lookup_only_redirects_korea(binaries, region):
+    def run(binary):
+        machine = cpu(binary)
+
+        def read_region(arm, address, size, data):
+            arm.reg_write(reg.UC_ARM_REG_R0, region)
+            arm.reg_write(reg.UC_ARM_REG_PC, arm.reg_read(reg.UC_ARM_REG_LR))
+
+        machine.hook_add(uc.UC_HOOK_CODE, read_region, begin=0x2320BC, end=0x2320BC)
+        machine.emu_start(0x200AA0, RETURN, count=40)
+        assert machine.reg_read(reg.UC_ARM_REG_PC) == RETURN
+        assert machine.reg_read(reg.UC_ARM_REG_SP) == STACK - 0x100
+        return machine.reg_read(reg.UC_ARM_REG_R0) | machine.reg_read(reg.UC_ARM_REG_R1) << 32
+
+    usa = int(lookup("Nintendo Badge Arcade", "usa", "eshop-app"), 16)
+    assert run(binaries["badge"]) == (usa if region == 5 else run(binaries["stock"]))
+
+
+@pytest.mark.parametrize("binary,key,version,required,expected", [
+    ("stock", "badge-usa", 0x103, True, 0x103),
+    ("home-menu", "badge-usa", 0x103, True, 0x103),
+    ("badge", "badge-usa", 0x103, True, 0x100),
+    ("badge", "badge-usa-update", 0x103, True, 0x100),
+    ("badge", "badge-usa", 0x103, False, 0),
+    ("badge", "badge-usa", 0x104, True, 0x104),
+    ("badge", "badge-usa", 0x100, True, 0x100),
+    ("badge", "badge-jpn", 0x103, True, 0x103),
+    ("badge", "flipnote-usa", 0x103, True, 0x103),
+    ("badge", "other-type", 0x103, True, 0x103),
+])
+def test_badge_home_launch_requirement(binaries, binary, key, version, required, expected):
+    machine = cpu(binaries[binary])
+    rows = dict(entries())
+    tid = int(rows[key]["id"], 16) if key in rows else int(rows["badge-usa"]["id"], 16) ^ (1 << 32)
+    machine.mem_write(DATA + 8, struct.pack("<Q", tid))
+    smdh = struct.pack("<IH", 0x5F5 | (8 if required else 0), version)
+    machine.mem_write(DATA + 0x228, smdh)
+    saved = {reg.UC_ARM_REG_R4: DATA, reg.UC_ARM_REG_R5: DATA + 0x200,
+             reg.UC_ARM_REG_R1: 123, reg.UC_ARM_REG_R12: 456, reg.UC_ARM_REG_SP: STACK - 0x100}
+    for register, value in saved.items():
+        machine.reg_write(register, value)
+    machine.emu_start(0x220788, 0x2207A8, count=40)
+    assert machine.reg_read(reg.UC_ARM_REG_PC) == 0x2207A8
+    assert machine.mem_read(DATA + 0x1AA, 2) == struct.pack("<H", expected)
+    assert machine.mem_read(DATA + 0x1AD, 1) == bytes([required])
+    assert machine.mem_read(DATA + 0x228, len(smdh)) == smdh
+    for register, value in saved.items():
+        assert machine.reg_read(register) == value
 
 
 @pytest.mark.parametrize("known,same_kind,sd_result,expected", [

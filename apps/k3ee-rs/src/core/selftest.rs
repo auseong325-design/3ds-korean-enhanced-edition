@@ -161,6 +161,92 @@ pub fn run(sd: &str, pkg: &Package, plat: &mut dyn Plat, head: &[String], stamp:
     let size = |bytes: Option<u64>| bytes.map_or("?".to_string(), |b| b.to_string());
     out.push(format!("빈 공간(바이트): SD {} / NAND {}", size(plat.free_space(Media::Sd)), size(plat.free_space(Media::Nand))));
 
+    // 본체 코드가 순정이어도 실행 시 SD에서 적용되는 조각은 다를 수 있다.
+    // 다른 앱의 설정·로그(계정 정보 포함)는 열지 않고 Luma 파일만 읽는다.
+    out.push(String::new());
+    out.push("[HOME·배지·계정 패치] SD 파일 기준, 서버 연결 여부는 확인하지 않음".into());
+    if let Some(line) = super::netdiag::badge_snapshot(sd) {
+        out.push(line);
+    }
+    let env = super::Env::new(sd, stamp);
+    for (i, m) in pkg.modules.iter().enumerate() {
+        if !matches!(m.name.as_str(), "home-menu" | "badge-arcade-installed" | "act") {
+            continue;
+        }
+        check_cancel(report)?;
+        let Ok(state) = luma::scan(&env, pkg, i, false, report) else {
+            out.push(format!("{} 확인 실패", m.name));
+            continue;
+        };
+        let ips = if state.code_unreadable { "읽기 실패" } else if state.code_exists { "있음" } else { "없음" };
+        let parked = if state.parked_stuck { "복귀 필요" } else if state.parked { "임시 교체 중" } else { "없음" };
+        let mut line = format!("{} IPS {ips} / 원본 보관 {parked}", m.name);
+        if m.bps.is_some() {
+            line.push_str(if state.bps_in { " / BPS 일치" } else { " / BPS 미확인" });
+        }
+        for (k, frag) in m.frags.iter().enumerate() {
+            let status = if state.frags_present & (1 << k) != 0 {
+                "일치"
+            } else if state.frags_wanted & (1 << k) != 0 {
+                "기록과 다름"
+            } else {
+                "미확인"
+            };
+            line.push_str(&format!(" / {} {status}", frag.name));
+        }
+        out.push(line);
+    }
+
+    // 전체 타이틀 RomFS 열기와 광장 추가 콘텐츠 표본은 서로 다른 검사다.
+    // 전체가 13/13이어도 빠진 게임이 있을 수 있어 완료 화면에서도 구별한다.
+    let mut plaza_result = None;
+    for forge in pkg.forges.iter().filter(|f| f.save.as_deref() == Some("plaza")) {
+        out.push(String::new());
+        out.push("[광장 후기 콘텐츠]".into());
+        for item in &forge.items {
+            let have = plat.title_version(item.media, item.tid);
+            let version = have.map_or("미확인".to_string(), |v| format!("v{v}"));
+            out.push(format!("{} {version} / 목표 v{}", item.label, item.version));
+            if super::forge::is_plaza_dlc(forge, item) && have == Some(item.version) {
+                let masks = super::forge::plaza_contents(forge, item, have, plat);
+                match masks {
+                    Some(p) => out.push(format!("광장 설치 {}/13 ({:04X}) / 선택 자료 권한 {}/12 ({:04X})",
+                        p.files.count_ones(), p.files, (p.rights & !1).count_ones(), p.rights)),
+                    None => out.push("광장 세부 목록 미확인(버전만 확인)".into()),
+                }
+                // AM의 설치/권한 정보와 FS의 실제 자료 읽기를 분리한다. 읽기 실패로 재설치하지 않는다.
+                let mut readable = 0;
+                for (index, (name, path)) in super::forge::PLAZA_SAMPLES.iter().enumerate() {
+                    check_cancel(report)?;
+                    let bit = 1 << index;
+                    let file = masks.map_or("설치 미확인", |p| if p.files & bit != 0 { "설치됨" } else { "누락" });
+                    let rights = if index == 0 { "공통" } else {
+                        masks.map_or("권한 미확인", |p| if p.rights & bit != 0 { "권한 확인" } else { "권한 미확인" })
+                    };
+                    let sample = match plat.content_open(item.media, item.tid, index as u16) {
+                        Ok(mut reader) => if super::cia_resource::sample_readable(&mut *reader, path) {
+                            readable += 1;
+                            "읽음".to_string()
+                        } else { "경로 또는 읽기 미확인".to_string() },
+                        Err(e) => one_line(e.text()),
+                    };
+                    out.push(format!("  {index:02} {name} / {file} / {rights} / 표본 {sample}"));
+                }
+                out.push(format!("광장 RomFS 표본 읽기 {readable}/13"));
+                let details = masks.map_or_else(
+                    || "자료·권한 미확인".to_string(),
+                    |p| format!("자료 {}/13 · 권한 {}/12", p.files.count_ones(), (p.rights & !1).count_ones()),
+                );
+                let warning = if readable != super::forge::PLAZA_SAMPLES.len() || !masks.is_some_and(|p| p.problem().is_none()) {
+                    " (점검 필요)"
+                } else {
+                    ""
+                };
+                plaza_result = Some(format!("광장{warning}  {details} · 표본 {readable}/13"));
+            }
+        }
+    }
+
     // 1. 코드: 모듈마다 설치된 버전의 .code를 읽어 순정 값(`d` 줄)과 견준다. 같은 대상은 한 번만
     out.push(String::new());
     out.push("[코드 읽기] 모듈 / 대상 / 설치 버전 / 결과 / 읽은 바이트 / 압축 / 푼 크기 / SHA-256 앞 / 시간".into());
@@ -388,6 +474,9 @@ pub fn run(sd: &str, pkg: &Package, plat: &mut dyn Plat, head: &[String], stamp:
     util::write_file(&path, text.as_bytes())?;
     report.log(&format!("실기 점검 보고서: {}", path.strip_prefix(sd).unwrap_or(&path).trim_start_matches('/')));
     report.log(&summary_line(&sum));
+    if let Some(line) = plaza_result {
+        report.log(&line);
+    }
     Ok((path, sum))
 }
 

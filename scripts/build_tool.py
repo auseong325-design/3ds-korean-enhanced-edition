@@ -5,6 +5,7 @@ r"""본체 도구(apps/k3ee-rs, Rust)를 빌드한다.
     .venv\Scripts\python.exe scripts\build_tool.py --out tool-20261204  결과를 새 폴더에(있던 3dsx는 덮어쓰지 않음)
     .venv\Scripts\python.exe scripts\build_tool.py --host              PC용 실행 파일(시험·대조용)만 빌드
     .venv\Scripts\python.exe scripts\build_tool.py --test              PC에서 cargo test
+    .venv\Scripts\python.exe scripts\build_tool.py --out tool-next --cia-version 4   같은 빌드의 HOME 설치형 CIA도 제작
 
 결과는 workspace/build/<out>/k3ee.3dsx다. 패키지는 configs/features.json과 modules/에서 만든다(k3ee/package.py의 tool
 방식: 기능 목록은 설치본 패치와 같고, 필요한 타이틀의 CDN 해시와 ｢만들어 설치｣ 항목이 더 들어간다).
@@ -71,12 +72,15 @@ def host_binary() -> str:
 
 
 def build_3dsx(out: Path, stamp: str) -> bool:
+    from k3ee.manager_cia import icon_images
+    icon_images()[0].save(out / "icon.png")
     staged = out / "k3ee.3dsx.new"
     script = f"""export K3EE_BUILD='{stamp}'
 cargo build --release -Z build-std=std,panic_abort --target {TARGET}
 elf=$CARGO_TARGET_DIR/{TARGET}/release/k3ee.elf
-smdhtool --create '{TITLE[0]}' '{TITLE[1]}' '{TITLE[2]}' $DEVKITPRO/libctru/default_icon.png "$HOME/k3ee-target/k3ee.smdh"
-3dsxtool "$elf" "$HOME/k3ee-target/k3ee.3dsx" --smdh="$HOME/k3ee-target/k3ee.smdh" --romfs='{wsl_path(out / "romfs")}'
+cp "$elf" '{wsl_path(out / "k3ee.elf")}'
+smdhtool --create '{TITLE[0]}' '{TITLE[1]}' '{TITLE[2]}' '{wsl_path(out / "icon.png")}' '{wsl_path(out / "k3ee.smdh")}'
+3dsxtool "$elf" "$HOME/k3ee-target/k3ee.3dsx" --smdh='{wsl_path(out / "k3ee.smdh")}' --romfs='{wsl_path(out / "romfs")}'
 cp "$HOME/k3ee-target/k3ee.3dsx" '{wsl_path(staged)}'
 arm-none-eabi-size "$elf" | tail -1
 """
@@ -95,9 +99,14 @@ def main() -> int:
     parser.add_argument("--no-package", action="store_true", help="패키지를 다시 만들지 않는다")
     parser.add_argument("--host", action="store_true", help="PC용 실행 파일만 빌드한다")
     parser.add_argument("--test", action="store_true", help="PC에서 cargo test를 돌린다")
+    parser.add_argument("--cia-version", type=int, help="HOME 설치형 CIA도 제작할 때 버전(1~65535)")
     parser.add_argument("--dev", action="store_true", help="실기 확인 전인 ｢만들어 설치｣ 항목까지 넣는다(배포용 아님)")
     args = parser.parse_args()
+    if args.cia_version is not None and (args.host or args.test or not 1 <= args.cia_version <= 65535):
+        parser.error("--cia-version은 본체 빌드에서 1~65535로 지정하십시오.")
     out = BUILD / args.out
+    if args.cia_version is not None and (out / "cia/k3ee.cia").exists():
+        parser.error("이미 설치형 CIA가 있습니다. --out으로 새 빌드 폴더 이름을 고르십시오.")
     try:
         if args.test:
             return 0 if wsl("cargo test --release 2>&1\n", out) else 1
@@ -119,8 +128,11 @@ def main() -> int:
             return 1
         artifact = out / "k3ee.3dsx"
         print(artifact, artifact.stat().st_size)
+        if args.cia_version is not None:
+            from k3ee.tool_cia import build_installed
+            print("HOME 설치형", build_installed(out, args.cia_version))
         return 0
-    except BuildError as error:
+    except (BuildError, ValueError, OSError, subprocess.CalledProcessError) as error:
         print(error, file=sys.stderr)
         return 1
 

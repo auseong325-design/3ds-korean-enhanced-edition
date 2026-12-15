@@ -132,9 +132,7 @@ def build(out: Path = OUT, container: Path | None = None, badgecade_catalog: Pat
         pictures = localize_region(tree / "region_USA", daily_sticker)      # 글자가 든 그림을 한국어로(k3ee/badge_pics.py)
         pictures["aligned"] = align_title_screen(tree)       # 타이틀 아래 화면 가운데 맞춤(판 위치만)
         reference = shutter_reference()
-        jp_update = BADGE_TITLES["jpn", "eshop-update"]
-        seals = EXTRACTED / "jpn" / f'{jp_update["id"]}_v{jp_update["latest"]}' / "romfs/region_common/model"
-        pictures["model"] = localize_models(tree / "region_USA", reference, seals, daily_sticker=daily_sticker)
+        pictures["model"] = localize_models(tree / "region_USA", reference, daily_sticker=daily_sticker)
         pictures["shutter_reference"] = reference.relative_to(EXTRACTED).as_posix() if reference else None
         pictures["names"] = localize_prize_collection(tree / "region_USA")  # 경품·분류 이름
         pictures["post"] = localize_posts(tree / "region_USA")              # 게시물 예시의 HOME 메뉴 단추 글자·올린 사람 이름

@@ -1,4 +1,4 @@
-//! 그리기·입력의 안전한 겉면. 좌표·크기·색은 C 관리 앱의 화면과 같은 값을 쓴다.
+//! 그리기·입력의 안전한 겉면. 공유 글꼴과 밝은 테마·어두운 테마의 공통 부품.
 
 use std::cell::RefCell;
 use std::collections::BTreeMap;
@@ -18,10 +18,8 @@ pub const RED: u32 = rgb(0xB4, 0x20, 0x20);
 pub const BLUE: u32 = rgb(0x1C, 0x5C, 0xB8);
 pub const PAPER_TOP: u32 = rgb(0xF4, 0xF4, 0xF0);
 pub const PAPER_BOTTOM: u32 = rgb(0xFF, 0xFF, 0xFF);
-pub const HILITE: u32 = rgb(0xD8, 0xE8, 0xF8);
-pub const TITLE_BAR: u32 = rgb(0x2C, 0x4A, 0x78);
+const THEME_PATH: &str = "sdmc:/k3ee/theme.txt";
 pub const WHITE: u32 = rgb(0xFF, 0xFF, 0xFF);
-pub const TRACK: u32 = rgb(0xE0, 0xE0, 0xE0);
 
 pub const BTN_A: &str = "\u{E000}";
 pub const BTN_B: &str = "\u{E001}";
@@ -32,6 +30,7 @@ pub const BTN_R: &str = "\u{E005}";
 static IN_FRAME: AtomicBool = AtomicBool::new(false);
 
 pub struct Gfx {
+    dark: bool,
     widths: RefCell<BTreeMap<char, f32>>,
     feed: f32,
 }
@@ -44,13 +43,21 @@ impl Gfx {
             return None;
         }
         // SAFETY: 글꼴이 준비된 뒤다
-        Some(Gfx { widths: RefCell::new(BTreeMap::new()), feed: unsafe { ffi::ks_line_feed() } })
+        Some(Gfx {
+            dark: crate::core::util::read_file(THEME_PATH, 16).is_ok_and(|d| d == b"dark\n"),
+            widths: RefCell::new(BTreeMap::new()),
+            feed: unsafe { ffi::ks_line_feed() },
+        })
     }
 
     /// 이미 열린 화면에 겉면만 하나 더 붙인다(패닉 알림용). 떼어 낼 때 화면을 닫지 않도록 부르는 쪽이 `drop`을 막는다.
     pub fn attach() -> Option<Gfx> {
         // SAFETY: 화면이 열린 뒤에만 부른다(패닉 훅은 `init` 다음에 건다)
-        Some(Gfx { widths: RefCell::new(BTreeMap::new()), feed: unsafe { ffi::ks_line_feed() } })
+        Some(Gfx {
+            dark: false,
+            widths: RefCell::new(BTreeMap::new()),
+            feed: unsafe { ffi::ks_line_feed() },
+        })
     }
 
     pub fn begin(&self) -> bool {
@@ -74,11 +81,198 @@ impl Gfx {
         }
     }
 
-    pub fn scene(&self, bottom: bool, color: u32) {
-        // SAFETY: 프레임 안에서 부른다
-        unsafe { ffi::ks_scene(i32::from(bottom), color) }
+    pub fn dark(&self) -> bool {
+        self.dark
     }
 
+    pub fn switch_theme(&mut self) -> crate::core::Res<()> {
+        let next = !self.dark;
+        crate::core::util::write_file(THEME_PATH, if next { b"dark\n" } else { b"light\n" })?;
+        self.dark = next;
+        Ok(())
+    }
+
+    fn pair(&self, light: u32, dark: u32) -> u32 {
+        let c = if self.dark { dark } else { light };
+        rgb(c >> 16, (c >> 8) & 255, c & 255)
+    }
+
+    fn ink(&self, color: u32) -> u32 {
+        match color {
+            INK => self.pair(0x41474a, 0xf5f9fa),
+            DIM => self.pair(0x586568, 0xbacbd3),
+            BLUE => self.pair(0x006881, 0x65e7ff),
+            GREEN => self.pair(0x087338, 0x80f2a1),
+            ORANGE => self.pair(0x9a5000, 0xffc565),
+            RED => self.pair(0xb82325, 0xff9190),
+            _ => color,
+        }
+    }
+
+    fn grad(&self, x: f32, y: f32, z: f32, w: f32, h: f32, a: u32, b: u32) {
+        if w > 0.0 && h > 0.0 {
+            // SAFETY: 좌표와 두 끝색만 전달한다.
+            unsafe { ffi::ks_gradient(x, y, z, w, h, a, b) }
+        }
+    }
+
+    // 가운데는 한 장으로 그린다. 모서리만 한 줄씩 잘라 구형의 그리기 비용을 제한한다.
+    fn panel(&self, x: f32, y: f32, z: f32, w: f32, h: f32, radius: u32, a: u32, b: u32) {
+        let r = radius.min((w.min(h) * 0.5) as u32) as f32;
+        self.grad(x, y + r, z, w, h - 2.0 * r, a, b);
+        for n in 0..r as u32 {
+            let i = n as f32;
+            let dy = r - i - 0.5;
+            let dx = (r - (r * r - dy * dy).sqrt()).round();
+            self.rect(x + dx, y + i, z, w - 2.0 * dx, 1.0, a);
+            self.rect(x + dx, y + h - i - 1.0, z, w - 2.0 * dx, 1.0, b);
+        }
+    }
+
+    pub fn scene(&self, bottom: bool, color: u32) {
+        let (top, foot) = match color {
+            PAPER_TOP => (self.pair(0xf4f3f8, 0x282f39), self.pair(0xd3d4da, 0x11171e)),
+            PAPER_BOTTOM => (self.pair(0xfdfdfd, 0x252d37), self.pair(0xf0f0f2, 0x171e25)),
+            _ => (color, color),
+        };
+        // SAFETY: 프레임 안에서 부른다
+        unsafe { ffi::ks_scene(i32::from(bottom), top) }
+        let w = if bottom { 320.0 } else { 400.0 };
+        self.grad(0.0, 0.0, 0.01, w, 240.0, top, foot);
+        if bottom {
+            // 글 영역 안쪽으로 들어온 가는 테두리와 빛.
+            for x in [2.0, 317.0] {
+                self.rect(x, 0.0, 0.03, 1.0, 240.0, self.pair(0xdddde1, 0x11171c));
+                self.rect(x + 1.0, 0.0, 0.03, 1.0, 240.0, 0x20ffffff);
+            }
+        } else {
+            for i in (0..400).step_by(12) {
+                self.rect(i as f32, 0.0, 0.03, 1.0, 240.0, 0x09ffffff);
+            }
+            for i in (0..240).step_by(12) {
+                self.rect(0.0, i as f32, 0.03, w, 1.0, 0x09ffffff);
+            }
+        }
+    }
+
+    pub fn header(&self, w: f32) {
+        self.grad(
+            0.0,
+            0.0,
+            0.09,
+            w,
+            24.0,
+            self.pair(0xffffff, 0x414d58),
+            self.pair(0xe6e6e9, 0x222e38),
+        );
+        self.rect(0.0, 24.0, 0.1, w, 1.0, self.pair(0xabbabc, 0x081016));
+        self.rect(0.0, 25.0, 0.1, w, 1.0, self.pair(0xffffff, 0x43505a));
+    }
+
+    pub fn footer(&self, w: f32) {
+        self.grad(
+            0.0,
+            221.0,
+            0.10,
+            w,
+            19.0,
+            self.pair(0xffffff, 0x3d4854),
+            self.pair(0xdcdce1, 0x222a32),
+        );
+        self.rect(0.0, 220.0, 0.11, w, 1.0, self.pair(0x9eafb4, 0x071014));
+    }
+
+    pub fn tile(&self, x: f32, y: f32, w: f32, h: f32, selected: bool, pulse: f32) {
+        let edge = self.pair(0xacbabe, 0x071016);
+        self.panel(x, y + 2.0, 0.12, w, h, 8, 0x27091822, 0x30091822);
+        if selected {
+            let bright = rgb(67 + (180.0 * pulse) as u32, 255, 224 + (30.0 * pulse) as u32);
+            if pulse > 0.0 {
+                let glow = ((150.0 * pulse) as u32) << 24 | 0x00d5ff3d;
+                self.panel(x - 3.0, y - 3.0, 0.14, w + 6.0, h + 6.0, 11, glow, glow);
+            }
+            self.panel(
+                x - 2.0,
+                y - 2.0,
+                0.16,
+                w + 4.0,
+                h + 4.0,
+                10,
+                rgb(7, 186, 168),
+                rgb(3, 151, 151),
+            );
+            self.panel(x - 1.0, y - 1.0, 0.18, w + 2.0, h + 2.0, 9, bright, rgb(4, 221, 196));
+        } else {
+            self.panel(x, y, 0.18, w, h, 8, self.pair(0xc8d4d6, 0x505b66), edge);
+        }
+        let (a, b) = if selected {
+            (self.pair(0xffffff, 0x39565e), self.pair(0xd8fbf5, 0x203c42))
+        } else {
+            (self.pair(0xffffff, 0x414b57), self.pair(0xe9edef, 0x29313c))
+        };
+        self.panel(x + 1.0, y + 1.0, 0.22, w - 2.0, h - 2.0, 7, a, b);
+        self.rect(x + 7.0, y + 1.0, 0.25, w - 14.0, 1.0, self.pair(0xffffff, 0x63717c));
+        self.rect(x + 7.0, y + h - 2.0, 0.25, w - 14.0, 1.0, self.pair(0xd2dbde, 0x18232d));
+        if selected {
+            // HOME식 네 모서리. 텍스트를 가리지 않도록 테두리 바깥쪽으로만 두껍게 한다.
+            let mint = self.pair(0x00dbad, 0x52ffdb);
+            for (left, right) in [(x - 3.0, false), (x + w - 1.0, true)] {
+                for (top, lower) in [(y - 3.0, false), (y + h - 1.0, true)] {
+                    let dx = if right { -9.0 } else { 3.0 };
+                    let dy = if lower { -9.0 } else { 3.0 };
+                    self.panel(left + dx, top, 0.26, 10.0, 4.0, 2, mint, mint);
+                    self.panel(left, top + dy, 0.26, 4.0, 10.0, 2, mint, mint);
+                    self.panel(left + dx / 3.0, top + dy / 3.0, 0.26, 6.0, 6.0, 3, mint, mint);
+                }
+            }
+        }
+    }
+
+    pub fn lamp(&self, x: f32, y: f32, color: u32) {
+        let c = self.ink(color);
+        self.panel(x, y, 0.36, 7.0, 7.0, 3, c, c);
+        self.rect(x + 2.0, y + 1.0, 0.38, 3.0, 1.0, 0x9affffff);
+    }
+
+    pub fn cursor(&self, x: f32, y: f32, w: f32, h: f32) {
+        self.panel(
+            x,
+            y,
+            0.30,
+            w,
+            h,
+            5,
+            self.pair(0x19c8b7, 0x4ef1d1),
+            self.pair(0x009d96, 0x00b8ad),
+        );
+        self.panel(
+            x + 2.0,
+            y + 2.0,
+            0.35,
+            w - 4.0,
+            h - 4.0,
+            3,
+            self.pair(0xffffff, 0x365861),
+            self.pair(0xc3f4eb, 0x164049),
+        );
+    }
+
+    pub fn mark(&self, x: f32, y: f32) {
+        let w = self.width("표시", 0.34).max(18.0) + 8.0;
+        self.panel(x - w, y, 0.45, w, 13.0, 4, rgb(34, 133, 188), rgb(1, 85, 137));
+        self.text(x - w + 4.0, y, 0.34, WHITE, "표시");
+    }
+
+    pub fn meter(&self, x: f32, w: f32, track: bool) {
+        let (a, b) = if track {
+            (self.pair(0x9eacb1, 0x091017), self.pair(0xd8e1e4, 0x3e4951))
+        } else {
+            (rgb(124, 242, 130), rgb(1, 169, 105))
+        };
+        if w > 0.0 {
+            self.panel(x, 96.0, if track { 0.30 } else { 0.40 }, w, 18.0, 8, a, b);
+        }
+    }
     pub fn rect(&self, x: f32, y: f32, z: f32, w: f32, h: f32, color: u32) {
         // SAFETY: 스칼라 인자만 넘긴다
         unsafe { ffi::ks_rect(x, y, z, w, h, color) }
@@ -86,7 +280,11 @@ impl Gfx {
 
     fn glyph(&self, c: char) -> f32 {
         // SAFETY: 스칼라 인자만 넘긴다
-        *self.widths.borrow_mut().entry(c).or_insert_with(|| unsafe { ffi::ks_glyph_width(c as u32) })
+        *self
+            .widths
+            .borrow_mut()
+            .entry(c)
+            .or_insert_with(|| unsafe { ffi::ks_glyph_width(c as u32) })
     }
 
     pub fn width(&self, text: &str, size: f32) -> f32 {
@@ -100,7 +298,7 @@ impl Gfx {
     pub fn text(&self, x: f32, y: f32, size: f32, color: u32, text: &str) {
         if !text.is_empty() {
             // SAFETY: 살아 있는 문자열과 그 길이를 넘긴다(shim이 복사해 NUL을 붙인다)
-            unsafe { ffi::ks_text(x, y, size, color, text.as_ptr().cast(), text.len() as u32) }
+            unsafe { ffi::ks_text(x, y, size, self.ink(color), text.as_ptr().cast(), text.len() as u32) }
         }
     }
 

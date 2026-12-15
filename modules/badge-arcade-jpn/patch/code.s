@@ -24,13 +24,12 @@
 .org 0x422934
     .halfword 0xC5D4                                                             ; "엔" (순정 "円")
 
-; 추가 코드의 자리: 순정에서 어디서도 부르지 않는 함수 FUN_00153BC0(0x153BC0~0x1540D3)의 본문. 미국판 v5136과 같은 함수·같은 자리다
-; (근거는 modules/badge-arcade/patch/code.s와 docs/SHOP.md ｢코드 자리｣). 2026-12-07까지는 코드 끝 여백 0x3D7C60·0x3D7C70에 두었는데,
-; 그 여백은 Luma LayeredFS와 사용자가 따로 설치하는 BadgeCade의 게임 패치가 쓰는 자리라 옮겼다(docs/TESTING.md T63).
-DeadFunc equ 0x153BC0
-DeadFuncEnd equ 0x1540D4
-.org DeadFunc
-    bx lr                      ; 혹시 불려도 아무것도 하지 않고 돌아간다(원래 함수 머리 자리)
+; T89. 일본판도 0x153BBC부터 HTTP 송수신을 실행한다. 미국판과 같은 중복 함수 쌍은 일본판에서 0x170 뒤에 있다.
+; 첫 명령에서 순정의 동일한 본문으로 분기해 기존 호출과 인자를 보존한다.
+Duplicate equ 0x3C9D08
+DuplicateEnd equ Duplicate + 0x660
+.org Duplicate
+    b 0x3C92F0
 RestoreArchiveRegister:
     orr lr, r7, r1, asr #31
     blt 0x2B8144
@@ -43,7 +42,7 @@ CheckTalkPictureModel:
     cmp r0, #0
     beq 0x247B24
     b 0x247AA8
-.if . > DeadFuncEnd
-    .error "추가 코드가 빈 함수 자리를 넘는다"
+.if . > DuplicateEnd
+    .error "추가 코드가 중복 함수 자리를 넘는다"
 .endif
 .close

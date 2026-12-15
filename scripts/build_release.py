@@ -1,6 +1,7 @@
 r"""공개용 묶음(SD 카드에 그대로 푸는 zip)을 만든다.
 
     .venv\Scripts\python.exe scripts\build_release.py --tool tool-20261206d
+    .venv\Scripts\python.exe scripts\build_release.py --tool tool-next --cia --unistore
     .venv\Scripts\python.exe scripts\build_release.py --tool tool-20261206d --packs workspace\build\tool-rs\packs --out release-20261206
 
 --tool은 scripts\build_tool.py로 만든 배포용 빌드 폴더(workspace\build 아래)다. 개발용(--dev) 빌드나 시험용 주소가 든 빌드는 거부한다.
@@ -22,19 +23,34 @@ sys.path.insert(0, str(ROOT))
 
 from k3ee.build import BuildError  # noqa: E402
 from k3ee.paths import BUILD  # noqa: E402
-from k3ee.release import build_release  # noqa: E402
+from k3ee.release import build_cia_release, build_release  # noqa: E402
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--tool", required=True, help="workspace/build 아래 도구 빌드 폴더 이름")
+    parser.add_argument("--unistore", action="store_true", help="Universal-Updater 등록 파일과 QR도 생성")
+    parser.add_argument("--cia", action="store_true", help="HOME 설치형 ZIP도 만들고 스토어에 두 형식 등록")
+    parser.add_argument("--tag", help="ZIP과 아이콘을 고정할 GitHub 릴리스 태그(기본 latest)")
     parser.add_argument("--packs", type=Path, default=BUILD / "tool-rs" / "packs", help="팩(*.k3k)이 있는 폴더")
     parser.add_argument("--out", help="workspace/build 아래 결과 폴더 이름(기본: release-<빌드>)")
     args = parser.parse_args()
+    if args.tag and not args.unistore:
+        parser.error("--tag는 --unistore와 함께 사용하십시오.")
     tool = BUILD / args.tool
     try:
         stamp = (tool / "romfs" / "pkg" / "index.txt").read_text(encoding="utf-8").splitlines()[1].removeprefix("build ")
-        summary = build_release(tool, args.packs, BUILD / (args.out or f"release-{stamp}"))
+        output = BUILD / (args.out or f"release-{stamp}")
+        if args.unistore:
+            from k3ee.unistore import build_unistore, store_data
+            store_data(stamp, args.tag)  # 출력 폴더를 만들기 전에 태그와 빌드 번호부터 검사
+        if (args.unistore or args.cia) and (output.resolve().parent != BUILD.resolve() or output.exists()):
+            raise BuildError("workspace/build 아래에 새 결과 폴더 이름을 지정하십시오.")
+        summary = build_release(tool, args.packs, output)
+        if args.cia:
+            print(build_cia_release(summary, tool), summary["cia_zip_sha256"])
+        if args.unistore:
+            print(build_unistore(summary, tool, args.tag))
     except (BuildError, OSError) as error:
         print(error, file=sys.stderr)
         return 1

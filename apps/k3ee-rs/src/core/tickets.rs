@@ -201,9 +201,8 @@ fn same_ids(a: &[u64], b: &[u64]) -> bool {
     a == b
 }
 
-/// 타이틀의 티켓을 건드리기 전에 부른다: 지금 있는 티켓을 SD에 떠 두고, 잃으면 안 되는 티켓이 지켜지는지 확인한다.
-/// 오류로 돌아오면 아무것도 바꾸지 않은 상태다(사본 파일만 생겼을 수 있다).
-pub fn guard(sd: &str, tid: u64, plat: &mut dyn Plat, report: &dyn Report) -> Res<Guard> {
+/// 사본을 SD에 확인하되, 타이틀이나 설치 시작 기록은 바꾸지 않는다.
+fn inspect(sd: &str, tid: u64, plat: &mut dyn Plat, report: &dyn Report) -> Res<Guard> {
     let ids = plat.ticket_ids(tid);
     let personal: Option<Vec<u64>> = plat.personal_tickets().map(|all| all.into_iter().filter(|(t, _)| *t == tid).map(|(_, id)| id).collect());
     let stop = |why: &str| -> String {
@@ -291,10 +290,31 @@ pub fn guard(sd: &str, tid: u64, plat: &mut dyn Plat, report: &dyn Report) -> Re
     } else {
         Mode::Bulk
     };
-    let mut owed = Vec::new();
+    Ok(Guard { mode, present, all_saved, owed: Vec::new() })
+}
+
+/// 광장처럼 여러 타이틀을 차례로 바꿀 때 뒤 항목의 사본 문제도 첫 변경 전에 찾는다.
+/// 미리 본 결과를 설치에 재사용하지 않는다. 실제 작업 직전 guard가 본체를 다시 읽는다.
+pub fn preflight(sd: &str, tid: u64, plat: &mut dyn Plat) -> Res<Guard> {
+    let guard = inspect(sd, tid, plat, &super::Quiet)?;
+    if let Some(journal) = load(sd, tid)? {
+        for kept in &journal.before {
+            let swapped = journal.added.contains(&kept.id) && !kept.personal;
+            if kept.sha.is_some() && (swapped || !guard.present.iter().any(|k| k.id == kept.id)) {
+                read_saved(sd, tid, kept)?;
+            }
+        }
+    }
+    Ok(guard)
+}
+
+/// 타이틀의 티켓을 건드리기 직전에 설치 전 상태를 기록한다.
+pub fn guard(sd: &str, tid: u64, plat: &mut dyn Plat, report: &dyn Report) -> Res<Guard> {
+    let mut guard = inspect(sd, tid, plat, report)?;
+    let present = &guard.present;
     match load(sd, tid)? {
         None => {
-            let journal = Journal { before: present.clone(), complete: all_saved || ids.is_some(), added: Vec::new() };
+            let journal = Journal { before: present.clone(), complete: guard.all_saved || guard.mode == Mode::Selective, added: Vec::new() };
             store(sd, tid, &journal)?;
             let saved = present.iter().filter(|k| k.sha.is_some()).count();
             if saved > 0 {
@@ -303,13 +323,13 @@ pub fn guard(sd: &str, tid: u64, plat: &mut dyn Plat, report: &dyn Report) -> Re
             }
         }
         Some(journal) => {
-            owed = journal.before.into_iter().filter(|k| k.sha.is_some() && !present.iter().any(|p| p.id == k.id)).collect();
-            if !owed.is_empty() {
-                report.log(&format!("지난 설치 때 떠 둔 티켓 {}장이 본체에 없어, 설치 뒤에 다시 넣습니다({tid:016X})", owed.len()));
+            guard.owed = journal.before.into_iter().filter(|k| k.sha.is_some() && !present.iter().any(|p| p.id == k.id)).collect();
+            if !guard.owed.is_empty() {
+                report.log(&format!("지난 설치 때 떠 둔 티켓 {}장이 본체에 없어, 설치 뒤에 다시 넣습니다({tid:016X})", guard.owed.len()));
             }
         }
     }
-    Ok(Guard { mode, present, all_saved, owed })
+    Ok(guard)
 }
 
 /// 이 도구가 넣는 티켓 ID를 기록한다(설치하기 전에 적는다: 설치 중에 꺼져도 되돌릴 때 지울 수 있다).

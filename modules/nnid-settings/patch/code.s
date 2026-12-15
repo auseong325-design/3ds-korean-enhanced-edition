@@ -52,7 +52,7 @@
 ; 세 번째 인자는 순정 error_callFreeErrorViewer(0x1E7C68)가 쓰는 자리이고(UTF-16 문구), 0x1EFA24는 애플릿이 닫힌 뒤에
 ; 돌아오므로(키 확인 판이 돌려받는 값을 쓴다) 돌아온 뒤 읽은 문구를 정리한다(error_getMessage 0x1E7C20과 같은 0x1A9F6C).
 ; 문구가 없거나 비면 순정처럼 0을 넘긴다. 문맥(r3 = 바인딩 등록 때의 [등록자+0x328])의 +0x4C가 에러 관리자, +0x54가 문구 읽기 객체다.
-; 자리: 어디에서도 부르지 않는 복사 생성자 0x1DD6B8~0x1DD7EF(T63의 배지 센터와 같은 기준으로 확인, tests/test_nnid_errmsg.py).
+; 자리: 0x1DD6B8~0x1DD7EF 복사 생성자. 앞 명령이 무조건 복귀하며, 분기·절대/상대 주소 참조가 없다(tests/test_nnid_errmsg.py).
 ; 코드 끝 여백은 Luma LayeredFS 자리와 그 틈(k3ee/placement.py)이 거의 다 차지한다. 실기 미검증(docs/TESTING.md T69).
 .org 0x001E7D7C
     blne ErrorViewerTextR4             ; 원래 blne 0x1EFA24 (error_callErrorViewer, 문맥이 r4)

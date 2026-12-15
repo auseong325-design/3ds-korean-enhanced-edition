@@ -12,6 +12,7 @@ pub mod http; // 평문 HTTP GET(소켓 위에서, 본체의 http:C를 거치지
 pub mod ips;
 pub mod luma;
 pub mod manifest;
+pub mod netdiag; // 온라인 접속 진단(읽기만, 고를 때만 게임 서버 인증을 한 번 묻는다)
 pub mod pack;
 pub mod pkg;
 pub mod plugins; // Luma 3GX 플러그인이 우리가 패치하는 앱에 걸리는지(알리기만 한다)

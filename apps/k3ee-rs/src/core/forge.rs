@@ -32,13 +32,96 @@ pub enum ForgeStatus {
     Blocked,
 }
 
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ItemState {
     pub have: Option<u16>,
+    pub plaza: Option<PlazaContents>,
+    interrupted: bool,
+    missing_ticket: bool,
     /// 목표 버전이 설치돼 있고 이 도구가 만든 것으로 확인됐다
     pub done: bool,
     /// `State::packs`의 번호
     pub pack: Option<usize>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PlazaContents {
+    pub files: u16,
+    pub rights: u16,
+}
+
+// v32의 TMD 인덱스 순서다. 게임 목록의 표시 순서나 SD에 저장된 콘텐츠 ID와 다르다.
+// 두 번째 열은 점검 보고서에서만 여는 RomFS 표본이다.
+pub(crate) const PLAZA_SAMPLES: [(&str, &str); 13] = [
+    ("공통 자료", "ContentInfoArchive_KOR_ko.bin"),
+    ("엇갈림 배틀", "region_common/module/mgBtl/battle/chara_00.gfa"),
+    ("엇갈림 정원", "region_common/module/mgFlo/bg/bg01.gfa"),
+    ("엇갈림 미궁", "region_common/module/mgPzd/Attach/pzd_at00mdxxxx.gfa"),
+    ("엇갈림 슈팅", "region_common/module/mgSht/chara/boss/boss01.gfa"),
+    ("엇갈림 낚시", "region_common/module/mgFsh/effect/ef00pt0000_fish.gfa"),
+    ("엇갈림 좀비", "region_common/module/mgZmb/demo/script/demo_1_1_boss.csv"),
+    ("광장 프리미엄", "region_common/module/premium/birthday.gfa"),
+    ("후딱! 슬롯카", "region_common/module/mgCar/layout/stage_pict/stage_stage_name_01.gfa"),
+    ("후딱! 주식 트레이더", "region_common/module/mgTrd/demo/model/brand_open.gfa"),
+    ("후딱! 용사 식당", "region_common/module/mgChf/effect/ef00pt0000_pr2.gfa"),
+    ("후딱! 대포 닌자", "region_common/module/mgNja/effect/ef00pt0000_pr1.gfa"),
+    ("후딱! 탐험대", "region_common/module/mgExp/param/param.txt"),
+];
+
+impl PlazaContents {
+    const ALL: u16 = (1 << PLAZA_SAMPLES.len()) - 1;
+    // 0은 공통 자료. 선택 콘텐츠 1~12의 이용 권한만 비교한다.
+    const OPTIONAL: u16 = Self::ALL & !1;
+
+    pub fn rights_confirmed(self) -> bool {
+        self.rights & Self::OPTIONAL == Self::OPTIONAL
+    }
+
+    pub fn problem(self) -> Option<String> {
+        // 설치되지 않은 자료가 있어도 이용 권한까지 확인되지 않으면 재설치하지 않는다.
+        if !self.rights_confirmed() {
+            Some(format!("광장 이용 권한 {}/12 확인. 광장을 열지 마세요. 구입·삭제·재설치하지 말고 점검 보고서를 만드세요.", (self.rights & Self::OPTIONAL).count_ones()))
+        } else if self.files != Self::ALL {
+            let first = (Self::ALL & !self.files).trailing_zeros() as usize;
+            let label = PLAZA_SAMPLES.get(first).map_or("추가 콘텐츠", |(name, _)| *name);
+            Some(format!("광장 추가 콘텐츠 13개 중 {}개 설치됨. ｢{label}｣ 누락.", self.files.count_ones()))
+        } else {
+            None
+        }
+    }
+}
+
+pub fn is_plaza_dlc(forge: &Forge, item: &ForgeItem) -> bool {
+    forge.save.as_deref() == Some("plaza") && item.media == Media::Sd && item.version == 32
+}
+
+pub fn plaza_contents(forge: &Forge, item: &ForgeItem, have: Option<u16>, plat: &mut dyn Plat) -> Option<PlazaContents> {
+    if !is_plaza_dlc(forge, item) || have != Some(item.version) {
+        return None;
+    }
+    let (files, rights) = plat.plaza_contents(item.tid)?;
+    if files & 1 == 0 || (files | rights) & !PlazaContents::ALL != 0 {
+        return None;
+    }
+    Some(PlazaContents { files, rights })
+}
+
+impl ItemState {
+    // 조회 실패는 미설치·설치 완료 어느 쪽의 근거도 아니다. 중단된 설치는 기존 복구 절차를 쓴다.
+    fn plaza_blocker(&self, forge: &Forge, item: &ForgeItem) -> Option<String> {
+        if forge.save.as_deref() != Some("plaza") || self.interrupted { return None; }
+        if self.missing_ticket {
+            return Some(format!("{} 티켓이 확인되지 않습니다. 광장을 열지 말고 설치에 쓴 본체와 SD를 확인하세요.", item.label));
+        }
+        if is_plaza_dlc(forge, item) && self.have == Some(item.version) {
+            match self.plaza {
+                None => return Some("광장 추가 콘텐츠 목록 미확인. 광장을 열지 말고 본체를 다시 켠 뒤 다시 읽어 보세요. 계속되면 점검 보고서를 만드세요.".into()),
+                Some(p) if !p.rights_confirmed() => return p.problem(),
+                _ => {}
+            }
+        }
+        None
+    }
 }
 
 #[derive(Clone, Debug, Default)]
@@ -52,6 +135,8 @@ pub struct ForgeState {
     pub base_missing: bool,
     /// 되돌릴 것이 있다(`has_changes`). 화면을 그릴 때 SD를 읽지 않게 평가할 때 정해 둔다
     pub changed: bool,
+    /// 버전이 맞아도 권한이나 설치 전 기록을 확인할 수 없다. 재설치 대신 점검 경로를 보여 준다.
+    pub needs_report: bool,
 }
 
 fn work_path(sd: &str, pack: &Pack) -> String {
@@ -80,12 +165,12 @@ fn read_record(path: &str) -> Res<Option<String>> {
     match util::read_file(path, 4096) {
         Ok(data) => String::from_utf8(data).map(|text| Some(text.trim().to_string()))
             .map_err(|_| Fail::Msg(format!("기록을 읽을 수 없습니다: {path}"))),
-        Err(_) if !util::exists(path) => Ok(None),
+        Err(_) if matches!(std::fs::metadata(path), Err(e) if e.kind() == std::io::ErrorKind::NotFound) => Ok(None),
         Err(e) => Err(e),
     }
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Before {
     Absent,
     Installed(u16, [u8; 32]),
@@ -100,6 +185,9 @@ impl Before {
         }
         if let Some((version, hash)) = text.split_once(' ') {
             if let (Ok(version), Some(hash)) = (version.parse(), util::unhex32(hash)) {
+                if item.official != Some(version) {
+                    fail!("설치 전 기록의 정발 버전이 다릅니다: {path}");
+                }
                 return Ok(Some(Self::Installed(version, hash)));
             }
         }
@@ -130,46 +218,81 @@ pub fn saved_before(sd: &str, forge: &Forge) -> Option<String> {
         let pin = text.lines().find_map(|line| line.strip_prefix("sha256 "))?;
         if util::hex(&util::sha_file(&util::join(&folder, "manifest.txt")).ok()?.0) != pin { return None; }
     }
-    (!late_plaza_save(set, &folder, &manifest.files).ok()?).then_some(folder)
+    (plaza_save(set, &folder, &manifest.files).ok()? != PlazaSave::Late).then_some(folder)
 }
 
-/// 후기판에서 생성한 광장 확장 데이터가 있으면 정발용 복원 사본으로 제안하지 않는다.
-fn late_plaza_save(set: &str, folder: &str, files: &[savebak::SaveFile]) -> Res<bool> {
-    if set != "plaza" { return Ok(false); }
+/// 확인된 형식만 구분한다. 확장 데이터가 없어도 시스템 세이브가 요구하는 업데이트가 있다.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum PlazaSave {
+    Other,
+    StockUpdate,
+    Late,
+}
+
+fn is_update(item: &ForgeItem) -> bool {
+    (item.tid >> 32) as u32 == 0x0004_000E
+}
+
+fn plaza_save(set: &str, folder: &str, files: &[savebak::SaveFile]) -> Res<PlazaSave> {
+    if set != "plaza" { return Ok(PlazaSave::Other); }
     if files.iter().any(|f| matches!(f.path.as_str(), "extdata/meet_u000.dat" | "extdata/meet_u001.dat")) {
-        return Ok(true);
+        return Ok(PlazaSave::Late);
     }
-    // T73의 같은 본체 사본: 정발과 후기 meet.dat의 길이는 같고 첫 워드는 각각 0x3b와 0x51이다.
+    // T73·T79·T91: 크기는 같다. 0x1e는 업데이트 없는 정발판에서도 열리지만 0x3b는 열리지 않는다.
     if files.iter().any(|f| f.path == "system/meet.dat" && f.size == 393216) {
         let mut head = [0; 4];
         File::open(util::join(folder, "system/meet.dat")).and_then(|mut file| file.read_exact(&mut head))
             .map_err(|_| Fail::Msg("백업한 광장 시스템 세이브를 확인할 수 없습니다.".into()))?;
-        return Ok(u32::from_le_bytes(head) == 0x51);
+        return Ok(match u32::from_le_bytes(head) {
+            0x51 => PlazaSave::Late,
+            0x3b => PlazaSave::StockUpdate,
+            _ => PlazaSave::Other,
+        });
     }
-    Ok(false)
+    Ok(PlazaSave::Other)
 }
 
 /// 백업 관리에서 고른 세이브 백업을 지금 본체에 되돌리면 그 소프트가 열리지 않게 되는 조합이면 그 까닭.
 ///
 /// 후기판(업데이트를 올린 뒤)에서 쓰던 광장 세이브를 정발판 광장에 되돌리면 광장이 ｢최신 업데이트 데이터가 필요합니다｣만 되풀이한다
 /// (docs/TESTING.md T73). 되돌리기(`rollback`)는 이 조합을 막지만 백업 관리의 수동 복원은 막지 않았다(T74).
-/// 설치 상태는 마지막 평가(`ForgeState::items`) 때의 것으로 본다.
+/// 화면에는 마지막 평가를 쓰고, 실제 복원 직전에는 AM에 다시 묻는다.
 pub fn manual_restore_problem(tool: &Tool, set: &str, folder: &str) -> Res<Option<String>> {
+    restore_problem(tool, set, folder, None)
+}
+
+fn restore_problem(tool: &Tool, set: &str, folder: &str, mut live: Option<&mut dyn Plat>) -> Res<Option<String>> {
     let Some(index) = tool.pkg.forges.iter().position(|f| f.save.as_deref() == Some(set)) else {
         return Ok(None);
     };
+    let forge = &tool.pkg.forges[index];
+    if read_record(&rollback_record(&tool.env.sd, forge))?.is_some() {
+        return Ok(Some("되돌리기가 아직 끝나지 않았습니다. 먼저 ｢원래대로 되돌리기｣를 이어서 하세요.".into()));
+    }
     let manifest = savebak::read_manifest(folder)?;
-    if !late_plaza_save(set, folder, &manifest.files)? {
+    let save = plaza_save(set, folder, &manifest.files)?;
+    if save == PlazaSave::Other {
         return Ok(None);
     }
-    let forge = &tool.pkg.forges[index];
     // 세이브의 형식을 정하는 것은 업데이트 타이틀이다(추가 콘텐츠만 빠진 것은 상관없다). 업데이트 항목이 없는 구성은 모든 항목을 본다
-    let update = |item: &ForgeItem| (item.tid >> 32) as u32 == 0x0004_000E;
-    let any_update = forge.items.iter().any(update);
+    let any_update = forge.items.iter().any(is_update);
     let state = &tool.state.forges[index];
-    let late_installed = forge.items.iter().enumerate().filter(|(_, item)| !any_update || update(item)).all(|(k, _)| state.items.get(k).is_some_and(|s| s.done));
-    if late_installed {
+    let mut compatible = !forge.items.is_empty();
+    for (k, item) in forge.items.iter().enumerate().filter(|(_, item)| !any_update || is_update(item)) {
+        let stock_ok = |v: Option<u16>| save == PlazaSave::StockUpdate && v.is_some() && v == item.official;
+        compatible &= if let Some(plat) = live.as_deref_mut() {
+            let have = plat.checked_title_version(item.media, item.tid)?;
+            (stock_ok(have) || have.is_some_and(|v| item.accepts(v))) && !cia::interrupted(&tool.env.sd, item.tid)
+                && (item.media != Media::Sd || plat.title_ticket(item.tid))
+        } else {
+            state.items.get(k).is_some_and(|s| s.done || (stock_ok(s.have) && !s.interrupted && !s.missing_ticket))
+        };
+    }
+    if compatible {
         return Ok(None);
+    }
+    if save == PlazaSave::StockUpdate {
+        return Ok(Some("이 백업은 정발 업데이트가 있어야 열립니다. 업데이트가 설치된 원래 SD 카드를 확인하세요. 세이브는 바꾸지 않았습니다.".into()));
     }
     Ok(Some(format!(
         "이 백업은 ｢{0}｣를 설치한 뒤의 진행 기록입니다. 지금 이 본체는 설치 전(정발판) 상태라, 되돌리면 그 소프트가 ｢최신 업데이트 데이터가 필요합니다｣만 되풀이합니다.\n｢{0}｣를 먼저 설치한 뒤에 되돌리십시오. 세이브는 바꾸지 않았습니다.",
@@ -179,7 +302,7 @@ pub fn manual_restore_problem(tool: &Tool, set: &str, folder: &str) -> Res<Optio
 
 /// 백업 관리에서 고른 세이브 백업을 되돌린다(수동 복원). 되돌리면 안 되는 조합은 쓰기 전에 거절한다(`manual_restore_problem`).
 pub fn restore_save(tool: &Tool, set: &super::pkg::SaveSet, folder: &str, stamp: &str, plat: &mut dyn Plat, report: &dyn Report) -> Res<Option<String>> {
-    if let Some(why) = manual_restore_problem(tool, &set.id, folder)? {
+    if let Some(why) = restore_problem(tool, &set.id, folder, Some(plat))? {
         fail!("{why}");
     }
     savebak::restore(&tool.env.sd, set, folder, stamp, tool.state.region_ok, plat, report)
@@ -201,17 +324,25 @@ fn stale_dirs(tool: &Tool, forge: &Forge) -> Vec<u64> {
     forge.stale.iter().copied().filter(|&tid| !ours(tid) && util::is_dir(&luma::title_dir(&tool.env, tid))).collect()
 }
 
-fn item_state(tool: &Tool, item: &ForgeItem, plat: &mut dyn Plat) -> ItemState {
+fn item_state(tool: &Tool, forge: &Forge, item: &ForgeItem, plat: &mut dyn Plat) -> ItemState {
     let have = plat.title_version(item.media, item.tid);
     let pack = tool.state.packs.iter().position(|p| !p.undo && p.tid == item.tid && p.version == item.version && p.media == item.media);
     // SD 타이틀은 지금 켠 본체에 티켓이 있어야 실행된다(다른 본체에서 설치한 SD)
     // 설치가 끊긴 채 남은 타이틀은 번호가 맞아도 설치된 것으로 치지 않는다
-    let mut done = have.is_some_and(|v| item.accepts(v)) && !cia::interrupted(&tool.env.sd, item.tid) && (item.media == Media::Nand || plat.title_ticket(item.tid));
+    let accepted = have.is_some_and(|v| item.accepts(v));
+    let interrupted = cia::interrupted(&tool.env.sd, item.tid);
+    let check_ticket = accepted || (forge.save.as_deref() == Some("plaza") && have.is_some() && have == item.official);
+    let missing_ticket = check_ticket && item.media == Media::Sd && !plat.title_ticket(item.tid);
+    let mut done = accepted && !interrupted && !missing_ticket;
     if done && item.official == have {
         // 번호가 정발과 같다: 내용 표본으로 가린다
         done = pack.is_some_and(|p| tool.state.packs[p].probes_match(plat, TARGET) == Some(true));
     }
-    ItemState { have, done, pack }
+    let plaza = plaza_contents(forge, item, have, plat);
+    if is_plaza_dlc(forge, item) && !plaza.is_some_and(|p| p.files == PlazaContents::ALL && p.rights_confirmed()) {
+        done = false;
+    }
+    ItemState { have, done, pack, plaza, interrupted, missing_ticket }
 }
 
 // 예전 도구나 수동 설치로 올린 판은 삭제하지 않는다. 확실한 목표판인 경우에만 정발 CIA로 되돌릴 수 있다.
@@ -234,7 +365,7 @@ pub fn has_changes(tool: &Tool, index: usize) -> bool {
 fn evaluate(tool: &Tool, index: usize, plat: &mut dyn Plat) -> ForgeState {
     let forge = &tool.pkg.forges[index];
     let mut st = ForgeState { stale: stale_dirs(tool, forge), ..ForgeState::default() };
-    st.items = forge.items.iter().map(|item| item_state(tool, item, plat)).collect();
+    st.items = forge.items.iter().map(|item| item_state(tool, forge, item, plat)).collect();
     let sd = &tool.env.sd;
     st.changed = util::exists(&rollback_record(sd, forge)) || forge.items.iter().zip(&st.items).any(|(item, s)| {
         util::exists(&item_record(sd, forge, item, "before"))
@@ -251,6 +382,28 @@ fn evaluate(tool: &Tool, index: usize, plat: &mut dyn Plat) -> ForgeState {
     } else if base_missing {
         st.status = ForgeStatus::Blocked;
         st.reason = format!("대상 소프트({:016X})가 이 본체에 설치돼 있지 않습니다.", forge.base.unwrap().0);
+    } else if util::exists(&rollback_record(sd, forge)) {
+        st.status = ForgeStatus::Partial;
+        st.reason = "되돌리기가 끝나지 않았습니다. 소프트를 열지 말고 ｢원래대로 되돌리기｣를 이어서 하세요.".into();
+    } else if let Some(reason) = forge.items.iter().zip(&st.items).find_map(|(item, state)| state.plaza_blocker(forge, item)) {
+        st.status = ForgeStatus::Partial;
+        st.needs_report = true;
+        st.reason = reason;
+    } else if let Some((item, p, problem)) = forge.items.iter().zip(&st.items).find_map(|(item, state)| {
+        if state.interrupted { return None; }
+        let p = state.plaza?;
+        Some((item, p, p.problem()?))
+    }) {
+        st.status = ForgeStatus::Partial;
+        st.reason = problem;
+        if p.files != PlazaContents::ALL {
+            st.needs_report = !matches!(Before::read(sd, forge, item), Ok(Some(_)));
+            st.reason.push_str(if !st.needs_report {
+                " 광장을 닫고 ｢만들어 설치(손보기)｣를 선택하세요."
+            } else {
+                " 설치 전 기록을 확인할 수 없습니다. 이 본체에서 쓰던 SD의 k3ee 폴더와 백업을 확인하세요."
+            });
+        }
     } else if done == st.items.len() {
         st.status = if st.stale.is_empty() { ForgeStatus::Done } else { ForgeStatus::Partial };
         if !st.stale.is_empty() {
@@ -278,6 +431,10 @@ pub fn evaluate_all(tool: &mut Tool, plat: &mut dyn Plat) {
 /// 무엇을 하게 되는지(확인 창에 보여 준다). `problems`가 있으면 시작할 수 없다.
 #[derive(Clone, Debug, Default)]
 pub struct Plan {
+    // 확인 창에 표시한 때의 상태다. 다시 읽기로 바뀌는 Tool.state와 따로 둔다.
+    expected: Vec<ItemState>,
+    before: Vec<Option<Before>>,
+    cached: Vec<usize>,
     pub lines: Vec<String>,
     pub problems: Vec<String>,
     /// 설치하지 않고 읽을 평문 CIA — (항목 번호, 파일)
@@ -303,22 +460,91 @@ fn material_name(forge: &Forge, item: &ForgeItem, tid: u64, version: u16) -> Str
     }
 }
 
+fn plan_materials(out: &mut Plan, sd: &str, forge: &Forge, k: usize, pack: &Pack, resources: &mut Option<Vec<CiaInfo>>, plat: &mut dyn Plat, report: &dyn Report) {
+    let item = &forge.items[k];
+    let mut needed: Vec<(u64, u16, Media)> = Vec::new();
+    for s in 0..pack.sources.len() {
+        let source = &pack.sources[s];
+        if pack.source_ready(plat, s) {
+            if source.tid != item.tid {
+                let msg = format!("{}: 설치된 자료를 만드는 데만 사용", material_name(forge, item, source.tid, source.version));
+                if !out.lines.contains(&msg) { out.lines.push(msg); }
+            }
+        } else if !needed.contains(&(source.tid, source.version, source.media)) {
+            needed.push((source.tid, source.version, source.media));
+        }
+    }
+    for (tid, version, media) in needed {
+        let same = tid == item.tid && media == item.media;
+        let name = material_name(forge, item, tid, version);
+        if media == Media::Nand && !same {
+            out.problems.push(format!("본체에 {name} 설치가 필요합니다(본체를 11.16.0-42K로 업데이트했는지 확인하십시오)."));
+            continue;
+        }
+        let have = match plat.checked_title_version(media, tid) {
+            Ok(have) => have,
+            Err(e) => {
+                out.problems.push(format!("{name}: {}", e.text()));
+                continue;
+            }
+        };
+        let candidates = resources.get_or_insert_with(|| cia::scan(sd, report, true));
+        let matching = || candidates.iter().filter(|c| c.tid == tid && c.version == version);
+        match matching().find(|info| !info.encrypted && pack.cia_source_matches(info)).cloned() {
+            Some(info) => {
+                out.lines.push(format!("{name}: SD의 CIA에서 직접 읽기({})", short(&info.path, sd)));
+                out.sources.push((k, info));
+            }
+            None if matching().any(|c| !c.encrypted) => out.problems.push(format!("{name}: CIA에서 필요한 원본 자료를 확인할 수 없습니다. 일부만 담겼거나 내용이 다릅니다. 전체가 들어 있는 복호화된 원본을 준비하세요.")),
+            None if matching().next().is_some() => out.problems.push(format!("{name}: 암호화된 CIA입니다. 복호화한 원본을 cias/k3ee-resources에 넣으십시오.")),
+            None => out.problems.push(match have {
+                Some(v) if v == version => format!("{name}: 설치돼 있지만 일부만 설치됐거나 내용이 다릅니다. 전부를 다시 설치하거나 그 CIA 파일을 SD 카드의 cias 폴더에 넣으십시오."),
+                Some(v) => format!("{name}: 다른 버전(v{v})이 설치돼 있습니다. v{version}을 설치하거나 그 CIA 파일을 SD 카드의 cias 폴더에 넣으십시오."),
+                None => format!("{name}: 본체에 설치돼 있지 않고 SD 카드에 CIA 파일도 없습니다. 본체에 설치하거나 CIA 파일을 SD 카드의 cias 폴더에 넣으십시오."),
+            }),
+        }
+    }
+}
+
 /// 설치 계획을 세운다(본체는 읽기만 한다).
 pub fn plan(tool: &mut Tool, index: usize, plat: &mut dyn Plat, report: &dyn Report) -> Plan {
     tool.state.packs = super::pack::list(&tool.env.sd);
     tool.state.forges[index] = evaluate(tool, index, plat);
     let forge = tool.pkg.forges[index].clone();
     let st = tool.state.forges[index].clone();
-    let mut out = Plan::default();
+    let mut out = Plan { expected: st.items.clone(), ..Plan::default() };
     if st.status == ForgeStatus::Blocked {
         out.problems.push(st.reason);
         return out;
     }
-    if util::exists(&rollback_record(&tool.env.sd, &forge)) {
-        out.problems.push("되돌리기가 끝나지 않았습니다. 먼저 ｢원래대로 되돌리기｣를 이어서 하십시오.".into());
-        return out;
+    match read_record(&rollback_record(&tool.env.sd, &forge)) {
+        Ok(None) => {}
+        Ok(Some(_)) => {
+            out.problems.push("되돌리기가 끝나지 않았습니다. 먼저 ｢원래대로 되돌리기｣를 이어서 하십시오.".into());
+            return out;
+        }
+        Err(e) => {
+            out.problems.push(e.text().into());
+            return out;
+        }
     }
     let mut resources = None;
+    for (item, state) in forge.items.iter().zip(&st.items) {
+        if let Some(reason) = state.plaza_blocker(&forge, item) {
+            out.problems.push(reason);
+            return out;
+        }
+        match Before::read(&tool.env.sd, &forge, item) {
+            Ok(value) => out.before.push(value),
+            Err(e) => {
+                out.problems.push(e.text().to_string());
+                return out;
+            }
+        }
+        if let Some(p) = state.plaza.filter(|p| !state.interrupted && p.files != PlazaContents::ALL) {
+            out.lines.push(format!("광장 추가 콘텐츠 {}개 누락. v32를 다시 만듭니다.", 13 - p.files.count_ones()));
+        }
+    }
     for (k, item) in forge.items.iter().enumerate() {
         if st.items[k].done {
             out.lines.push(format!("{}: 이미 설치됨", item.label));
@@ -329,9 +555,13 @@ pub fn plan(tool: &mut Tool, index: usize, plat: &mut dyn Plat, report: &dyn Rep
             continue;
         };
         let pack = tool.state.packs[p].clone();
-        match Before::read(&tool.env.sd, &forge, item) {
-            Ok(Some(_)) => {}
-            Ok(None) => {
+        match out.before[k] {
+            Some(Before::Absent) if st.items[k].have.is_some() && st.items[k].have == item.official && !st.items[k].interrupted => {
+                out.problems.push(format!("{}: 설치 전에는 없던 정발판이 있습니다. 이 항목을 바꾸지 않습니다.", item.label));
+                continue;
+            }
+            Some(_) => {}
+            None => {
                 if let Some(have) = st.items[k].have {
                     if Some(have) != item.official || cia::interrupted(&tool.env.sd, item.tid) {
                         out.problems.push(format!("{}: 기존 v{have}의 설치 전 상태를 확인할 수 없습니다. 이 항목을 바꾸지 않습니다.", item.label));
@@ -358,56 +588,14 @@ pub fn plan(tool: &mut Tool, index: usize, plat: &mut dyn Plat, report: &dyn Rep
                     }
                 }
             }
-            Err(e) => {
-                out.problems.push(e.text().to_string());
-                continue;
-            }
         }
         let made = work_path(&tool.env.sd, &pack);
         if util::file_size(&made) == Some(pack.output_size) {
+            out.cached.push(k);
             out.space += pack.output_size;
             out.lines.push(format!("{}: 만들어 둔 파일을 확인한 뒤 설치", item.label));
         } else {
-            let mut needed: Vec<(u64, u16, Media)> = Vec::new();
-            for s in 0..pack.sources.len() {
-                let source = &pack.sources[s];
-                if pack.source_ready(plat, s) {
-                    if source.tid != item.tid {
-                        let msg = format!("{}: 설치된 자료를 만드는 데만 사용", material_name(&forge, item, source.tid, source.version));
-                        if !out.lines.contains(&msg) { out.lines.push(msg); }
-                    }
-                } else if !needed.contains(&(source.tid, source.version, source.media)) {
-                    needed.push((source.tid, source.version, source.media));
-                }
-            }
-            for (tid, version, media) in needed {
-                let same = tid == item.tid && media == item.media;
-                let name = material_name(&forge, item, tid, version);
-                if media == Media::Nand && !same {
-                    out.problems.push(format!("본체에 {name} 설치가 필요합니다(본체를 11.16.0-42K로 업데이트했는지 확인하십시오)."));
-                    continue;
-                }
-                let have = match plat.checked_title_version(media, tid) {
-                    Ok(have) => have,
-                    Err(e) => {
-                        out.problems.push(format!("{name}: {}", e.text()));
-                        continue;
-                    }
-                };
-                let candidates = resources.get_or_insert_with(|| cia::scan(&tool.env.sd, report, true));
-                match cia::pick(candidates, tid, &[version]).cloned() {
-                    Some(info) if info.encrypted => out.problems.push(format!("{name}: 암호화된 CIA입니다. 복호화한 원본을 cias/k3ee-resources에 넣으십시오.")),
-                    Some(info) => {
-                        out.lines.push(format!("{name}: SD의 CIA에서 직접 읽기({})", short(&info.path, &tool.env.sd)));
-                        out.sources.push((k, info));
-                    }
-                    None => out.problems.push(match have {
-                        Some(v) if v == version => format!("{name}: 설치돼 있지만 일부만 설치됐거나 내용이 다릅니다. 전부를 다시 설치하거나 그 CIA 파일을 SD 카드의 cias 폴더에 넣으십시오."),
-                        Some(v) => format!("{name}: 다른 버전(v{v})이 설치돼 있습니다. v{version}을 설치하거나 그 CIA 파일을 SD 카드의 cias 폴더에 넣으십시오."),
-                        None => format!("{name}: 본체에 설치돼 있지 않고 SD 카드에 CIA 파일도 없습니다. 본체에 설치하거나 CIA 파일을 SD 카드의 cias 폴더에 넣으십시오."),
-                    }),
-                }
-            }
+            plan_materials(&mut out, &tool.env.sd, &forge, k, &pack, &mut resources, plat, report);
             out.lines.push(format!("{}: v{} 만들어 설치({})", item.label, item.version, util::format_size(pack.output_size)));
             out.space += pack.output_size * 2;
         }
@@ -417,7 +605,8 @@ pub fn plan(tool: &mut Tool, index: usize, plat: &mut dyn Plat, report: &dyn Rep
     }
     if let Some(set) = forge.save.as_deref().and_then(|id| tool.pkg.find_save(id)) {
         if out.problems.is_empty() && st.items.iter().any(|i| !i.done) {
-            out.lines.insert(0, format!("{}: SD 카드에 백업", set.label));
+            let step = if util::exists(&memo_path(&tool.env.sd, &forge)) { "설치 전 백업 확인" } else { "SD 카드에 백업" };
+            out.lines.insert(0, format!("{}: {step}", set.label));
         }
     }
     if out.problems.is_empty() && out.space > 0 {
@@ -496,18 +685,31 @@ fn original_for_rollback(tool: &mut Tool, item: &ForgeItem, version: u16, hash: 
     }
 }
 
+fn confirm_item(tool: &Tool, forge: &Forge, plan: &Plan, k: usize, plat: &mut dyn Plat) -> Res<()> {
+    let item = &forge.items[k];
+    if plan.before.get(k) != Some(&Before::read(&tool.env.sd, forge, item)?) {
+        fail!("{}: 설치 전 기록이 달라졌습니다. 백업과 SD를 확인하세요.", item.label);
+    }
+    let current = item_state(tool, forge, item, plat);
+    if plan.expected.get(k) != Some(&current) || plat.checked_title_version(item.media, item.tid)? != current.have {
+        fail!("{}: 설치 상태가 달라졌습니다. 다시 읽은 뒤 확인하세요.", item.label);
+    }
+    Ok(())
+}
+
 fn prepare_originals(tool: &mut Tool, forge: &Forge, plan: &Plan, plat: &mut dyn Plat, report: &dyn Report) -> Res<Vec<Option<(Before, Option<u16>)>>> {
     let sd = tool.env.sd.clone();
     let mut before = Vec::with_capacity(forge.items.len());
     for (k, item) in forge.items.iter().enumerate() {
         check_cancel(report)?;
-        let current = item_state(tool, item, plat);
+        confirm_item(tool, forge, plan, k, plat)?;
+        let current = &plan.expected[k];
         if current.done {
             before.push(None);
             continue;
         }
-        let have = plat.checked_title_version(item.media, item.tid)?;
-        if let Some(old) = Before::read(&sd, forge, item)? {
+        let have = current.have;
+        if let Some(old) = plan.before[k] {
             if have.is_some_and(|v| item.official != Some(v) && !item.accepts(v)) {
                 fail!("{}: 설치를 시작한 뒤 다른 버전으로 바뀌었습니다.", item.label);
             }
@@ -586,24 +788,47 @@ pub fn install(tool: &mut Tool, index: usize, plan: &Plan, stamp: &str, plat: &m
     if plat.battery_low() {
         fail!("배터리가 얼마 남지 않았습니다. 충전기를 꽂은 뒤 다시 하십시오(설치 중 전원이 꺼지면 위험합니다)");
     }
-    if util::exists(&rollback_record(&sd, &forge)) {
+    if read_record(&rollback_record(&sd, &forge))?.is_some() {
         fail!("되돌리기가 끝나지 않았습니다. 먼저 ｢원래대로 되돌리기｣를 이어서 하십시오.");
+    }
+    // 두 번째 타이틀의 구입 티켓을 보존할 수 없어 첫 번째만 바뀌는 일을 막는다.
+    // 이 단계에서는 사본만 만든다. 설치 전 기록은 실제 설치 직전부터 남긴다.
+    let mut checked_tickets = std::collections::BTreeMap::new();
+    if forge.save.as_deref() == Some("plaza") {
+        for (k, item) in forge.items.iter().enumerate() {
+            check_cancel(report)?;
+            confirm_item(tool, &forge, plan, k, plat)?;
+            if !plan.expected[k].done {
+                report.step(&format!("구입 티켓 보존 확인: {}", item.label));
+                checked_tickets.insert(k, tickets::preflight(&sd, item.tid, plat)?);
+            }
+        }
     }
     tool.state.cias = None;
     let originals = prepare_originals(tool, &forge, plan, plat, report)?;
     // 본체의 타이틀을 건드리기 전에 세이브를 떠 둔다
-    let pending = tool.state.forges[index].items.iter().any(|i| !i.done);
+    let pending = plan.expected.iter().any(|i| !i.done);
     if let (true, Some(set)) = (pending, forge.save.as_deref().and_then(|id| tool.pkg.find_save(id)).cloned()) {
         savebak::check(tool.state.region_ok, &set, plat)?;
-        let started = tool.state.forges[index].items.iter().any(|i| i.done)
+        let started = plan.expected.iter().any(|i| i.done)
             || forge.items.iter().any(|i| util::exists(&item_record(&sd, &forge, i, "before")) || cia::interrupted(&sd, i.tid));
         if !started {
             let made = savebak::snapshot(&sd, &set, stamp, plat, report, set.id == "plaza")?
                 .ok_or_else(|| Fail::Msg("설치 전 백업을 만들지 못했습니다.".into()))?;
             let manifest = savebak::verify_for(&set, &made.folder, report)?;
             savebak::check_baseline(&manifest)?;
-            if late_plaza_save(&set.id, &made.folder, &made.files)? {
-                fail!("후기판 진행 기록입니다. 설치 전 정발판 백업을 확인할 수 없어 중단했습니다.");
+            match plaza_save(&set.id, &made.folder, &made.files)? {
+                PlazaSave::Late => fail!("후기판 진행 기록입니다. 설치 전 정발판 백업을 확인할 수 없어 중단했습니다."),
+                PlazaSave::StockUpdate => {
+                    let compatible = forge.items.iter().zip(&plan.expected).any(|(item, state)| {
+                        is_update(item) && state.have.is_some() && state.have == item.official
+                            && (item.media != Media::Sd || plat.title_ticket(item.tid))
+                    });
+                    if !compatible {
+                        fail!("이 광장 세이브는 정발 업데이트가 있어야 열립니다. 설치를 중단했습니다. 정발 업데이트가 설치된 원래 SD 카드에서 광장이 열리는지 확인하세요.");
+                    }
+                }
+                PlazaSave::Other => {}
             }
             let name = made.folder.rsplit('/').next().unwrap_or_default();
             let pin = util::hex(&util::sha_file(&util::join(&made.folder, "manifest.txt"))?.0);
@@ -615,7 +840,7 @@ pub fn install(tool: &mut Tool, index: usize, plan: &Plan, stamp: &str, plat: &m
     let mut jobs = Vec::new();
     for (k, (item, original)) in forge.items.iter().zip(originals).enumerate() {
         check_cancel(report)?;
-        let state = item_state(tool, item, plat);
+        let state = &plan.expected[k];
         if state.done {
             continue;
         }
@@ -626,7 +851,7 @@ pub fn install(tool: &mut Tool, index: usize, plan: &Plan, stamp: &str, plat: &m
         let pack = tool.state.packs[p].clone();
         let made = work_path(&sd, &pack);
         // 만들어 둔 파일이 온전하면 그대로 쓴다(만든 뒤 설치하다 멈춘 경우)
-        let cached = if util::file_size(&made) == Some(pack.output_size) {
+        let cached = if plan.cached.contains(&k) && util::file_size(&made) == Some(pack.output_size) {
             report.step(&format!("만들어 둔 파일 확인: {}", item.label));
             let checked = cia::probe(&made).and_then(|info| cia::Prepared::open(info, pack.output_sha, report)).ok();
             check_cancel(report)?;
@@ -635,8 +860,17 @@ pub fn install(tool: &mut Tool, index: usize, plan: &Plan, stamp: &str, plat: &m
         let prepared = if let Some(checked) = cached {
             checked
         } else {
-            let direct = |tid, version| plan.sources.iter().find(|(job, info)| *job == k && info.tid == tid && info.version == version);
-            for (_, info) in plan.sources.iter().filter(|(job, _)| *job == k) {
+            // 크기만 맞는 불완전한 중간 파일은 다음 시도까지 원본 CIA 검색을 막아서는 안 된다.
+            let mut fallback = Plan::default();
+            let sources = if plan.cached.contains(&k) {
+                report.step("만들어 둔 파일을 쓸 수 없어 원본을 다시 확인합니다.");
+                plan_materials(&mut fallback, &sd, &forge, k, &pack, &mut None, plat, report);
+                if let Some(problem) = fallback.problems.first() { fail!("{problem}"); }
+                cia::ready_to_install(plat, pack.media, pack.output_size)?;
+                &fallback.sources
+            } else { &plan.sources };
+            let direct = |tid, version| sources.iter().find(|(job, info)| *job == k && info.tid == tid && info.version == version);
+            for (_, info) in sources.iter().filter(|(job, _)| *job == k) {
                 report.step(&format!("자료용 CIA 확인: {}", material_name(&forge, item, info.tid, info.version)));
                 let current = cia::probe(&info.path)?;
                 if current.tid != info.tid || current.version != info.version || current.encrypted
@@ -665,16 +899,25 @@ pub fn install(tool: &mut Tool, index: usize, plan: &Plan, stamp: &str, plat: &m
         if info.tid != pack.tid || info.version != pack.version || info.encrypted {
             fail!("만든 파일이 팩의 대상과 다릅니다");
         }
+        if let Some(guard) = checked_tickets.get(&k) {
+            cia::check_ticket(info, guard)?;
+        }
         let target = cia::InstallTarget { media: pack.media, previous };
         target.check(plat, info.tid)?;
         cia::ready_to_install(plat, pack.media, info.size)?;
         jobs.push((k, before, target, prepared));
     }
-    // 두 결과물의 SD 재검증이 끝난 뒤에만 첫 타이틀을 변경한다.
+    // 제작이 오래 걸려도 두 대상과 설치 전 기록이 모두 그대로일 때만 첫 타이틀을 바꾼다.
+    for k in 0..forge.items.len() {
+        confirm_item(tool, &forge, plan, k, plat)?;
+    }
+    if let Some(set) = forge.save.as_deref().and_then(|id| tool.pkg.find_save(id)) {
+        savebak::check(tool.state.region_ok, set, plat)?;
+    }
     for (k, before, target, prepared) in jobs {
         check_cancel(report)?;
         let item = &forge.items[k];
-        if Before::read(&sd, &forge, item)?.is_none() {
+        if plan.before[k].is_none() {
             before.write(&sd, &forge, item)?;
         }
         move_stale(tool, &forge, report)?;
@@ -690,6 +933,13 @@ pub fn install(tool: &mut Tool, index: usize, plan: &Plan, stamp: &str, plat: &m
     tool.refresh_titles(plat);
     tool.evaluate_all();
     evaluate_all(tool, plat);
+    if forge.save.as_deref() == Some("plaza") {
+        let state = &tool.state.forges[index];
+        if state.status != ForgeStatus::Done {
+            fail!("설치 후 확인 필요: {} 재설치를 반복하지 말고 점검 보고서를 확인하세요.", state.reason);
+        }
+        report.log(&forge.note);
+    }
     Ok(())
 }
 
@@ -703,9 +953,14 @@ pub enum Revert {
 #[derive(Clone, Debug, Default)]
 pub struct RollbackPlan {
     pub steps: Vec<(usize, Revert)>,
+    /// 예전 도구가 업데이트 없이 0x3b 세이브를 백업한 경우에만 경고한다.
+    pub stock_warning: Option<&'static str>,
     /// None: 새 작업. Some(None): 이전에 세이브를 그대로 두기로 했다.
     pub resume: Option<Option<String>>,
     have: Vec<Option<u16>>,
+    records: Vec<(Option<Before>, Option<String>)>,
+    memo: Option<String>,
+    rollback: Option<String>,
 }
 
 impl RollbackPlan {
@@ -731,27 +986,32 @@ pub fn rollback_plan(tool: &mut Tool, index: usize, plat: &mut dyn Plat, report:
     let forge = tool.pkg.forges[index].clone();
     let sd = tool.env.sd.clone();
     tool.state.cias = None;
-    let resume = read_record(&rollback_record(&sd, &forge))?.map(|name| {
+    let rollback = read_record(&rollback_record(&sd, &forge))?;
+    let resume = rollback.as_deref().map(|name| {
         if name == "-" {
             return Ok(None);
         }
-        let set = forge.save.as_deref().filter(|_| simple_name(&name))
+        let set = forge.save.as_deref().filter(|_| simple_name(name))
             .ok_or_else(|| Fail::Msg("되돌리기 기록의 세이브 이름이 올바르지 않습니다.".into()))?;
         Ok(Some(format!("{sd}/k3ee/save-backup/{set}/{name}")))
     }).transpose()?;
-    let mut plan = RollbackPlan { resume, ..RollbackPlan::default() };
+    let memo = read_record(&memo_path(&sd, &forge))?;
+    let mut plan = RollbackPlan { resume, rollback, memo, ..RollbackPlan::default() };
     for (k, item) in forge.items.iter().enumerate() {
         check_cancel(report)?;
-        let st = item_state(tool, item, plat);
+        let st = item_state(tool, &forge, item, plat);
         plan.have.push(st.have);
         let cut_off = cia::interrupted(&sd, item.tid);
         let pending = item_record(&sd, &forge, item, "tickets");
-        let action = if let Some(text) = read_record(&pending)? {
+        let before = Before::read(&sd, &forge, item)?;
+        let ticket_record = read_record(&pending)?;
+        plan.records.push((before, ticket_record.clone()));
+        let action = if let Some(text) = ticket_record {
             let keep = if text == "-" { None } else {
                 Some(u64::from_str_radix(&text, 16).map_err(|_| Fail::Msg(format!("티켓 되돌리기 기록이 손상됐습니다: {pending}")))?)
             };
             Revert::Tickets(keep)
-        } else if let Some(before) = Before::read(&sd, &forge, item)? {
+        } else if let Some(before) = before {
             match before {
                 Before::Absent => {
                     if st.have.is_some_and(|v| !item.accepts(v) && item.official != Some(v)) {
@@ -796,7 +1056,46 @@ pub fn rollback_plan(tool: &mut Tool, index: usize, plat: &mut dyn Plat, report:
         };
         plan.steps.push((k, action));
     }
+    // 기록을 잃은 타이틀 하나를 남겨 두고 다른 하나와 세이브만 정발판으로 되돌리지 않는다.
+    if forge.save.as_deref() == Some("plaza") && !plan.is_empty() {
+        for (k, item) in forge.items.iter().enumerate() {
+            if plan.have[k].is_some() && plan.have[k] != item.official
+                && !plan.steps.iter().any(|(n, action)| *n == k && !matches!(action, Revert::Tickets(_)))
+            {
+                fail!("{}: 설치 전 상태를 확인할 수 없어 광장 전체를 그대로 둡니다. 원래 SD의 백업과 기록을 확인하세요.", item.label);
+            }
+        }
+        // 기존 백업으로 원상복구할 선택은 남긴다. 없었던 정발 업데이트를 임의로 설치하지 않는다.
+        let no_update = forge.items.iter().enumerate().any(|(k, item)| {
+            is_update(item) && match plan.steps.iter().find(|(i, _)| *i == k).map(|(_, action)| action) {
+                Some(Revert::Remove) => true,
+                Some(Revert::Install(..)) => false,
+                _ => plan.have[k].is_none(),
+            }
+        });
+        if no_update && plan.resume.is_none() {
+            if let Some(folder) = saved_before(&sd, &forge) {
+                let manifest = savebak::read_manifest(&folder)?;
+                if plaza_save("plaza", &folder, &manifest.files)? == PlazaSave::StockUpdate {
+                    plan.stock_warning = Some("설치 전에도 정발 업데이트가 없었습니다. 이 백업으로 되돌리면 정발 업데이트를 복구할 때까지 광장을 열 수 없습니다. 설치에 쓴 SD 카드와 백업을 먼저 확인하세요.");
+                }
+            }
+        }
+    }
     Ok(plan)
+}
+
+fn confirm_rollback(sd: &str, forge: &Forge, plan: &RollbackPlan, plat: &mut dyn Plat) -> Res<()> {
+    if read_record(&rollback_record(sd, forge))? != plan.rollback || read_record(&memo_path(sd, forge))? != plan.memo {
+        fail!("되돌리기 기록이 달라졌습니다. 다시 읽은 뒤 확인하세요.");
+    }
+    for (k, item) in forge.items.iter().enumerate() {
+        let records = (Before::read(sd, forge, item)?, read_record(&item_record(sd, forge, item, "tickets"))?);
+        if plan.records.get(k) != Some(&records) || plan.have.get(k) != Some(&plat.checked_title_version(item.media, item.tid)?) {
+            fail!("{}: 본체 상태나 설치 전 기록이 바뀌었습니다. 계획을 다시 확인하십시오.", item.label);
+        }
+    }
+    Ok(())
 }
 
 fn simple_name(name: &str) -> bool {
@@ -818,12 +1117,21 @@ pub fn rollback(tool: &mut Tool, index: usize, plan: &RollbackPlan, save: Option
     if plat.battery_low() {
         fail!("배터리가 얼마 남지 않았습니다. 충전기를 연결한 뒤 되돌리십시오.");
     }
+    confirm_rollback(&sd, &forge, plan, plat)?;
+    if let Some(warning) = plan.stock_warning {
+        report.log(warning);
+    }
     let baseline = saved_before(&sd, &forge);
+    if forge.save.as_deref() == Some("plaza") && matches!(plan.resume, Some(None))
+        && (read_record(&memo_path(&sd, &forge))?.is_some() || plan.steps.iter().any(|(_, a)| !matches!(a, Revert::Tickets(_))))
+    {
+        fail!("광장 되돌리기 기록에 설치 전 세이브가 없습니다. 백업과 기록을 보존하고 점검 보고서를 만드세요.");
+    }
     let save = if forge.save.as_deref() == Some("plaza") && !matches!(plan.resume, Some(None)) {
         if save.is_some() && save != baseline.as_deref() {
             fail!("이 광장에 지정한 설치 직전 백업만 복원할 수 있습니다.");
         }
-        if baseline.is_none() && (util::exists(&memo_path(&sd, &forge)) || plan.steps.iter().any(|(_,a)| !matches!(a, Revert::Tickets(_)))) {
+        if baseline.is_none() && (read_record(&memo_path(&sd, &forge))?.is_some() || plan.steps.iter().any(|(_,a)| !matches!(a, Revert::Tickets(_)))) {
             fail!("광장 설치 전 백업이 없거나 손상됐습니다. 현재 상태를 유지합니다.");
         }
         baseline.as_deref()
@@ -834,15 +1142,20 @@ pub fn rollback(tool: &mut Tool, index: usize, plan: &RollbackPlan, save: Option
         let manifest = savebak::verify_for(set, folder, report)?;
         savebak::check_baseline(&manifest)?;
         savebak::preflight(set, &manifest, plat)?;
-        if plan.resume.is_none() && late_plaza_save(&set.id, folder, &manifest.files)? {
+        if plan.resume.is_none() && plaza_save(&set.id, folder, &manifest.files)? == PlazaSave::Late {
             fail!("후기판에서 만든 광장 세이브입니다. 정발판 복원에 쓸 수 없습니다.");
         }
     }
     let mut prepared = std::collections::BTreeMap::new();
     for (k, action) in &plan.steps {
+        check_cancel(report)?;
         let item = &forge.items[*k];
-        if plat.checked_title_version(item.media, item.tid)? != plan.have[*k] {
-            fail!("{}: 본체 상태가 바뀌었습니다. 계획을 다시 확인하십시오.", item.label);
+        if forge.save.as_deref() == Some("plaza") {
+            report.step(&format!("구입 티켓 보존 확인: {}", item.label));
+            let guard = tickets::preflight(&sd, item.tid, plat)?;
+            if let Revert::Install(info, _) = action {
+                cia::check_ticket(info, &guard)?;
+            }
         }
         if let Revert::Install(info, sha) = action {
             // 두 항목 중 하나라도 복원할 수 없으면 어느 것도 건드리지 않는다.
@@ -852,12 +1165,17 @@ pub fn rollback(tool: &mut Tool, index: usize, plan: &RollbackPlan, save: Option
         }
     }
     check_cancel(report)?;
+    confirm_rollback(&sd, &forge, plan, plat)?;
     if plan.resume.is_none() {
         if plan.steps.iter().any(|(_, step)| !matches!(step, Revert::Tickets(_))) {
             if let Some(set) = &set {
                 savebak::check(tool.state.region_ok, set, plat)?;
                 if let Some(kept) = savebak::backup(&sd, set, stamp, plat, report)? {
                     savebak::verify_for(set, &kept.folder, report)?;
+                    // restore_inner에서도 쓰기 직전 사본이 필요하다. 공간 부족은 타이틀을 바꾸기 전에 알린다.
+                    if save.is_some() {
+                        savebak::check_space(plat, kept.bytes)?;
+                    }
                 }
             }
         }
@@ -899,6 +1217,15 @@ pub fn rollback(tool: &mut Tool, index: usize, plan: &RollbackPlan, save: Option
         util::remove_file(&pending)?;
     }
     if let (Some(folder), Some(set)) = (save, &set) {
+        // 세이브를 넘기기 직전에도 후기판이 남지 않았는지 확인한다. 실패하면 재개 기록을 보존한다.
+        if set.id == "plaza" {
+            for item in &forge.items {
+                let have = plat.checked_title_version(item.media, item.tid)?;
+                if have.is_some() && have != item.official {
+                    fail!("{}: 정발판으로 돌아갔는지 확인되지 않아 세이브 복원을 멈췄습니다. 원래대로 되돌리기를 이어서 하세요.", item.label);
+                }
+            }
+        }
         savebak::restore_inner(&sd, set, folder, stamp, tool.state.region_ok, plat, report, true)?;
         report.log(&format!("세이브를 설치 전 백업으로 되돌림: {}", set.label));
     }

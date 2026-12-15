@@ -56,16 +56,13 @@ OPT_INSTALLED equ 0              ; 순정 설치본은 USen 경로와 SD의 문�
 .org 0x002AE240
     movlo r0, #1                ; 원본: movlo r0, #0
 
-; 추가 코드의 자리: 순정에서 어디서도 부르지 않는 함수 FUN_00153BC0(0x153BC0~0x1540D3, 네트워크 송수신 스레드의 작업 루프)의 본문.
-; 근거(docs/SHOP.md ｢코드 자리｣, 2026-12-07): code.bin 전체(.text·.rodata·.data)에 이 범위를 가리키는 분기·호출(ARM·Thumb)·
-; 주소 값·PC 기준 읽기·ADR이 없고, 앞 함수는 bx lr로 끝나 흘러 들어오지 않는다. 일본판 v5200에도 같은 자리에 같은 함수가 그대로 있다.
-; 코드 끝 여백(0x3D799C~0x3D7FFF)은 쓰지 않는다: 앞쪽은 Luma LayeredFS가 쓰고, 나머지(0x3D7B20~)는 사용자가 따로 설치하는
-; BadgeCade의 게임 패치(luma/titles code.ips)가 자리를 넓혀 가며 쓴다(2026-12-07 studio-stamp-usa가 0x3D7DE0~0x3D7F33을 씀).
-; 2026-12-01까지는 0x3D7F80, 2026-12-07까지는 0x3D7C00~0x3D7F3F에 두었다(docs/SHOP.md ｢BadgeCade와 함께 쓰기｣, docs/TESTING.md T63).
-DeadFunc equ 0x00153BC0
-DeadFuncEnd equ 0x001540D4
-.org DeadFunc
-    bx lr                       ; 혹시 불려도 아무것도 하지 않고 돌아간다(원래 함수 머리 자리)
+; T89. 0x153BBC의 nop은 HTTP 작업 스레드의 진입점이다. 바로 뒤 0x153BC0부터 송수신하므로 이 범위를 보존한다.
+; 순정의 동일한 두 함수(0x660바이트, 내부 분기만 사용)를 한 본문으로 합친다. 기존 호출은 첫 명령에서
+; 다른 사본으로 이어져 lr과 인자를 보존한다. 코드 끝 여백은 Luma와 BadgeCade가 쓰므로 건드리지 않는다.
+Duplicate equ 0x003C9B98
+DuplicateEnd equ Duplicate + 0x660
+.org Duplicate
+    b 0x003C9180
 kr_region:                      ; FUN_0033B460 안: r1 = 지역, r0 = 언어, r2 = 0, r4 = 객체, r5 = 1
     cmp r1, #1
     beq 0x0033B4B8              ; 미국: 원래 분기
@@ -157,6 +154,11 @@ boss_text_lookup:               ; TXT2 구역 안의 항목을 길이·원문 �
     bhi boss_text_miss
     mov r7, r6
     add r1, r0, r4
+.if OPT_INSTALLED
+    bl MatchNotice
+    cmp r0, #0
+    popne {r4-r8,pc}
+.endif
     ldr r2, =0x811C9DC5
     ldr r3, =0x01000193
 boss_text_hash:
@@ -190,7 +192,7 @@ boss_text_miss:
     pop {r4-r8,pc}
 .pool
 
-; 받은 문구의 번역(설치본: SD의 번역표를 읽는 코드, 한국어 업데이트: 작은 번역표)도 같은 함수 자리에 잇는다.
+; 받은 문구의 번역(설치본: SD의 번역표를 읽는 코드, 한국어 업데이트: 작은 번역표)도 같은 자리에 잇는다.
 .align 4
 .if OPT_INSTALLED
 .include "badge-dialogue.s"     ; 코드를 여기 잇고 DialogueEnd를 둔 뒤, .rodata 자료와 힙 고리를 제자리에 쓴다
@@ -210,8 +212,8 @@ boss_358:
 .endif
 DialogueEnd:
 .endif
-.if DialogueEnd > DeadFuncEnd
-    .error "추가 코드가 빈 함수 자리(0x153BC0~0x1540D3)를 넘는다"
+.if DialogueEnd > DuplicateEnd
+    .error "추가 코드가 중복 함수 자리(0x3C9B98~0x3CA1F7)를 넘는다"
 .endif
 
 .close

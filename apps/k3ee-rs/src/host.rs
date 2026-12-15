@@ -18,6 +18,8 @@
 //!   no-route                            무선은 붙어 있는데 서버에 닿지 않는다(이름을 찾지 못함)
 //!   offline                             인터넷에 붙어 있지 않은 본체
 //!   http-log.txt                        이 파일이 있으면 받기(GET 주소)·통신 닫기(CLOSE)·설치 시작(INSTALL 타이틀 ID)을 차례로 적는다
+//!                                       게임 서버 인증 요청(GAMEAUTH 서버 번호)도 여기에 적는다
+//!   netdiag.txt                         온라인 접속 진단이 읽을 값(`이름=값` 줄: proxy.host·frd.account·act.country·auth.request 등, `impl Plat` 참고)
 
 use std::cell::RefCell;
 use std::fs::File;
@@ -234,7 +236,94 @@ impl SaveArchive for FakeSave {
     }
 }
 
+impl FakePlat {
+    /// `<본체>/netdiag.txt`의 `이름=값` 줄(없으면 빈 표)
+    fn netdiag(&self) -> Vec<(String, String)> {
+        let text = std::fs::read_to_string(join(&self.root, "netdiag.txt")).unwrap_or_default();
+        text.lines().filter_map(|line| line.trim().split_once('=')).map(|(k, v)| (k.trim().to_string(), v.trim().to_string())).collect()
+    }
+}
+
+fn pick<'a>(table: &'a [(String, String)], key: &str) -> Option<&'a str> {
+    table.iter().find(|(k, _)| k == key).map(|(_, v)| v.as_str())
+}
+
+fn pick_hex(table: &[(String, String)], key: &str) -> Option<u32> {
+    u32::from_str_radix(pick(table, key)?, 16).ok()
+}
+
+fn pick_trio(table: &[(String, String)], key: &str) -> Option<(u8, u8, u8)> {
+    let mut parts = pick(table, key)?.split(',').map(|p| p.trim().parse::<u8>().ok());
+    Some((parts.next()??, parts.next()??, parts.next()??))
+}
+
 impl Plat for FakePlat {
+    fn online_state(&mut self) -> crate::plat::OnlineState {
+        use crate::plat::{AccountState, FriendsState, OnlineState, ProxyUse};
+        let t = self.netdiag();
+        let flag = |key: &str| pick(&t, key).map(|v| v == "1");
+        let byte = |key: &str| pick(&t, key).and_then(|v| v.parse::<u8>().ok());
+        let proxy = match (pick_hex(&t, "proxy.error"), pick(&t, "proxy.host")) {
+            (Some(code), _) => Err(code),
+            (None, Some(host)) => Ok(Some(ProxyUse {
+                host: host.to_string(),
+                port: pick(&t, "proxy.port").and_then(|v| v.parse().ok()).unwrap_or(0),
+                auth: flag("proxy.auth") == Some(true),
+            })),
+            (None, None) => Ok(None),
+        };
+        OnlineState {
+            proxy,
+            friends: FriendsState {
+                error: pick_hex(&t, "frd.error"),
+                online: flag("frd.online"),
+                account: byte("frd.account"),
+                server: pick_trio(&t, "frd.server"),
+            },
+            account: AccountState {
+                error: pick_hex(&t, "act.error"),
+                count: byte("act.count"),
+                slot: byte("act.slot"),
+                linked: flag("act.linked"),
+                country: pick(&t, "act.country").map(str::to_string),
+                timezone: pick(&t, "act.timezone").map(str::to_string),
+                server: pick_trio(&t, "act.server"),
+                friends_account: byte("act.friends_account"),
+                committed: flag("act.committed"),
+                last_auth: pick_hex(&t, "act.last_auth"),
+            },
+        }
+    }
+
+    /// 흉내 friends 모듈: `netdiag.txt`의 `auth.*` 줄대로 답한다. 줄이 없으면 요청을 받지 않는다(friends 데몬이 멈춘 본체의 값).
+    fn game_auth(&mut self, server_id: u32, sdk_version: u32, tick: &mut dyn FnMut() -> Res<()>) -> Res<crate::plat::GameAuth> {
+        use crate::plat::{AuthData, GameAuth};
+        self.net_log(&format!("GAMEAUTH {server_id:08X} sdk {sdk_version:08X}"));
+        tick()?;
+        let t = self.netdiag();
+        let request = pick_hex(&t, "auth.request").unwrap_or(0xC8A0_C7EA);
+        let mut out = GameAuth { request, error_code: pick(&t, "auth.error_code").and_then(|v| v.parse().ok()).unwrap_or(0), ..GameAuth::default() };
+        if request & 0x8000_0000 != 0 {
+            return Ok(out);
+        }
+        out.waited_ms = 1;
+        if pick(&t, "auth.timeout") == Some("1") {
+            out.timed_out = true;
+            return Ok(out);
+        }
+        out.data = Some(match pick_hex(&t, "auth.data_error") {
+            Some(code) => Err(code),
+            None => Ok(AuthData {
+                nasc_result: pick(&t, "auth.nasc").and_then(|v| v.parse().ok()).unwrap_or(0),
+                http_status: pick(&t, "auth.http").and_then(|v| v.parse().ok()).unwrap_or(0),
+                address: pick(&t, "auth.address").unwrap_or("").to_string(),
+                port: pick(&t, "auth.port").and_then(|v| v.parse().ok()).unwrap_or(0),
+                token_len: pick(&t, "auth.token_len").and_then(|v| v.parse().ok()).unwrap_or(0),
+            }),
+        });
+        Ok(out)
+    }
+
     fn resource_open(&mut self, tid: u64, path: &str) -> Res<Box<dyn ContentReader>> {
         open_reader(&join(&self.title_dir(Media::Sd, tid), &format!("files/{path}")))
     }
@@ -257,6 +346,25 @@ impl Plat for FakePlat {
 
     fn title_ticket(&mut self, tid: u64) -> bool {
         !util::exists(&format!("{}/no-ticket/{tid:016X}", self.root))
+    }
+
+    fn plaza_contents(&mut self, tid: u64) -> Option<(u16, u16)> {
+        if self.flag("plaza-query-fails") { return None; }
+        let dir = self.title_dir(Media::Sd, tid);
+        let path = format!("{dir}/plaza-masks");
+        // 흉내 본체에서 따로 지정하지 않은 경우에도 실제로 설치한 13개를 센다.
+        // 권한은 별도 모의 값이다. 실기 권한 판정에는 이 구현을 쓰지 않는다.
+        if !util::exists(&path) {
+            let mut files = 0;
+            for index in 0..13 {
+                if util::file_size(&format!("{dir}/romfs/{index}.bin")).is_some_and(|size| size > 0) {
+                    files |= 1 << index;
+                }
+            }
+            return Some((files, 0x1fff));
+        }
+        let [a, b, c, d]: [u8; 4] = util::read_file(&path, 4).ok()?.try_into().ok()?;
+        Some((u16::from_le_bytes([a, b]), u16::from_le_bytes([c, d])))
     }
 
     fn title_running(&mut self, tid: u64) -> bool {
@@ -619,7 +727,7 @@ fn usage() -> Res<()> {
         "사용법: k3ee <sd> <pkg> <본체 폴더> [--stamp 때] [--force] [--old3ds] [--region-other] <명령> [인자]\n\
          명령: status | enable <기능> | disable <기능> | repair | remove-all | cias | prepare <기능> | batch <기능>…|recommended |\n\
          forge-plan <id> | forge-install <id> | forge-rollback <id> [save] | save-backup <묶음> | save-restore <묶음> <이름> |\n\
-         backups | dups | prune | backup-delete <묶음|-> <이름> | restore-patch <이름> | tickets <타이틀 ID> | ticket-check | selftest [net] |\n\
+         backups | dups | prune | backup-delete <묶음|-> <이름> | restore-patch <이름> | tickets <타이틀 ID> | ticket-check | selftest [net] | netdiag [server] |\n\
          (k3ee ticketdb <파일>) | (k3ee blz <압축된 .code> <푼 크기>)"
     )
 }
@@ -816,6 +924,14 @@ fn command(args: &[String]) -> Res<u32> {
                 "selftest-sum {} {} {} {} {} {} {} {}",
                 sum.codes_same, sum.codes_differ, sum.codes_unreadable, sum.romfs_ok, sum.romfs_failed, sum.romfs_refused, sum.saves_ok, sum.saves_failed
             );
+        }
+        "netdiag" => {
+            // 온라인 접속 진단(본체 화면의 ｢본체·환경 정보｣ → Ⓧ와 같은 것): SD의 k3ee/netdiag-<때>.txt
+            let head = vec!["기종: PC 시험".to_string()];
+            let server = rest.get(4).is_some_and(|word| word.as_str() == "server");
+            let (path, verdict) = crate::core::netdiag::run(sd, &mut plat, &head, &stamp, server, &report)?;
+            println!("netdiag {path}");
+            println!("netdiag-verdict {verdict}");
         }
         "save-backup" | "save-restore" => {
             let id = rest.get(4).ok_or_else(|| Fail::Msg("세이브 묶음 ID가 필요합니다".into()))?;

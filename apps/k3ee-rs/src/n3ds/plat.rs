@@ -299,7 +299,111 @@ impl N3dsPlat {
     }
 }
 
+/// 게임 서버 인증의 답을 기다리는 한도. friends 모듈의 HTTP가 끝나거나 실패하면 그 전에 신호가 온다
+const GAME_AUTH_WAIT_MS: u64 = 90_000;
+
+/// 0xFF는 "읽지 못함"(shim이 그렇게 남긴다)
+fn seen(value: u8) -> Option<u8> {
+    (value != 0xFF).then_some(value)
+}
+
+fn c_text(bytes: &[u8]) -> String {
+    String::from_utf8_lossy(&bytes[..bytes.iter().position(|&c| c == 0).unwrap_or(bytes.len())]).trim().to_string()
+}
+
 impl Plat for N3dsPlat {
+    fn online_state(&mut self) -> crate::plat::OnlineState {
+        use crate::plat::{AccountState, FriendsState, OnlineState, ProxyUse};
+        // SAFETY: 모든 비트가 0인 값이 올바른 구조체다(정수·바이트 배열뿐)
+        let mut raw: ffi::KsOnline = unsafe { std::mem::zeroed() };
+        // SAFETY: raw는 shim.h의 KsOnline과 같은 모양의 출력 자리다
+        unsafe { ffi::ks_online_state(&mut raw) };
+        let proxy = match raw.proxy {
+            1 => Ok(Some(ProxyUse { host: c_text(&raw.proxy_host), port: raw.proxy_port, auth: raw.proxy_auth != 0 })),
+            0 => Ok(None),
+            code => Err(code as u32),
+        };
+        let trio = |a: u8, b: u8, c: u8| Some((seen(a)?, seen(b)?, seen(c)?));
+        let friends = FriendsState {
+            error: (raw.frd != 0).then_some(raw.frd as u32),
+            online: seen(raw.frd_online).map(|v| v != 0),
+            account: seen(raw.frd_account),
+            server: trio(raw.frd_nasc_env, raw.frd_nfs_type, raw.frd_nfs_no),
+        };
+        let text = |bytes: &[u8]| Some(c_text(bytes)).filter(|t| !t.is_empty());
+        let account = AccountState {
+            error: (raw.act != 0).then_some(raw.act as u32),
+            count: seen(raw.act_count),
+            slot: seen(raw.act_slot),
+            linked: seen(raw.act_linked).map(|v| v != 0),
+            country: text(&raw.act_country),
+            timezone: text(&raw.act_timezone),
+            server: trio(raw.act_nnas_type, raw.act_nfs_type, raw.act_nfs_no),
+            friends_account: seen(raw.act_frd_account),
+            committed: seen(raw.act_committed).map(|v| v != 0),
+            last_auth: (raw.act_last_auth != -1).then_some(raw.act_last_auth as u32),
+        };
+        OnlineState { proxy, friends, account }
+    }
+
+    fn game_auth(&mut self, server_id: u32, sdk_version: u32, tick: &mut dyn FnMut() -> Res<()>) -> Res<crate::plat::GameAuth> {
+        use crate::plat::{AuthData, GameAuth};
+        /// 어떻게 나가든 이벤트와 friends 세션을 닫는다
+        struct Session;
+        impl Drop for Session {
+            fn drop(&mut self) {
+                // SAFETY: 연 것이 없으면 아무 일도 하지 않는다
+                unsafe { ffi::ks_game_auth_end() };
+            }
+        }
+        let started = util::clock_ms();
+        // SAFETY: 스칼라 인자만 넘긴다
+        let request = unsafe { ffi::ks_game_auth_begin(server_id, sdk_version) };
+        let _session = Session;
+        let mut out = GameAuth { request: request as u32, ..GameAuth::default() };
+        if failed(request) {
+            // SAFETY: 스칼라 인자만 넘긴다. friends 세션이 없으면 0을 돌려준다
+            out.error_code = unsafe { ffi::ks_game_auth_error_code(request) };
+            return Ok(out);
+        }
+        loop {
+            tick()?;
+            // SAFETY: 스칼라 인자만 넘긴다
+            let state = unsafe { ffi::ks_game_auth_wait(200) };
+            out.waited_ms = util::clock_ms().saturating_sub(started);
+            match state {
+                0 => break,
+                NET_WAIT if out.waited_ms < GAME_AUTH_WAIT_MS => {}
+                NET_WAIT => {
+                    out.timed_out = true;
+                    return Ok(out);
+                }
+                code => {
+                    out.data = Some(Err(code as u32));
+                    return Ok(out);
+                }
+            }
+        }
+        // SAFETY: 모든 비트가 0인 값이 올바른 구조체다
+        let mut raw: ffi::KsGameAuth = unsafe { std::mem::zeroed() };
+        // SAFETY: raw는 shim.h의 KsGameAuth와 같은 모양의 출력 자리다
+        let code = unsafe { ffi::ks_game_auth_data(&mut raw) };
+        out.data = Some(if failed(code) {
+            // SAFETY: 스칼라 인자만 넘긴다
+            out.error_code = unsafe { ffi::ks_game_auth_error_code(code) };
+            Err(code as u32)
+        } else {
+            Ok(AuthData {
+                nasc_result: raw.nasc_result,
+                http_status: raw.http_status,
+                address: c_text(&raw.address),
+                port: raw.port,
+                token_len: usize::from(raw.token_len),
+            })
+        });
+        Ok(out)
+    }
+
     fn resource_open(&mut self, tid: u64, path: &str) -> Res<Box<dyn ContentReader>> {
         // SAFETY: 스칼라 인자만 넘긴다.
         let result = unsafe { ffi::ks_resource_mount(tid) };
@@ -332,6 +436,13 @@ impl Plat for N3dsPlat {
     fn title_ticket(&mut self, tid: u64) -> bool {
         // SAFETY: 스칼라 인자만 넘긴다. 알 수 없으면(-1) 막지 않는다
         unsafe { ffi::ks_ticket_known(tid) != 0 }
+    }
+
+    fn plaza_contents(&mut self, tid: u64) -> Option<(u16, u16)> {
+        let (mut installed, mut owned) = (0, 0);
+        // SAFETY: 각각 쓰기 가능한 u16 한 칸이며 함수가 포인터를 보관하지 않는다.
+        let ok = unsafe { ffi::ks_plaza_contents(tid, &mut installed, &mut owned) };
+        (ok == 1).then_some((installed, owned))
     }
 
     fn title_running(&mut self, tid: u64) -> bool {

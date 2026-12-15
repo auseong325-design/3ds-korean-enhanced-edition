@@ -1170,6 +1170,13 @@ fn selftest_report_reads_only_and_says_what_it_saw() {
     let w = badge_world(CODE_PACKED);
     put(&format!("{}/titles/S/{BADGE_UPDATE:016X}/romfs/0.bin", w.console), &[0x28, 0, 0, 0, 0, 0, 0, 0]);
     let (text, sum) = report_of(&w);
+    assert!(text.contains("act IPS 없음 / 원본 보관 없음 / lang 미확인"), "{text}");
+    put(&act_path(&w), &ips(NIMBUS_ACT));
+    badgecade_on(&w);
+    let (swapped, _) = report_of(&w);
+    assert!(swapped.contains("act IPS 있음 / 원본 보관 임시 교체 중 / lang 미확인"), "{swapped}");
+    assert_eq!(get(&act_path(&w)), ips(BC_RECORDS));
+    assert_eq!(get(&format!("{}.badgecade-original", act_path(&w))), ips(NIMBUS_ACT));
     assert!(text.contains(&format!("badge {BADGE_UPDATE:016X}(SD) v5136 순정과 같음 읽음 {} 압축 예 푼 크기 {}", CODE_PACKED.len(), CODE_PLAIN.len())), "{text}");
     assert!(text.contains(&format!("{BADGE_UPDATE:016X}(SD) 열림(레벨 3 머리 맞음)")), "{text}");
     assert!(text.contains("[티켓]") && text.contains("[SD 읽기]") && text.contains("기종: 시험"), "{text}");
@@ -1493,6 +1500,21 @@ fn forge_installs_from_any_matching_cia_and_rolls_back() {
 }
 
 #[test]
+fn damaged_cached_plaza_cia_of_the_right_size_is_rebuilt_from_the_sd() {
+    let (w, _, mut target) = plaza_world();
+    let last = target.len() - 1;
+    target[last] ^= 1;
+    put(&format!("{}/k3ee/work/{UPDATE:016X}-v14464.cia", w.sd), &target);
+    let (mut tool, mut plat) = w.tool("resume");
+    let plan = forge::plan(&mut tool, 0, &mut plat, &Quiet);
+    assert!(plan.problems.is_empty() && plan.sources.is_empty());
+    let logs = Logs::default();
+    forge::install(&mut tool, 0, &plan, "resume", &mut plat, &logs).unwrap();
+    assert!(logs.0.borrow().iter().any(|line| line.contains("만듦: 업데이트 v14464")));
+    assert_eq!(plat.title_version(Media::Sd, UPDATE), Some(14464));
+}
+
+#[test]
 fn forge_resumes_from_a_finished_build_and_reports_missing_pack() {
     let (w, source_rom, target) = plaza_world();
     w.title(Media::Sd, UPDATE, 9216);
@@ -1671,6 +1693,98 @@ fn migrated_plaza_save_is_kept_without_becoming_the_stock_restore_point() {
         assert!(forge::saved_before(&w.sd, &tool.pkg.forges[0]).is_none());
         assert_eq!(backups::list(&w.sd, &tool.pkg).unwrap().len(), 1);
     }
+}
+
+#[test]
+fn stock_update_save_requires_an_update_but_base_game_save_does_not() {
+    for header in [0x1eu32, 0x3b] {
+        let (w, _, _) = plaza_world();
+        let path = format!("{}/saves/system/00020278/meet.dat", w.console);
+        let mut meet = vec![0; 393216];
+        meet[..4].copy_from_slice(&header.to_le_bytes());
+        put(&path, &meet);
+        let (mut tool, mut plat) = w.tool("install");
+        let result = forge_install(&w, &mut tool, &mut plat, &Quiet);
+        let before = forge::saved_before(&w.sd, &tool.pkg.forges[0]);
+        if header == 0x3b {
+            assert!(result.unwrap_err().text().contains("정발 업데이트"));
+            assert!(before.is_none());
+            assert_eq!(plat.title_version(Media::Sd, UPDATE), None);
+            assert!(forge::rollback_plan(&mut tool, 0, &mut plat, &Quiet).unwrap().is_empty());
+            assert_eq!(backups::list(&w.sd, &tool.pkg).unwrap().len(), 1);
+        } else {
+            result.unwrap();
+            assert!(before.is_some());
+            let plan = forge::rollback_plan(&mut tool, 0, &mut plat, &Quiet).unwrap();
+            assert!(plan.stock_warning.is_none());
+            forge::rollback(&mut tool, 0, &plan, None, "undo", &mut plat, &Quiet).unwrap();
+            assert_eq!(plat.title_version(Media::Sd, UPDATE), None);
+        }
+        assert_eq!(get(&path), meet);
+    }
+}
+
+#[test]
+fn manual_stock_update_restore_rechecks_live_ticket_and_update() {
+    let (w, _) = owner_world(&[]);
+    let (mut tool, mut plat) = w.tool("install");
+    let set = tool.pkg.find_save("plaza").unwrap().clone();
+    let path = format!("{}/saves/system/00020278/meet.dat", w.console);
+    let mut meet = vec![0; 393216];
+    meet[..4].copy_from_slice(&0x3bu32.to_le_bytes());
+    put(&path, &meet);
+    let backup = savebak::backup(&w.sd, &set, "official", &mut plat, &Quiet).unwrap().unwrap().folder;
+    put(&path, b"unchanged");
+    assert_eq!(forge::manual_restore_problem(&tool, "plaza", &backup).unwrap(), None);
+    let missing = format!("{}/no-ticket/{UPDATE:016X}", w.console);
+    put(&missing, b"1");
+    assert!(forge::restore_save(&tool, &set, &backup, "reject", &mut plat, &Quiet).is_err());
+    util::remove_file(&missing).unwrap();
+    util::remove_file(&format!("{}/titles/S/{UPDATE:016X}/version", w.console)).unwrap();
+    assert!(forge::restore_save(&tool, &set, &backup, "reject", &mut plat, &Quiet).is_err());
+    assert_eq!(get(&path), b"unchanged");
+    let (empty, _) = w.tool("empty");
+    assert!(forge::manual_restore_problem(&empty, "plaza", &backup).unwrap().unwrap().contains("정발 업데이트"));
+    w.title(Media::Sd, UPDATE, 9216);
+    forge::restore_save(&tool, &set, &backup, "restore", &mut plat, &Quiet).unwrap();
+    assert_eq!(get(&path), meet);
+    forge_install(&w, &mut tool, &mut plat, &Quiet).unwrap();
+    let plan = forge::rollback_plan(&mut tool, 0, &mut plat, &Quiet).unwrap();
+    assert!(plan.stock_warning.is_none());
+    // 이전 버전에서 등록된, 정발 업데이트 없이 0x3b를 복원하는 조합은 취소할 수 있도록 경고한다.
+    put(&format!("{}/k3ee/forge/plaza/{UPDATE:016X}.before", w.sd), b"absent\n");
+    let legacy = forge::rollback_plan(&mut tool, 0, &mut plat, &Quiet).unwrap();
+    assert!(legacy.stock_warning.unwrap().contains("광장을 열 수 없습니다"));
+    assert_eq!(plat.title_version(Media::Sd, UPDATE), Some(14464));
+}
+
+#[test]
+fn plaza_manual_restore_rechecks_the_live_update_and_the_pending_rollback() {
+    let (w, _) = owner_world(&[]);
+    let (mut tool, mut plat) = w.tool("install");
+    forge_install(&w, &mut tool, &mut plat, &Quiet).unwrap();
+    let set = tool.pkg.find_save("plaza").unwrap().clone();
+    let mut meet = vec![0; 393216];
+    meet[..4].copy_from_slice(&0x51u32.to_le_bytes());
+    let path = format!("{}/saves/system/00020278/meet.dat", w.console);
+    put(&path, &meet);
+    let late = savebak::backup(&w.sd, &set, "played", &mut plat, &Quiet).unwrap().unwrap().folder;
+    put(&path, b"current");
+    assert_eq!(forge::manual_restore_problem(&tool, "plaza", &late).unwrap(), None);
+    w.title(Media::Sd, UPDATE, 9216);
+    let why = forge::restore_save(&tool, &set, &late, "restore", &mut plat, &Quiet).unwrap_err();
+    assert!(why.text().contains("업데이트 데이터가 필요합니다"));
+    w.title(Media::Sd, UPDATE, 14464);
+    w.flag("title-query-fails");
+    assert!(forge::restore_save(&tool, &set, &late, "restore", &mut plat, &Quiet).is_err());
+    util::remove_file(&join(&w.console, "title-query-fails")).unwrap();
+    put(&format!("{}/k3ee/forge/plaza/rollback.txt", w.sd), b"-\n");
+    assert!(forge::restore_save(&tool, &set, &late, "restore", &mut plat, &Quiet).is_err());
+    let plan = forge::rollback_plan(&mut tool, 0, &mut plat, &Quiet).unwrap();
+    assert!(forge::rollback(&mut tool, 0, &plan, None, "restore", &mut plat, &Quiet).is_err());
+    assert_eq!(get(&path), b"current");
+    assert_eq!(plat.title_version(Media::Sd, UPDATE), Some(14464));
+    assert!(!util::exists(&format!("{}/k3ee/save-backup/plaza/restore", w.sd)));
 }
 
 #[test]
@@ -2233,6 +2347,27 @@ fn material_from_another_region_is_named_and_used_whether_installed_or_given_as_
 }
 
 #[test]
+fn plaza_uses_matching_material_even_if_an_incomplete_or_wrong_duplicate_comes_first() {
+    let (w, jpn_rom, _, target) = borrowed_world();
+    let first = format!("{}/cias/k3ee-resources", w.sd);
+    let mut wrong = jpn_rom.clone();
+    wrong[6001] ^= 1;
+    put(&format!("{first}/wrong.cia"), &source_cia(JPN_UPDATE, 14464, &wrong));
+    put(&format!("{first}/partial.cia"), &source_cia(JPN_UPDATE, 14464, &jpn_rom[..6000]));
+    let (mut tool, mut plat) = w.tool("check");
+    let bad = forge::plan(&mut tool, 0, &mut plat, &Quiet);
+    assert!(bad.problems.iter().any(|s| s.contains("일부만 담겼거나")));
+    let good = format!("{}/cia/정상 원본.CIA", w.sd);
+    put(&good, &source_cia(JPN_UPDATE, 14464, &jpn_rom));
+    let plan = forge::plan(&mut tool, 0, &mut plat, &Quiet);
+    assert!(plan.problems.is_empty(), "{:?}", plan.problems);
+    assert_eq!(plan.sources[0].1.path, good);
+    forge::install(&mut tool, 0, &plan, "good", &mut plat, &Quiet).unwrap();
+    assert_eq!(get(&format!("{}/titles/S/{UPDATE:016X}/romfs/0.bin", w.console)), target);
+    assert_eq!(plat.title_version(Media::Sd, JPN_UPDATE), None);
+}
+
+#[test]
 fn imported_material_keeps_the_existing_foreign_title_even_with_an_install_file() {
     let (w, jpn_rom, _, _) = borrowed_world();
     put(&format!("{}/cias/jpn.cia", w.sd), &source_cia(JPN_UPDATE, 14464, &jpn_rom));
@@ -2595,6 +2730,88 @@ fn selftest_asks_the_servers_only_when_chosen_and_only_once() {
     let text = run(&w, true);
     assert!(text.contains("받지 못함"), "{text}");
     assert_eq!(gets(&w.net_log()), 1);
+}
+
+/// 온라인 접속 진단(docs/SHOP.md T83): 읽기만 하고, 게임 서버 인증은 고른 때만 한 번 묻는다. 계정 ID·토큰은 적지 않는다.
+#[test]
+fn netdiag_reads_only_and_asks_the_game_server_once_when_chosen() {
+    let (w, _) = nus_world();
+    let run = |w: &World, server: bool| -> (String, String) {
+        let mut plat = FakePlat::new(&w.console);
+        let (path, verdict) = crate::core::netdiag::run(&w.sd, &mut plat, &["기종: 시험".to_string()], "20260102-030405", server, &Quiet).unwrap();
+        assert!(path.ends_with("k3ee/netdiag-20260102-030405.txt"), "{path}");
+        let text = String::from_utf8(get(&path)).unwrap();
+        assert!(text.contains("[읽기]\r\n") && text.contains(&verdict) && text.contains("기종: 시험"), "{text}");
+        (text, verdict)
+    };
+    let asked = |log: &[String]| log.iter().filter(|l| l.starts_with("GAMEAUTH")).collect::<Vec<_>>().len();
+    let settings = |w: &World, lines: &str| put(&join(&w.console, "netdiag.txt"), lines.as_bytes());
+    // 읽을 것이 없는 본체: 읽지 못한 것은 그렇게 적고, 고르지 않으면 서버에 묻지 않는다
+    let (text, verdict) = run(&w, false);
+    assert!(text.contains("프록시: 안 씀") && text.contains("친구 서버 접속: 읽지 못함") && text.contains("서버: 읽지 못함"), "{text}");
+    assert!(text.contains("서버 계정(NNID·PNID) 연결: 읽지 못함") && !text.contains("[게임 서버 인증]"), "{text}");
+    assert!(verdict.contains("시험하지 않았습니다"), "{verdict}");
+    assert_eq!(asked(&w.net_log()), 0);
+    // 프록시를 거치는 Pretendo 계정: 읽은 값을 적고, 고르면 배지 뽑기 센터 서버 번호로 한 번만 묻는다
+    let state = "proxy.host=proxy.example\nproxy.port=8080\nproxy.auth=1\nfrd.online=1\nfrd.account=2\nfrd.server=1,0,1\n\
+                 act.count=2\nact.slot=2\nact.linked=1\nact.country=US\nact.timezone=America/New_York\nact.server=0,0,1\n\
+                 act.friends_account=2\nact.committed=1\nact.last_auth=0\n";
+    settings(&w, &format!("{state}auth.request=0\nauth.http=200\nauth.nasc=1\nauth.address=192.0.2.7\nauth.port=60000\nauth.token_len=172\n"));
+    let (text, verdict) = run(&w, true);
+    assert!(text.contains("프록시: 씀 proxy.example:8080 (사용자 인증 있음)"), "{text}");
+    assert!(text.contains("친구 서버 접속: 됨   친구 계정: 2 (Nimbus가 만든 Pretendo용)"), "{text}");
+    assert!(text.contains("서버: NASC 환경 1(시험용: Nimbus가 Pretendo로 돌리는 주소), 친구 서버 종류 0·번호 1"), "{text}");
+    assert!(text.contains("계정 수 2   지금 계정 칸 2   서버 계정(NNID·PNID) 연결: 됨"), "{text}");
+    assert!(text.contains("국가: US   시간대: America/New_York") && text.contains("마지막 인증 결과: 00000000"), "{text}");
+    assert!(text.contains("서버 번호 00134600") && text.contains("바로 돌아온 결과: 00000000 (받아들여짐)"), "{text}");
+    assert!(text.contains("HTTP 200, NASC 결과 1, 주소 192.0.2.7:60000, 토큰 있음(172자)"), "{text}");
+    assert!(verdict.contains("주소와 토큰을 받았습니다") && !verdict.starts_with("실패"), "{verdict}");
+    // 게임처럼 앱 SDK 버전을 먼저 알린다: 알리지 않으면 friends 모듈이 옛 앱으로 보고 D8A0C402로 바로 거절한다(2026-12-14 실기)
+    assert_eq!(w.net_log(), vec!["GAMEAUTH 00134600 sdk 0B0002C8".to_string()]);
+    assert!(text.contains("앱 SDK 버전 0B0002C8을 먼저 알림"), "{text}");
+    // 서버가 주소 없는 답을 줌
+    settings(&w, &format!("{state}auth.request=0\nauth.http=200\nauth.nasc=109\n"));
+    let (text, verdict) = run(&w, true);
+    assert!(text.contains("HTTP 200, NASC 결과 109, 주소 없음, 토큰 없음"), "{text}");
+    assert!(verdict.starts_with("실패: 서버가 게임 서버 주소를 주지 않았습니다"), "{verdict}");
+    // friends 모듈이 바로 거절(오류 번호가 있으면 화면에 나오는 꼴로 적는다), 다른 요청 처리 중, 답이 오지 않음, 답을 읽지 못함
+    settings(&w, &format!("{state}auth.request=C8A0C7EA\nauth.error_code=20123\n"));
+    let (text, verdict) = run(&w, true);
+    assert!(text.contains("바로 돌아온 결과: C8A0C7EA (거절, 오류 번호 002-0123)") && !text.contains("답(") && !text.contains("답:"), "{text}");
+    assert!(verdict.starts_with("실패: friends 모듈이 요청을 바로 거절했습니다"), "{verdict}");
+    settings(&w, &format!("{state}auth.request=C8A0C7F0\n"));
+    assert!(run(&w, true).1.contains("다른 요청을 처리 중"));
+    // SDK 버전을 알리지 않은 앱에만 나오는 거절은 게임의 실패로 읽지 않는다
+    settings(&w, &format!("{state}auth.request=D8A0C402\n"));
+    let verdict = run(&w, true).1;
+    assert!(verdict.contains("옛 SDK 앱") && !verdict.starts_with("실패"), "{verdict}");
+    settings(&w, &format!("{state}auth.request=0\nauth.timeout=1\n"));
+    let (text, verdict) = run(&w, true);
+    assert!(text.contains("기다렸으나 오지 않음") && verdict.starts_with("실패: friends 모듈의 답이 오지 않았습니다"), "{text}");
+    settings(&w, &format!("{state}auth.request=0\nauth.data_error=D8A0C7F8\n"));
+    let (text, verdict) = run(&w, true);
+    assert!(text.contains("읽지 못함(결과 D8A0C7F8)") && verdict.starts_with("실패: friends 모듈이 받아 둔 답을 읽지 못했습니다"), "{text}");
+    // 한 번 실행에 한 번씩만 물었다(다시 시도하지 않는다)
+    assert_eq!(asked(&w.net_log()), 6);
+    // 읽지 못한 무리가 있으면 첫 결과 코드를 적는다
+    settings(&w, "proxy.error=D8E06406\nfrd.error=D8A0C7F8\nact.error=C8A0CFEF\nact.linked=0\n");
+    let (text, _) = run(&w, false);
+    assert!(text.contains("프록시: 읽지 못함(결과 D8E06406)") && text.contains("friends 모듈에서 읽지 못한 것이 있음(첫 결과 D8A0C7F8)"), "{text}");
+    assert!(text.contains("연결: 안 됨") && text.contains("계정 모듈에서 읽지 못한 것이 있음(첫 결과 C8A0CFEF)"), "{text}");
+    // 멈춤: 서버에 묻기 전에 멈추면 묻지 않는다
+    struct Stopped;
+    impl Report for Stopped {
+        fn log(&self, _: &str) {}
+        fn step(&self, _: &str) {}
+        fn progress(&self, _: u64, _: u64) {}
+        fn cancelled(&self) -> bool {
+            true
+        }
+    }
+    let mut plat = FakePlat::new(&w.console);
+    assert_eq!(crate::core::netdiag::run(&w.sd, &mut plat, &[], "20260102-030406", true, &Stopped).unwrap_err(), Fail::Cancelled);
+    assert_eq!(asked(&w.net_log()), 0);
+    assert!(!util::exists(&format!("{}/k3ee/netdiag-20260102-030406.txt", w.sd)));
 }
 
 impl World {
@@ -3435,12 +3652,275 @@ fn two_item_world() -> World {
     let mut new_rom = b"dlc data ".repeat(40);
     new_rom.extend_from_slice(&source_rom[1000..4000]);
     new_rom.extend_from_slice(&[1u8; 300]);
-    make_pack_for(&w, DLC, 0, 32, "plaza-dlc", &source_rom, &plain_cia(DLC, 32, &[(0, new_rom)]));
+    let mut dlc = vec![(0, new_rom)];
+    dlc.extend((1..=12).map(|i| (i, vec![i as u8; 32])));
+    make_pack_for(&w, DLC, 0, 32, "plaza-dlc", &source_rom, &plain_cia(DLC, 32, &dlc));
     put(&format!("{}/cias/dlc-official.cia", w.sd), &source_cia(DLC, 0, &source_rom));
     w.title(Media::Sd, DLC, 0);
     put(&format!("{}/titles/S/{DLC:016X}/romfs/0.bin", w.console), &source_rom);
     w.ticket(DLC, 5, &numbered_ticket(DLC, 5, 0x44));
     w
+}
+
+#[test]
+fn plaza_preflights_both_ticket_sets_before_writing_the_first_title() {
+    for rollback in [false, true] {
+        let w = two_item_world();
+        let (mut tool, mut plat) = w.tool("first");
+        if rollback {
+            forge_install(&w, &mut tool, &mut plat, &Quiet).unwrap();
+        }
+        // 업데이트의 구입 티켓은 읽을 수 있으나, 뒤 항목에서 본체 귀속 사본을 검증할 수 없다.
+        let mut bad = numbered_ticket(DLC, 6, 0x33);
+        bad[0x1DB] = 1;
+        w.ticket(DLC, 6, &bad);
+        let before = console(&w, &[UPDATE, DLC]);
+        let err = if rollback {
+            let plan = forge::rollback_plan(&mut tool, 0, &mut plat, &Quiet).unwrap();
+            forge::rollback(&mut tool, 0, &plan, None, "undo", &mut plat, &Quiet).unwrap_err()
+        } else {
+            forge_install(&w, &mut tool, &mut plat, &Quiet).unwrap_err()
+        };
+        assert!(err.text().contains("티켓") && err.text().contains(&format!("{DLC:016X}")), "{}", err.text());
+        assert_eq!(console(&w, &[UPDATE, DLC]), before);
+        assert!(!util::exists(&format!("{}/k3ee/forge/plaza/rollback.txt", w.sd)));
+        if !rollback {
+            assert!(!util::exists(&format!("{}/k3ee/forge/plaza/{UPDATE:016X}.before", w.sd)));
+            assert!(!util::exists(&format!("{}/k3ee/forge/plaza.txt", w.sd)));
+            assert!(crate::core::tickets::load(&w.sd, UPDATE).unwrap().is_none());
+        }
+    }
+}
+
+#[test]
+fn plaza_reports_each_missing_game_and_requires_all_optional_rights() {
+    use forge::{PlazaContents, PLAZA_SAMPLES};
+    let all = (1u16 << PLAZA_SAMPLES.len()) - 1;
+    for mask in (0..=all).step_by(2) {
+        let files = mask | 1; // 공통 자료는 필수. 권한 목록에는 없어도 된다.
+        let ready = PlazaContents { files, rights: all - 1 };
+        let msg = ready.problem();
+        if files == all {
+            assert!(msg.is_none());
+        } else {
+            let index = (all & !files).trailing_zeros() as usize;
+            assert!(msg.unwrap().contains(PLAZA_SAMPLES[index].0));
+            for rights in [mask, mask | 1] {
+                for existing in [files, all] {
+                    let p = PlazaContents { files: existing, rights };
+                    assert!(!p.rights_confirmed());
+                    let why = p.problem().unwrap();
+                    assert!(why.contains("이용 권한") && why.contains("열지 마세요"));
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn plaza_repair_only_rebuilds_missing_dlc_and_keeps_the_original_save() {
+    let w = two_item_world();
+    let (mut tool, mut plat) = w.tool("first");
+    let plan = forge::plan(&mut tool, 0, &mut plat, &Quiet);
+    forge::install(&mut tool, 0, &plan, "first", &mut plat, &Quiet).unwrap();
+    let save = format!("{}/saves/system/00020278/meet.dat", w.console);
+    put(&save, b"after slot car");
+    let before = console(&w, &[UPDATE, DLC]);
+    let masks = format!("{}/titles/S/{DLC:016X}/plaza-masks", w.console);
+    put(&masks, &[0xff, 0x0f, 0xff, 0x1f]);
+    let notice = Logs::default();
+    tool.repair(&mut plat, &notice).unwrap();
+    assert!(notice.0.borrow().iter().any(|s| s.contains("12개 설치")));
+    let screen = Logs::default();
+    let (path, _) = crate::core::selftest::run(&w.sd, &tool.pkg, &mut plat, &[], "check", false, &screen).unwrap();
+    assert!(screen.0.borrow().iter().any(|s| s.contains("광장 (점검 필요)  자료 12/13 · 권한 12/12 · 표본 0/13")));
+    let text = String::from_utf8(get(&path)).unwrap();
+    assert!(text.contains("광장 설치 12/13 (0FFF) / 선택 자료 권한 12/12"));
+    assert!(text.contains("12 후딱! 탐험대 / 누락 / 권한 확인"));
+    assert!(text.contains("08 후딱! 슬롯카 / 설치됨 / 권한 확인"));
+    assert!(text.contains("광장 RomFS 표본 읽기 0/13")); // 모의 파일에는 실제 게임 자료가 없다.
+    assert_eq!(get(&masks), [0xff, 0x0f, 0xff, 0x1f]);
+    assert_eq!(console(&w, &[UPDATE, DLC]), before);
+    let repair = forge::plan(&mut tool, 0, &mut plat, &Quiet);
+    assert_eq!(tool.state.forges[0].status, ForgeStatus::Partial);
+    assert!(tool.state.forges[0].reason.contains("12개 설치"));
+    assert!(!tool.state.forges[0].needs_report);
+    assert!(repair.problems.is_empty(), "{:?}", repair.problems);
+    assert!(repair.sources.iter().all(|(k, _)| *k == 1));
+    let logs = Logs::default();
+    forge::install(&mut tool, 0, &repair, "repair", &mut plat, &logs).unwrap();
+    assert!(logs.0.borrow().iter().any(|s| s.contains("설치: 추가 콘텐츠 v32")));
+    assert!(!logs.0.borrow().iter().any(|s| s.contains("설치: 업데이트")));
+    assert_eq!(console(&w, &[UPDATE, DLC]), before);
+    assert_eq!(get(&format!("{}/k3ee/save-backup/plaza/first/system/meet.dat", w.sd)), b"plaza system save");
+    assert!(!util::exists(&format!("{}/k3ee/save-backup/plaza/repair", w.sd)));
+    assert_eq!(tool.state.forges[0].status, ForgeStatus::Done);
+}
+
+#[test]
+fn plaza_change_of_receipts_between_confirmation_and_work_protects_both_titles() {
+    let w = two_item_world();
+    let (mut tool, mut plat) = w.tool("check");
+    forge_install(&w, &mut tool, &mut plat, &Quiet).unwrap();
+    put(&format!("{}/saves/system/00020278/meet.dat", w.console), b"after playing");
+    put(&format!("{}/titles/S/{DLC:016X}/plaza-masks", w.console), &[0xff, 0x1e, 0xff, 0x1f]);
+    let before = console(&w, &[UPDATE, DLC]);
+    let repair = forge::plan(&mut tool, 0, &mut plat, &Quiet);
+    assert!(repair.problems.is_empty());
+    assert!(tool.state.forges[0].reason.contains("후딱! 슬롯카"));
+    let revert = forge::rollback_plan(&mut tool, 0, &mut plat, &Quiet).unwrap();
+    let record = format!("{}/k3ee/forge/plaza/{DLC:016X}.before", w.sd);
+    let actual = get(&record);
+    put(&record, b"absent\n");
+    assert!(forge::install(&mut tool, 0, &repair, "repair", &mut plat, &Quiet).is_err());
+    assert!(forge::rollback(&mut tool, 0, &revert, None, "undo", &mut plat, &Quiet).is_err());
+    assert_eq!(console(&w, &[UPDATE, DLC]), before);
+    put(&record, &actual);
+    put(&format!("{}/k3ee/forge/plaza.txt", w.sd), b"save unrelated\n");
+    assert!(forge::rollback(&mut tool, 0, &revert, None, "undo", &mut plat, &Quiet).is_err());
+    assert_eq!(console(&w, &[UPDATE, DLC]), before);
+}
+
+#[test]
+fn plaza_rollback_wont_restore_only_one_of_two_titles_after_losing_a_record() {
+    let w = two_item_world();
+    let (mut tool, mut plat) = w.tool("check");
+    forge_install(&w, &mut tool, &mut plat, &Quiet).unwrap();
+    // 끊긴 티켓 정리 기록 하나만 남았는데 실제로는 아직 후기판이다.
+    put(&format!("{}/k3ee/forge/plaza/{DLC:016X}.tickets", w.sd), b"-\n");
+    let before = console(&w, &[UPDATE, DLC]);
+    assert!(forge::rollback_plan(&mut tool, 0, &mut plat, &Quiet).is_err());
+    assert_eq!(console(&w, &[UPDATE, DLC]), before);
+    assert!(!util::exists(&format!("{}/k3ee/forge/plaza/rollback.txt", w.sd)));
+}
+
+#[test]
+fn plaza_missing_dlc_without_original_record_is_left_alone() {
+    let w = two_item_world();
+    w.title(Media::Sd, UPDATE, 14464);
+    w.title(Media::Sd, DLC, 32);
+    put(&format!("{}/titles/S/{DLC:016X}/plaza-masks", w.console), &[1, 0, 0xff, 0x1f]);
+    let before = console(&w, &[UPDATE, DLC]);
+    let (mut tool, mut plat) = w.tool("manual");
+    let plan = forge::plan(&mut tool, 0, &mut plat, &Quiet);
+    assert!(tool.state.forges[0].reason.contains("설치 전 기록"));
+    assert!(tool.state.forges[0].needs_report);
+    assert!(!plan.problems.is_empty());
+    assert!(forge::install(&mut tool, 0, &plan, "repair", &mut plat, &Quiet).is_err());
+    assert_eq!(console(&w, &[UPDATE, DLC]), before);
+}
+
+#[test]
+fn plaza_rights_only_or_changed_query_never_triggers_reinstall() {
+    let w = two_item_world();
+    let (mut tool, mut plat) = w.tool("first");
+    let plan = forge::plan(&mut tool, 0, &mut plat, &Quiet);
+    forge::install(&mut tool, 0, &plan, "first", &mut plat, &Quiet).unwrap();
+    let before = console(&w, &[UPDATE, DLC]);
+    let masks = format!("{}/titles/S/{DLC:016X}/plaza-masks", w.console);
+    for bytes in [vec![], vec![0xff, 0x1f], vec![0xfe, 0x1f, 0xff, 0x1f], vec![0xff; 4], vec![0xff, 0x0f, 3, 0]] {
+        put(&masks, &bytes);
+        let blocked = forge::plan(&mut tool, 0, &mut plat, &Quiet);
+        assert_eq!(tool.state.forges[0].status, ForgeStatus::Partial);
+        assert!(!tool.state.forges[0].items[1].done);
+        assert!(tool.state.forges[0].needs_report);
+        assert_eq!(blocked.space, 0);
+        assert!(!blocked.problems.is_empty());
+        assert!(forge::install(&mut tool, 0, &blocked, "repair", &mut plat, &Quiet).is_err());
+        assert_eq!(console(&w, &[UPDATE, DLC]), before);
+    }
+    put(&masks, &[0xff, 0x1f, 0xfe, 0x1f]); // 0은 권한이 필요 없는 공통 자료
+    let ok = forge::plan(&mut tool, 0, &mut plat, &Quiet);
+    assert_eq!(tool.state.forges[0].status, ForgeStatus::Done);
+    assert_eq!(ok.space, 0);
+    put(&masks, &[1, 0, 0xff, 0x1f]);
+    let pending = forge::plan(&mut tool, 0, &mut plat, &Quiet);
+    put(&masks, &[0xff, 0x1f, 3, 0]);
+    assert!(forge::install(&mut tool, 0, &pending, "repair", &mut plat, &Quiet).is_err());
+    let blocked = forge::plan(&mut tool, 0, &mut plat, &Quiet);
+    assert!(blocked.problems.iter().any(|s| s.contains("이용 권한")));
+    assert_eq!(tool.state.forges[0].status, ForgeStatus::Partial);
+    assert!(forge::install(&mut tool, 0, &blocked, "repair", &mut plat, &Quiet).is_err());
+    assert_eq!(console(&w, &[UPDATE, DLC]), before);
+    finish_rollback(&w, "undo", true).unwrap();
+    assert_eq!(plat.title_version(Media::Sd, UPDATE), Some(9216));
+    assert_eq!(plat.title_version(Media::Sd, DLC), Some(0));
+}
+
+#[test]
+fn plaza_query_failed_after_install_is_not_success_and_does_not_force_another_install() {
+    let w = two_item_world();
+    w.flag("plaza-query-fails");
+    let (mut tool, mut plat) = w.tool("first");
+    let err = forge_install(&w, &mut tool, &mut plat, &Quiet).unwrap_err();
+    assert!(err.text().contains("목록 미확인"), "{}", err.text());
+    assert_eq!(tool.state.forges[0].status, ForgeStatus::Partial);
+    let before = console(&w, &[UPDATE, DLC]);
+    assert!(forge::plan(&mut tool, 0, &mut plat, &Quiet).problems[0].contains("목록 미확인"));
+    util::remove_file(&join(&w.console, "plaza-query-fails")).unwrap();
+    let plan = forge::plan(&mut tool, 0, &mut plat, &Quiet);
+    assert_eq!(tool.state.forges[0].status, ForgeStatus::Done);
+    assert_eq!(plan.space, 0);
+    assert_eq!(console(&w, &[UPDATE, DLC]), before);
+    finish_rollback(&w, "rollback", true).unwrap();
+}
+
+#[test]
+fn plaza_will_not_reinstall_if_the_ticket_is_missing_or_another_title_has_changed() {
+    let w = two_item_world();
+    let (mut tool, mut plat) = w.tool("first");
+    forge_install(&w, &mut tool, &mut plat, &Quiet).unwrap();
+    let plan = forge::plan(&mut tool, 0, &mut plat, &Quiet);
+    let missing = format!("{}/no-ticket/{DLC:016X}", w.console);
+    put(&missing, b"");
+    assert!(forge::plan(&mut tool, 0, &mut plat, &Quiet).problems[0].contains("티켓"));
+    util::remove_file(&missing).unwrap();
+    w.title(Media::Sd, UPDATE, 9216);
+    let before = console(&w, &[UPDATE, DLC]);
+    assert!(forge::install(&mut tool, 0, &plan, "retry", &mut plat, &Quiet).is_err());
+    assert_eq!(console(&w, &[UPDATE, DLC]), before);
+}
+
+#[test]
+fn pack_scan_ignores_non_ascii_names_and_bad_lengths_without_panicking() {
+    let (w, _, _) = plaza_world();
+    let path = format!("{}/k3ee/packs", w.sd);
+    put(&format!("{path}/광장백업"), b"skip");
+    let mut bytes = get(&format!("{path}/plaza-update.k3k"));
+    bytes[0x28..0x30].copy_from_slice(&u64::MAX.to_le_bytes());
+    put(&format!("{path}/손상.K3K"), &bytes);
+    assert_eq!(pack::list(&w.sd).len(), 1);
+}
+
+#[test]
+fn badge_error_summary_never_copies_host_or_invalid_data() {
+    use crate::core::netdiag::badge_snapshot;
+    let w = World::new();
+    let path = format!("{}/k3ee/t85.bin", w.sd);
+    let mut bytes = vec![0u8; 0x680];
+    put(&path, &bytes);
+    assert_eq!(badge_snapshot(&w.sd), None);
+    for (off, n) in [(0, 0x34b270u32), (8, 123), (16, 123), (24, 0x8001000b), (0x2a4, 34), (0x2ac, 503)] {
+        bytes[off..off+4].copy_from_slice(&n.to_le_bytes());
+    }
+    bytes[0x2cc..0x2d2].copy_from_slice(b"secret");
+    put(&path, &bytes);
+    let text = badge_snapshot(&w.sd).unwrap();
+    assert!(text.contains("저장 갱신") && text.contains("연장 적용") && text.contains("HTTP(34) 503"));
+    assert!(text.contains("이전 시험판") && text.contains("현재 결과와 별개"));
+    assert!(!text.contains("secret"));
+    let latest = format!("{}/k3ee/t88.bin", w.sd);
+    put(&latest, &[0; 0x680]);
+    assert_eq!(badge_snapshot(&w.sd), None); // 예전 시험판 오류를 새 기록으로 오인하지 않는다.
+    bytes[0x34] = 1;
+    bytes[0x40] = 34;
+    put(&latest, &bytes);
+    let text = badge_snapshot(&w.sd).unwrap();
+    assert!(text.contains("T88") && text.contains("뒤늦게") && text.contains("복귀 미기록"));
+    assert!(!text.contains("secret"));
+    put(&latest, &bytes[..100]);
+    put(&path, &bytes[..100]);
+    assert_eq!(badge_snapshot(&w.sd), None);
 }
 
 #[test]

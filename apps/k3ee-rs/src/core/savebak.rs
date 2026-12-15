@@ -183,6 +183,14 @@ pub fn backup(sd: &str, set: &SaveSet, stamp: &str, plat: &mut dyn Plat, report:
     snapshot(sd, set, stamp, plat, report, false)
 }
 
+pub(super) fn check_space(plat: &mut dyn Plat, bytes: u64) -> Res<()> {
+    let needed = bytes.saturating_add(1 << 20);
+    if plat.free_space(Media::Sd).is_some_and(|free| free < needed) {
+        fail!("SD 카드의 빈 공간이 모자랍니다(세이브 백업에 {} 필요)", util::format_size(needed));
+    }
+    Ok(())
+}
+
 // 설치 직전에는 아카이브 부재와 열기 실패를 구별한다. 일반 백업은 원복 기준으로 승격하지 않는다.
 pub(super) fn snapshot(sd: &str, set: &SaveSet, stamp: &str, plat: &mut dyn Plat, report: &dyn Report, baseline: bool) -> Res<Option<SaveBackup>> {
     if !simple_id(&set.id) {
@@ -201,9 +209,7 @@ pub(super) fn snapshot(sd: &str, set: &SaveSet, stamp: &str, plat: &mut dyn Plat
         let archive = archives.of(file.kind()).unwrap();
         bytes += measure(archive.as_mut(), file.inner())?.0;
     }
-    if plat.free_space(Media::Sd).is_some_and(|free| free < bytes + (1 << 20)) {
-        fail!("SD 카드의 빈 공간이 모자랍니다(세이브 백업에 {} 필요)", util::format_size(bytes + (1 << 20)));
-    }
+    check_space(plat, bytes)?;
     let folder = fresh_folder(&format!("{sd}/k3ee/save-backup/{}", set.id), stamp)?;
     let partial = format!("{folder}.partial");
     util::mkdirs(&partial)?;

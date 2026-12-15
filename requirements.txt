@@ -10,3 +10,4 @@ pytest-xdist==3.8.0
 execnet==2.1.2
 filelock==3.20.0
 av==19.0.2
+qrcode==8.2

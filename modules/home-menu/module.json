@@ -12,6 +12,7 @@
   "code_patch": "patch/code.s",
   "patch_format": "ips",
   "code_includes": [
+    {"name": "badge-target.s", "builder": "k3ee.title_media:badge_target_assembly"},
     {"name": "mset-banner-target.s", "builder": "k3ee.mset_base:banner_target_assembly"},
     {"name": "mset-banner-path.bin", "builder": "k3ee.mset_base:banner_sd_path"},
     {"name": "title-media-open.s", "builder": "k3ee.title_media:open_assembly"},

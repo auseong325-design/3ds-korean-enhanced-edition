@@ -85,6 +85,11 @@ void ks_rect(float x, float y, float z, float w, float h, u32 color)
     C2D_DrawRectSolid(x, y, z, w, h, color);
 }
 
+void ks_gradient(float x, float y, float z, float w, float h, u32 top, u32 bottom)
+{
+    C2D_DrawRectangle(x, y, z, w, h, top, top, bottom, bottom);
+}
+
 void ks_text(float x, float y, float size, u32 color, const char *text, u32 length)
 {
     char line[320];
@@ -341,6 +346,54 @@ s32 ks_title_state(int nand, u64 tid, int *version)
 static u64 *g_tickets;
 static u32 g_ticket_count;
 static bool g_tickets_known;
+
+// am:net에서 목록 명령을 받지 않는 환경에서는 게임이 쓰는 am:app에 같은 조회를 보낸다.
+// 설치용 libctru 세션은 교체하지 않는다.
+static bool app_dlc_list(u64 tid, AM_ContentInfo *info, u32 count)
+{
+    Handle app;
+    if (R_FAILED(srvGetServiceHandle(&app, "am:app"))) return false;
+    u32 *cmd = getThreadCommandBuffer();
+    cmd[0] = IPC_MakeHeader(0x1003, 5, 2);
+    cmd[1] = count;
+    cmd[2] = MEDIATYPE_SD;
+    cmd[3] = (u32)tid;
+    cmd[4] = (u32)(tid >> 32);
+    cmd[5] = 0;
+    cmd[6] = IPC_Desc_Buffer(count * sizeof(*info), IPC_BUFFER_W);
+    cmd[7] = (u32)info;
+    Result rc = svcSendSyncRequest(app);
+    bool ok = R_SUCCEEDED(rc) && R_SUCCEEDED((Result)cmd[1]) && cmd[2] == count;
+    svcCloseHandle(app);
+    return ok;
+}
+
+// 광장 v32의 TMD 전체를 읽어 설치/이용 권한을 구분한다. 누락된 응답은 미확인이다.
+int ks_plaza_contents(u64 tid, u16 *installed, u16 *owned)
+{
+    enum { entries = 13 };
+    AM_ContentInfo info[entries] = {0};
+    if (!g_am) return 0;
+    // v32의 인덱스는 고정이다. 개수 조회를 지원하지 않는 AM에서도 직접 목록을 요청한다.
+    u32 got = 0;
+    if (R_FAILED(AMAPP_ListDLCContentInfos(&got, MEDIATYPE_SD, tid, entries, 0, info)) || got != entries) {
+        memset(info, 0xff, sizeof(info));
+        if (!app_dlc_list(tid, info, entries)) return 0;
+    }
+    u16 seen = 0, files = 0, rights = 0;
+    for (unsigned i = 0; i < entries; ++i) {
+        if (info[i].index >= entries || (seen & BIT(info[i].index)))
+            return 0;
+        u16 bit = BIT(info[i].index);
+        seen |= bit;
+        if (info[i].flags & AM_CONTENT_INSTALLED) files |= bit;
+        if (info[i].flags & AM_CONTENT_OWNED) rights |= bit;
+    }
+    if (!(files & 1)) return 0; // 공통 자료조차 확인되지 않으면 재설치 근거로 쓰지 않는다.
+    *installed = files;
+    *owned = rights;
+    return 1;
+}
 
 int ks_ticket_known(u64 tid)
 {
@@ -1164,6 +1217,175 @@ s32 ks_seed_add(u64 tid, const u8 *seed)
     if (R_FAILED(result))
         return result;
     return (Result)cmd[1];
+}
+
+// ── 온라인 접속 진단(core/netdiag.rs) ───────────────────────────────────────
+// 읽기만 한다: 인터넷 설정의 프록시(ac:u), friends 모듈의 상태(frd:u), 지금 계정의 서버 구분·국가(act:u).
+// 계정 ID·메일·암호·토큰은 읽지 않거나(계정 ID는 있는지만 본다) 읽고 바로 지운다.
+#define KS_FIRST(call, then)                                                                                                                         \
+    do {                                                                                                                                             \
+        Result ks_step = (call);                                                                                                                     \
+        if (R_SUCCEEDED(ks_step)) {                                                                                                                  \
+            then;                                                                                                                                    \
+        } else if (!first) {                                                                                                                         \
+            first = ks_step;                                                                                                                         \
+        }                                                                                                                                            \
+    } while (0)
+
+void ks_online_state(KsOnline *out)
+{
+    memset(out, 0xFF, sizeof(*out)); // 읽지 못한 칸은 0xFF로 남는다
+    out->proxy_port = 0;
+    out->proxy_auth = 0;
+    out->proxy_host[0] = out->act_country[0] = out->act_timezone[0] = 0;
+
+    static char host[0x200], user[0x200], pass[0x200]; // 작업 스레드의 스택에 두지 않는다
+    out->proxy = ks_net_proxy(host, &out->proxy_port, user, pass);
+    if (out->proxy == 1) {
+        strncpy(out->proxy_host, host, sizeof(out->proxy_host) - 1);
+        out->proxy_host[sizeof(out->proxy_host) - 1] = 0;
+        out->proxy_auth = user[0] != 0;
+    }
+    memset(user, 0, sizeof user);
+    memset(pass, 0, sizeof pass);
+
+    Result first = frdInit(true);
+    if (R_SUCCEEDED(first)) {
+        first = 0;
+        bool flag = false;
+        u8 a = 0, b = 0, c = 0;
+        // HasLoggedIn(0x01)은 ｢이 세션이 Login을 불렀는가｣라서 읽지 않는다. IsOnline(0x02)이 모듈의 친구 서버 접속 상태다
+        KS_FIRST(FRD_IsOnline(&flag), out->frd_online = flag);
+        KS_FIRST(FRD_GetMyLocalAccountId(&a), out->frd_account = a);
+        KS_FIRST(FRD_GetServerTypes(&a, &b, &c), (out->frd_nasc_env = a, out->frd_nfs_type = b, out->frd_nfs_no = c));
+        frdExit();
+    }
+    out->frd = first;
+
+    first = actInit(true);
+    if (R_SUCCEEDED(first)) {
+        first = 0;
+        u8 value = 0;
+        bool flag = false;
+        KS_FIRST(ACT_GetCommonInfo(&value, sizeof value, INFO_TYPE_COMMON_NUM_ACCOUNTS), out->act_count = value);
+        KS_FIRST(ACT_GetCommonInfo(&value, sizeof value, INFO_TYPE_COMMON_CURRENT_ACCOUNT_SLOT), out->act_slot = value);
+        AccountId id;
+        memset(id, 0, sizeof id);
+        KS_FIRST(ACT_GetAccountInfo(id, sizeof id, ACT_DEFAULT_ACCOUNT, INFO_TYPE_ACCOUNT_ID), out->act_linked = id[0] != 0);
+        memset(id, 0, sizeof id); // 있는지만 본다
+        char country[2 + 1] = {0};
+        KS_FIRST(ACT_GetAccountInfo(country, sizeof country, ACT_DEFAULT_ACCOUNT, INFO_TYPE_COUNTRY_NAME), memcpy(out->act_country, country, 2));
+        out->act_country[2] = 0;
+        static char zone[0x40 + 1];
+        memset(zone, 0, sizeof zone);
+        KS_FIRST(ACT_GetAccountInfo(zone, sizeof zone, ACT_DEFAULT_ACCOUNT, INFO_TYPE_TIMEZONE_ID), memcpy(out->act_timezone, zone, 0x40));
+        out->act_timezone[0x40] = 0;
+        AccountServerTypes types;
+        memset(&types, 0, sizeof types);
+        KS_FIRST(ACT_GetAccountInfo(&types, sizeof types, ACT_DEFAULT_ACCOUNT, INFO_TYPE_ACCOUNT_SERVER_TYPES),
+                 (out->act_nnas_type = types.nnasType, out->act_nfs_type = types.nfsType, out->act_nfs_no = types.nfsNo));
+        KS_FIRST(ACT_GetAccountInfo(&value, sizeof value, ACT_DEFAULT_ACCOUNT, INFO_TYPE_FP_LOCAL_ACCOUNT_ID), out->act_frd_account = value);
+        KS_FIRST(ACT_GetAccountInfo(&flag, sizeof flag, ACT_DEFAULT_ACCOUNT, INFO_TYPE_IS_COMMITTED), out->act_committed = flag);
+        Result last = 0;
+        KS_FIRST(ACT_GetAccountInfo(&last, sizeof last, ACT_DEFAULT_ACCOUNT, INFO_TYPE_LAST_AUTHENTICATION_RESULT), out->act_last_auth = last);
+        actExit();
+    }
+    out->act = first;
+}
+
+// 게임 서버 인증 요청(frd:u 0x28 RequestGameAuthentication). 게임이 NEX에 로그인하기 전에 friends 모듈에 맡기는 그 요청이다:
+// friends 모듈이 NASC에 LOGIN을 한 번 보내 게임 서버 주소와 토큰을 받아 둔다. 명령은 게임(배지 뽑기 센터 v5136의 0x1A7B98)이
+// 보내는 모양 그대로 짠다: 이름은 빈 0x16바이트, SDK 버전 0·0. libctru의 감싼 함수는 이름 자리를 13바이트만 지워서 쓰지 않는다.
+// 게임은 frd:u를 열자마자 앱의 SDK 버전을 알린다(0x32 SetClientSdkVersion, 그 게임은 0x0B0002C8). 이것도 같이 해야 한다:
+// 알리지 않은 세션(버전 0)은 friends 모듈(v21504의 0x12677C)이 3.1 앞의 옛 앱으로 보고, Login을 부르지 않았으면 요청을 0xD8A0C402로
+// 바로 거절한다. libctru의 frdInit은 알리지 않는다(2026-12-14 실기: 알리지 않고 보냈다가 그 값을 받았다).
+// 한 번만 보낸다. 다시 보낼지는 사용자가 정한다.
+static Handle g_auth_event;
+static bool g_auth_frd;
+
+void ks_game_auth_end(void)
+{
+    if (g_auth_event)
+        svcCloseHandle(g_auth_event);
+    g_auth_event = 0;
+    if (g_auth_frd)
+        frdExit();
+    g_auth_frd = false;
+}
+
+// 요청이 바로 돌려준 결과 코드(0 이상이면 받아들여졌다: ks_game_auth_wait로 기다린다).
+// SDK 버전을 알리지 못하면 요청을 보내지 않고 그 결과 코드를 돌려준다(게임과 다른 모양의 요청이 되기 때문이다).
+s32 ks_game_auth_begin(u32 server_id, u32 sdk_version)
+{
+    ks_game_auth_end();
+    Result result = frdInit(true);
+    if (R_FAILED(result))
+        return result;
+    g_auth_frd = true;
+    result = FRD_SetClientSdkVersion(sdk_version);
+    if (R_FAILED(result))
+        return result;
+    result = svcCreateEvent(&g_auth_event, RESET_ONESHOT);
+    if (R_FAILED(result)) {
+        g_auth_event = 0;
+        return result;
+    }
+    u32 *cmd = getThreadCommandBuffer();
+    cmd[0] = IPC_MakeHeader(0x28, 9, 4); // 0x00280244
+    cmd[1] = server_id;
+    memset(&cmd[2], 0, 6 * sizeof(u32)); // 게임 안 이름(UTF-16 11자 자리): 게임과 같이 비운다
+    cmd[8] = 0;                          // SDK 버전(큰 자리)
+    cmd[9] = 0;                          // SDK 버전(작은 자리)
+    cmd[10] = IPC_Desc_CurProcessId();
+    cmd[11] = 0;
+    cmd[12] = IPC_Desc_SharedHandles(1);
+    cmd[13] = g_auth_event;
+    result = svcSendSyncRequest(*frdGetSessionHandle());
+    if (R_SUCCEEDED(result))
+        result = (Result)cmd[1];
+    return result;
+}
+
+// 끝났으면 0, 토막(ms) 동안 끝나지 않았으면 KS_NET_WAIT, 기다리지 못하면 결과 코드(음수).
+s32 ks_game_auth_wait(s32 ms)
+{
+    if (!g_auth_event)
+        return -1;
+    Result result = svcWaitSynchronization(g_auth_event, (s64)ms * 1000000);
+    if (result == 0)
+        return 0;
+    if (R_DESCRIPTION(result) == RD_TIMEOUT)
+        return KS_NET_WAIT;
+    return result < 0 ? result : -1;
+}
+
+// 받아 둔 답(frd:u 0x29 GetGameAuthenticationData). 토큰은 길이만 세고 지운다.
+s32 ks_game_auth_data(KsGameAuth *out)
+{
+    memset(out, 0, sizeof(*out));
+    static GameAuthenticationData data;
+    memset(&data, 0, sizeof data);
+    Result result = FRD_GetGameAuthenticationData(&data);
+    if (R_SUCCEEDED(result)) {
+        out->nasc_result = data.nascResult;
+        out->http_status = data.httpStatusCode;
+        out->port = data.serverPort;
+        memcpy(out->address, data.serverAddress, sizeof data.serverAddress);
+        out->address[sizeof data.serverAddress] = 0;
+        out->token_len = (u16)strnlen(data.authToken, sizeof data.authToken);
+    }
+    memset(&data, 0, sizeof data);
+    return result;
+}
+
+// 결과 코드를 화면에 나오는 오류 번호(XXXYYYY)로 바꾼다(frd:u 0x27, 게임도 이것을 쓴다). 못 바꾸면 0.
+// ks_game_auth_begin과 ks_game_auth_end 사이에서만 부른다.
+u32 ks_game_auth_error_code(s32 result)
+{
+    u32 code = 0;
+    if (!g_auth_frd || R_FAILED(FRD_ResultToErrorCode(&code, (Result)result)))
+        return 0;
+    return code;
 }
 
 // ── 스레드 ──────────────────────────────────────────────────────────────

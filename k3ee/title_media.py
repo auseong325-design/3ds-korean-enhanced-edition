@@ -56,6 +56,16 @@ def entries() -> list[tuple[str, dict]]:
     return result
 
 
+def badge_target_assembly() -> bytes:
+    base = lookup("Nintendo Badge Arcade", "usa", "eshop-app")
+    update = lookup("Nintendo Badge Arcade", "usa", "eshop-update")
+    if base[8:] != update[8:]:
+        raise ValueError("배지 뽑기 센터 본편과 업데이트 ID가 맞지 않습니다")
+    return (f"BADGE_USA_LOW equ 0x{base[8:]}\n"
+            f"BADGE_USA_BASE equ 0x{base[:8]}\n"
+            f"BADGE_USA_UPDATE equ 0x{update[:8]}\n").encode("ascii")
+
+
 def _file(tid: str, kind: str) -> str:
     return f"{FILES_ROOT}/{tid[6:]}.{kind}"
 

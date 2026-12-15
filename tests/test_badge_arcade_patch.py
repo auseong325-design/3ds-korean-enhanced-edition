@@ -156,12 +156,17 @@ def test_original_language_codes():
     assert lang_code(original, 2, 2, 1) == b"EUen\0"
 
 
-DEAD_FUNC = (0x153BC0, 0x1540D4)   # 순정에서 부르지 않는 함수(docs/SHOP.md ｢코드 자리｣)
+DUPLICATE = 0x3C9B98
+DUPLICATE_SIZE = 0x660
+JPN = ROOT / "modules/badge-arcade-jpn"
+JPN_META = module_meta(JPN)
+JPN_CODE = EXTRACTED / f"jpn/{JPN_META['title_id']}_v{JPN_META['version']}/exefs/code.bin"
+HTTP_START, HTTP_END = 0x153BBC, 0x1540D4
 HOOKS = {0x10D61C, 0x2297FC, 0x247AA4, 0x25E1AC, 0x25E2A4, 0x2AE240, 0x33B498}
 
 
 def _installed_code() -> bytes:
-    module = ROOT / "modules/badge-arcade-installed"
+    module = ROOT / "modules" / "badge-arcade-installed"
     meta = module_meta(module)
     return assemble(CODE, module / meta["code_patch"], _code_includes(meta, module, CODE.parents[1]), meta["code_defines"])
 
@@ -170,60 +175,168 @@ def _changed_words(original: bytes, patched: bytes) -> set[int]:
     return {(i & ~3) + BASE for i in range(len(original)) if original[i] != patched[i]}
 
 
-@pytest.mark.parametrize("build", ["update", "installed"])
+@pytest.mark.parametrize("build", ["update", "installed", "jpn"])
 def test_patch_stays_out_of_shared_padding(patched, build):
-    """코드 끝 여백(Luma LayeredFS·BadgeCade 게임 패치가 쓰는 곳)은 건드리지 않고, 추가 코드는 빈 함수 자리에만 둔다(T63)."""
-    original = CODE.read_bytes()
-    code = patched if build == "update" else _installed_code()
+    """보조 코드는 중복 함수 안에만 둔다. 송수신·OLV·Luma와 BadgeCade가 쓰는 끝 여백을 보존한다."""
+    if build == "jpn":
+        if not JPN_CODE.exists():
+            pytest.skip("일본판 원본을 풀어 두지 않음")
+        original = JPN_CODE.read_bytes()
+        code = assemble(JPN_CODE, JPN / JPN_META["code_patch"])
+        start = DUPLICATE + 0x170
+        extra = {0x247AA4, 0x422934, *range(0x2B815C, 0x2B8170, 4), *range(0x256BDC, 0x256BF8, 4)}
+    else:
+        original = CODE.read_bytes()
+        code = patched if build == "update" else _installed_code()
+        start = DUPLICATE
+        extra = HOOKS | ({0x106C5C, 0x106CFC, 0x1078E8, 0x2470EC, 0x256454, 0x2F7788,
+                          *range(0x25E1B0, 0x25E1C8, 4)}
+                         if build == "installed" else set())
     changed = _changed_words(original, code)
-    assert not [a for a in changed if a >= 0x3D7000 and a < 0x3D8000]
-    extra = HOOKS | ({0x106C5C, 0x106CFC, 0x1078E8, 0x25E1B0, 0x25E1B4, 0x25E1B8, 0x25E1BC, 0x25E1C0, 0x25E1C4}
-                     if build == "installed" else set())
-    outside = sorted(a for a in changed if not DEAD_FUNC[0] <= a < DEAD_FUNC[1] and a not in extra
+    assert not [a for a in changed if 0x3D7000 <= a < 0x3D8000]
+    assert code[HTTP_START - BASE:HTTP_END - BASE] == original[HTTP_START - BASE:HTTP_END - BASE]
+    outside = sorted(a for a in changed if not start <= a < start + DUPLICATE_SIZE and a not in extra
                      and not (build == "installed" and 0x423800 <= a < 0x424000))
     assert outside == []
-    # 혹시 불려도 바로 돌아간다(원래 함수 머리 자리).
-    assert struct.unpack_from("<I", code, DEAD_FUNC[0] - BASE)[0] == 0xE12FFF1E
+    # 직접 호출 주소는 여전히 유효하다. lr을 보존하는 B 한 명령으로 같은 함수에 도달해야 한다.
+    other = start - 0xA18
+    branch = 0xEA000000 | (((other - start - 8) // 4) & 0xFFFFFF)
+    assert struct.unpack_from("<I", code, start - BASE)[0] == branch
+    assert code[other - BASE:other - BASE + DUPLICATE_SIZE] == original[start - BASE:start - BASE + DUPLICATE_SIZE]
 
 
-@pytest.mark.parametrize("path, text_end", [
-    (CODE, 0x3D799C),
-    (EXTRACTED / "jpn/0004000E00134600_v5200/exefs/code.bin", 0x3D7B0C),     # 일본판도 같은 자리에 코드를 둔다(T66에 더함)
+@pytest.mark.parametrize("path, text_end, lo", [
+    (CODE, 0x3D799C, DUPLICATE),
+    (JPN_CODE, 0x3D7B0C, DUPLICATE + 0x170),
 ], ids=["usa-v5136", "jpn-v5200"])
-def test_dead_function_is_unreferenced(path, text_end):
-    """빈 함수 자리를 가리키는 분기·호출·주소 값·PC 기준 읽기·ADR가 순정 code.bin 어디에도 없다."""
+def test_shared_body_is_position_independent_and_has_no_side_entries(path, text_end, lo):
+    """양쪽 함수가 바이트 단위로 같고, 주소에 의존하지 않으며, 입구를 거치지 않는 외부 참조가 없어야 한다."""
     if not path.exists():
         pytest.skip("원본을 풀어 두지 않음")
+    import capstone
+
     code = path.read_bytes()
-    lo, hi = DEAD_FUNC
+    hi = lo + DUPLICATE_SIZE
+    body = code[lo - BASE:hi - BASE]
+    assert body == code[lo - BASE - 0xA18:hi - BASE - 0xA18]
+    arm = capstone.Cs(capstone.CS_ARCH_ARM, capstone.CS_MODE_ARM)
+    instructions = list(arm.disasm(body, lo))
+    assert len(instructions) * 4 == len(body)
+    for op in instructions:
+        if op.mnemonic in ("b", "bne", "beq"):
+            assert lo <= int(op.op_str.removeprefix("#"), 0) < hi
+        elif op.mnemonic == "bx":
+            assert op.op_str == "lr"
+        else:
+            assert op.mnemonic in {"push", "pop", "mov", "movne", "moveq", "cmp", "cmpne", "sub",
+                                   "ldr", "ldreq", "ldrne", "ldrb", "ldrbne", "str", "streq", "strne",
+                                   "strb", "strbne"}
+            assert "pc" not in op.op_str
+    assert instructions[-1].mnemonic == "b"
+    assert struct.unpack_from("<I", code, lo - BASE - 4)[0] == 0xE8BD9FF0  # pop {...,pc}
+    entry_calls = []
     for i in range(0, len(code) - 3, 4):
         here = i + BASE
         if lo <= here < hi:
             continue
         w = struct.unpack_from("<I", code, i)[0]
-        assert not lo <= (w & ~1) < hi, hex(here)            # 주소 값(.text·.rodata·.data 모두)
+        assert not lo <= (w & ~1) < hi, hex(here)
+        if 0x423338 <= here < 0x423790:  # 초기화 함수 배열은 항목 주소에 대한 상대 낱말이다.
+            assert not lo <= ((here + w) & 0xFFFFFFFF) < hi, hex(here)
         if here >= text_end:
             continue
-        if (w >> 25) & 7 == 5:                                # B/BL/BLX
+        if (w >> 25) & 7 == 5:
             imm = w & 0xFFFFFF
             target = here + 8 + ((imm - 0x1000000) if imm & 0x800000 else imm) * 4
-            assert not lo <= target < hi + 2, hex(here)
-        if (w & 0x0E0F0000) == 0x040F0000:                    # ldr/str [pc, #imm]
+            if target == lo:
+                assert w >> 24 == 0xEB
+                entry_calls.append(here)
+            else:
+                assert not lo < target < hi, hex(here)
+        if (w & 0x0E0F0000) == 0x040F0000:
             imm = w & 0xFFF
             target = here + 8 + (imm if w & 0x00800000 else -imm)
             assert not lo <= target < hi, hex(here)
-        if (w & 0x0FEF0000) in (0x028F0000, 0x024F0000):      # ADR(add/sub rd, pc, #imm): 주소를 계산해 넘기는 곳(T66)
+        if (w & 0x0FEF0000) in (0x028F0000, 0x024F0000):
             imm, rot = w & 0xFF, ((w >> 8) & 0xF) * 2
             imm = ((imm >> rot) | (imm << (32 - rot))) & 0xFFFFFFFF
             target = here + 8 + (imm if w & 0x00800000 else -imm)
             assert not lo <= target < hi, hex(here)
-    for i in range(0, text_end - BASE - 3, 2):                # Thumb BL/BLX 쌍
+    assert entry_calls == [0x178E4C]
+    for i in range(0, text_end - BASE - 3, 2):
         h1, h2 = struct.unpack_from("<HH", code, i)
         if 0xF000 <= h1 <= 0xF7FF and (h2 >= 0xF800 or 0xE800 <= h2 <= 0xEFFF):
             off = ((h1 & 0x7FF) - (0x800 if h1 & 0x400 else 0)) << 12 | (h2 & 0x7FF) << 1
             assert not lo <= (i + BASE + 4 + off) & ~3 < hi, hex(i + BASE)
-    # 앞 함수는 bx lr로 끝나고 정렬용 nop 하나가 있다(흘러 들어오지 않음).
-    assert struct.unpack_from("<2I", code, lo - 8 - BASE) == (0xE12FFF1E, 0xE1A00000)
+
+
+def run_http_worker(code, upload):
+    """실제 CreateThread 인자와 간접 호출을 거쳐 http:C에 낼 명령을 받는다. 네트워크·계정은 사용하지 않는다."""
+    cpu, r, _ = machine(code, 5)
+    queue, buf, tls = OBJ + 0x3000, OBJ + 0x4000, OBJ + 0x5000
+    cpu.reg_write(r.UC_ARM_REG_R0, queue)
+    cpu.reg_write(r.UC_ARM_REG_R4, OBJ)
+    cpu.reg_write(r.UC_ARM_REG_R9, OBJ + 0x1000)
+    cpu.mem_write(OBJ + 8, struct.pack("<I", 0x10))
+    cpu.emu_start(0x153890, 0x105478, count=150)  # svcCreateThread 직전
+    assert cpu.reg_read(r.UC_ARM_REG_PC) == 0x105478
+    assert cpu.reg_read(r.UC_ARM_REG_R0) == 0x30  # SDK 상대 우선순위 + 0x20
+    entry = cpu.reg_read(r.UC_ARM_REG_R1)
+    args = cpu.reg_read(r.UC_ARM_REG_R2)
+    assert entry == 0x106DBC
+    assert struct.unpack("<I", cpu.mem_read(args + 8, 4))[0] == HTTP_START
+    cpu.reg_write(r.UC_ARM_REG_SP, cpu.reg_read(r.UC_ARM_REG_R3))
+    cpu.reg_write(r.UC_ARM_REG_R0, args)
+    cpu.reg_write(r.UC_ARM_REG_C13_C0_3, tls)
+    cpu.mem_write(OBJ + 0x3C, struct.pack("<I", 11))  # 시험용 HTTP 문맥
+    cpu.mem_write(OBJ + 0x1098, struct.pack("<I", 16))
+    cpu.mem_write(OBJ + 0x10A0, struct.pack("<3I", buf, buf, buf + 16))
+    if upload:
+        cpu.mem_write(OBJ + 0xC, b"\1")
+        cpu.mem_write(OBJ + 0x108E, b"\1")
+        cpu.mem_write(queue + 4, struct.pack("<I", buf + 0x100))
+        cpu.mem_write(queue + 0x18, struct.pack("<II", 4, 16))
+        cpu.mem_write(buf + 0x100, b"test")
+    commands = []
+
+    def skip_os(arm, pc, size, _):
+        arm.reg_write(r.UC_ARM_REG_R0, 0)
+        arm.reg_write(r.UC_ARM_REG_PC, pc + size)
+
+    # OS 스레드 초기화, 대기, 잠금만 생략한다. 콜백 주소 계산과 송수신 루프는 순정 경로를 쓴다.
+    for pc in (0x106DC4, 0x106DC8, 0x106DCC, 0x153BE0, 0x153C44, 0x153C6C, 0x153D50):
+        cpu.hook_add(unicorn.UC_HOOK_CODE, skip_os, begin=pc, end=pc)
+
+    def ipc(arm, _number, _):
+        command, handle, length, _, data = struct.unpack("<5I", arm.mem_read(tls + 0x80, 20))
+        assert handle == 11
+        commands.append(command >> 16)
+        if command == 0x001A0082:
+            assert length == 4 and bytes(arm.mem_read(data, length)) == b"test"
+        if command == 0x000B0082:
+            assert length == 16
+            arm.emu_stop()
+        arm.mem_write(tls + 0x84, bytes(4))
+        arm.reg_write(r.UC_ARM_REG_R0, 0)
+
+    cpu.hook_add(unicorn.UC_HOOK_INTR, ipc)
+    cpu.emu_start(entry, 0x106DDC, count=4000)
+    return commands
+
+
+@pytest.mark.parametrize("upload", [True, False], ids=["post", "get"])
+def test_http_worker_reaches_transfer(patched, upload):
+    """T89. 0x153BBC의 nop을 거쳐 0x153BC0부터 실행한다. r3의 bx lr 한 줄이면 송수신이 전부 사라진다."""
+    expected = [0x1A, 0x1D, 0x0B] if upload else [0x0B]
+    original = CODE.read_bytes()
+    assert run_http_worker(original, upload) == expected
+    assert run_http_worker(patched, upload) == expected
+    assert run_http_worker(_installed_code(), upload) == expected
+    if JPN_CODE.exists():
+        assert run_http_worker(assemble(JPN_CODE, JPN / JPN_META["code_patch"]), upload) == expected
+    broken = bytearray(original)
+    struct.pack_into("<I", broken, HTTP_START + 4 - BASE, 0xE12FFF1E)
+    assert run_http_worker(bytes(broken), upload) == []
 
 
 @pytest.mark.parametrize("label", ["BossText_020", "BossText_352", "BossText_358"])
@@ -282,6 +395,99 @@ def test_talkpic_uses_original_missing_texture_branch(patched, has_model, has_te
         assert uc.reg_read(regs.UC_ARM_REG_R0) == textures
 
 
+def test_installed_clock_uses_native_24_hour_display():
+    uc, regs, _ = machine(_installed_code(), 5)
+    for hour in (0, 5, 12, 17, 23):
+        uc.mem_write(STACK - 0x100 + 4, struct.pack("<I", 9))
+        uc.reg_write(regs.UC_ARM_REG_R6, hour)
+        uc.reg_write(regs.UC_ARM_REG_R7, 1)
+        uc.emu_start(0x2F7784, 0x2F7934, count=10)
+        assert uc.reg_read(regs.UC_ARM_REG_PC) == 0x2F7934
+        fmt = uc.reg_read(regs.UC_ARM_REG_R1)
+        assert msbt.decode_text(bytes(uc.mem_read(fmt, 28))).strip() == "%02d:%02d"
+        assert uc.reg_read(regs.UC_ARM_REG_R2) == hour
+        assert uc.reg_read(regs.UC_ARM_REG_R3) == 9
+    uc.reg_write(regs.UC_ARM_REG_R1, 1)
+    uc.emu_start(0x256450, 0x2564E0, count=2)
+    assert uc.reg_read(regs.UC_ARM_REG_PC) == 0x2564E0
+
+
+def test_downloaded_notices_keep_commands_and_do_not_need_sd_at_startup():
+    from k3ee.badge_installed import NOTICES
+
+    uc, regs, _ = machine(_installed_code(), 5)
+    table = OBJ + 0x100
+    uc.mem_write(OBJ, struct.pack("<16I", 0, 0, 1, OBJ + 0x60, 0, 0, *([0] * 10)))
+    uc.mem_write(OBJ + 0x60, struct.pack("<I", table))
+    red, end = "<0.3:FF0000FF>", "<0.3:000000FF>"
+    tail = "<2.0:001B1BCD><2.2><2.5><2.3:2D000000>"
+    for index, body, commands in [
+        (0, "Good to see you again!", "<2.0:001B1BCD>"),
+        (0, "Good to see\nyou again!", "<2.0:171D1DCD><2.2>"),
+        (1, f"It's the {red}Nintendo Badge\nArcade Theme{end} theme!", tail),
+        (2, f"We are {red}giving away two free\nplays every day{end}! Awesome!", tail),
+        (2, "We are giving away two free plays every day! Awesome!", ""),
+        (3, "Look at all those badges!\nNow that's decorating!", "<2.0:002828CD>"),
+        (4, f"Out of budget? Miiverse, My Menu:\n{red}Never run out of budget{end}!", "<2.0:002C2CCD>"),
+        ("이 HOME 메뉴를 꾸민 분은\n가나다!", "Here's a HOME Menu from\n가나다!", "<2.0:1E2A2ACD>"),
+        ("올려 줘서 고마워요,\n0123456789!", "Thanks for the post, 0123456789!", "<2.0:001B1BCD>"),
+        (None, "Thanks for the post, 01234567890!", "<2.0:001B1BCD>"),
+        (None, "Thanks for the post, A!", "<2.1:001B1BCD>"),
+        (None, "Thanks for the post, A!\nB!", "<2.0:001B1BCD>"),
+        (None, "“Thanks for the post, A!”", "<2.0:001B1BCD>"),
+        (None, "Good to see you again!", tail + " Extra!"),
+        (None, "We are giving away three free plays every day! Awesome!", tail),
+        (None, "Good to see you again!", "<2.0:01>"),
+    ]:
+        source = msbt.encode_text(body + commands)
+        translation = NOTICES[index][2] if isinstance(index, int) else index
+        expected = source if translation is None else msbt.encode_text(translation + commands)
+        txt = struct.pack("<II", 1, 8) + source
+        uc.mem_write(table - 16, b"TXT2" + struct.pack("<I", len(txt)) + bytes(8) + txt)
+        for entry in (0x2297D4, 0x10D5FC):
+            uc.reg_write(regs.UC_ARM_REG_R0, OBJ)
+            uc.reg_write(regs.UC_ARM_REG_R1, 0)
+            uc.reg_write(regs.UC_ARM_REG_LR, RETURN)
+            uc.emu_start(entry, RETURN, count=12000)
+            assert uc.reg_read(regs.UC_ARM_REG_PC) == RETURN
+            value = uc.reg_read(regs.UC_ARM_REG_R0)
+            if entry == 0x2297D4:
+                assert bytes(uc.mem_read(value, len(expected))) == expected
+            elif len(expected) % 2 == 0:
+                assert value == len(expected) - 2
+        assert bytes(uc.mem_read(table, len(txt))) == txt
+
+
+def test_only_daily_startup_picture_uses_the_local_archive():
+    uc, regs, _ = machine(_installed_code(), 5)
+    key = b"TpOb_00ZZ_AutomaticStartUpFreePlay_256x192"
+    arc = b"0862_StartUp"
+    # 순정 Type 해석기부터 실행한다. 256×256 텍스처 안의 256×192 표시 영역을 구별한다.
+    table = OBJ + 0x1000
+    uc.mem_write(table + 0x118, struct.pack("<III", 1, OBJ, 0))
+    uc.mem_write(table + 0x208, struct.pack("<I", table + 0x300))
+    uc.mem_write(table + 0x300, bytes.fromhex("1eff2fe1"))  # bx lr
+    uc.mem_write(STACK - 0xf0, struct.pack("<II", table + 0x200, table + 0x400))
+    for name, fmt, width, capacity, kind, match in [
+        (key, 11, 256, 96, b"256x192", True), (key + b"2", 11, 256, 96, b"256x192", False),
+        (key, 10, 256, 96, b"256x192", False), (key, 11, 512, 96, b"256x192", False),
+        (key, 11, 256, 10, b"256x192", False), (key, 11, 256, 96, b"256x156", False),
+    ]:
+        offsets = [OBJ + 0x100 * i for i in range(1, 4)]
+        uc.mem_write(OBJ, struct.pack("<4IHHBB", 5, *offsets, width, 256, fmt, 0xff))
+        uc.mem_write(table + 0x400, kind + bytes(1))
+        strings = [name, arc, b"talkpic/" + arc + b"/" + name]
+        for p, data in zip(offsets, strings):
+            uc.mem_write(p, struct.pack("<III", 0, p + 16, capacity) + bytes(4) + data + bytes(1))
+        uc.reg_write(regs.UC_ARM_REG_R4, table)
+        uc.reg_write(regs.UC_ARM_REG_R6, OBJ)
+        uc.emu_start(0x247038, 0x2470F0, count=1600)
+        assert uc.reg_read(regs.UC_ARM_REG_PC) == 0x2470F0
+        assert uc.reg_read(regs.UC_ARM_REG_R1) == offsets[0]
+        after = [bytes(uc.mem_read(p + 16, 96)).split(b"\0", 1)[0] for p in offsets]
+        assert after == ([key, b"hallad", b"talkpic/hallad/k3free"] if match else strings)
+
+
 def test_badgecade_catalog_covers_captured_dialogue(patched):
     sample = PRIVATE / "badge-boss-message-audit-20261201/sample.msbt"
     if not sample.exists():
@@ -324,9 +530,9 @@ def test_installed_badgecade_reads_once_and_falls_back(mode, heap_entry):
     from k3ee.badge_installed import dialogue_catalog
 
     code = _installed_code()
-    # boss_runtime_find(dialogue.s)는 빈 함수 자리에서 처음 나오는 `mov r8, r2`다.
-    words = [struct.unpack_from("<I", code, a - BASE)[0] for a in range(*DEAD_FUNC, 4)]
-    runtime_find = DEAD_FUNC[0] + 4 * words.index(0xE1A08002)
+    # boss_runtime_find(dialogue.s)는 중복 함수 자리에서 처음 나오는 `mov r8, r2`다.
+    words = [struct.unpack_from("<I", code, a - BASE)[0] for a in range(DUPLICATE, DUPLICATE + DUPLICATE_SIZE, 4)]
+    runtime_find = DUPLICATE + 4 * words.index(0xE1A08002)
     arm, regs, _ = machine(code, 5)
     arm.mem_write(0x42DD78, struct.pack("<I", 29))
     # .bss 첫 객체는 순정 SDK의 잠금 객체다. 정적 생성자(0x38A848)가 0, 0, -1을 넣는다.

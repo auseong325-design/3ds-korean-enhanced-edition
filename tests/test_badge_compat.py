@@ -106,3 +106,38 @@ def test_tool_package_yields_the_model_and_leaves_out_the_cleanup_trigger(tool_p
     assert BADGECADE_CLEANUP_TRIGGER.startswith("region_USA/") and "romfs/" + BADGECADE_CLEANUP_TRIGGER not in files
     release = (release_package / "index.txt").read_text(encoding="utf-8").splitlines()
     assert not any(line.startswith(("x ", "h ", "a ")) for line in release)
+
+
+def test_installed_intro_pictures_are_reachable_without_old_helpdesk_trigger(tool_package):
+    from xml.etree import ElementTree
+    from k3ee import sarc
+    from k3ee.badge_pics import _talk_archive, _decode_talkpic
+    from k3ee.build import find_extracted
+    from k3ee.titles import lookup
+
+    us = find_extracted(lookup("Nintendo Badge Arcade", "usa", "eshop-update"), 5136) / "romfs/region_USA"
+    region = tool_package / "files/badge-arcade-installed/romfs/region_USA"
+    assert not (region / "talkpic/intro01.sarc.szs").exists()
+    old = _talk_archive(us, "intro01")
+    packed = (region / "talkpic/hallad.sarc.szs").read_bytes()
+    assert int.from_bytes(packed[8:12], "big") == 0x80
+    raw = sarc.yaz0_decompress(packed)
+    assert all(pos % 128 == 0 for pos in sarc.file_starts(raw).values())
+    files = sarc.read(raw)
+    keys = {"TpOb_Intro01_Home00_320x240", "TpOb_Intro01_Arrow00info_320x240", "TpOb_Intro01_Price02_256x154"}
+    assert len(files["talkpic/hallad/k3free"]) == 256 * 256
+    assert set(files) == set(_talk_archive(us, "hallad")) | {"talkpic/hallad/" + k for k in keys | {"k3free"}}
+    for name in ("TalkPic.xml", "TalkPic_Rom.xml"):
+        rel = "xml/talkpic/" + name
+        expected = ElementTree.parse(us / rel)
+        xml = (region / rel).read_text("utf8")
+        for item in expected.iter("TalkPic"):
+            key = item.get("Key")
+            if key in keys:
+                member = "talkpic/hallad/" + key
+                src = old[item.get("Path")]
+                assert len(files[member]) == len(src) and files[member] != src
+                item.set("Arc", "hallad")
+                item.set("Path", member)
+                assert _decode_talkpic(xml, files, key).size == (int(item.get("Width")), int(item.get("Height")))
+        assert ElementTree.tostring(expected.getroot()) == ElementTree.tostring(ElementTree.fromstring(xml))
