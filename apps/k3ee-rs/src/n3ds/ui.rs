@@ -884,9 +884,10 @@ impl App {
                 };
                 gfx.text(20.0, 120.0, 0.45, INK, &amount);
                 let mut line = format!("{}%   {} 지남", (ratio * 100.0) as u32, clock(elapsed));
-                if done > 0 && done < total && elapsed > 4000 {
-                    let left = (elapsed as f64 * (total - done) as f64 / done as f64) as u64;
-                    line.push_str(&format!("   약 {} 남음", clock(left + 999)));
+                if let Some(left) = progress.remaining(done) {
+                    line.push_str(&format!("   약 {} 남음", clock(left.saturating_add(999))));
+                } else if done < total && elapsed >= 4000 {
+                    line.push_str("   속도 측정 중");
                 }
                 gfx.text(20.0, 138.0, 0.42, DIM, &line);
             } else {
@@ -927,8 +928,9 @@ impl App {
                         progress.cancel.store(true, Ordering::Relaxed);
                     }
                     input.alive(); // 종료 요청은 작업이 끝난 뒤에 따른다
-                    // 여섯 번의 수직 동기마다 한 번 그린다(약 10장/초): 남는 시간은 작업 스레드가 쓴다
-                    if frame % 6 == 0 {
+                    // 대량 전송 중에는 초당 4장만 그린다. 취소 입력은 매 프레임 확인한다.
+                    let interval = if progress.numbers().1 >= 4 << 20 { 15 } else { 6 };
+                    if frame % interval == 0 {
                         Self::draw_progress(gfx, title, progress, &footer, None);
                     } else {
                         gfx.vblank();

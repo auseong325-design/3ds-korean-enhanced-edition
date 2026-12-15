@@ -11,6 +11,52 @@ use crate::fail;
 
 static IO_CHUNK: AtomicUsize = AtomicUsize::new(128 * 1024);
 
+/// 단계 첫 구간(작은 조각·압축 해제)은 이후 대량 복사의 속도를 대표하지 않는다.
+/// 준비 구간 이후 약 30초의 실제 진행량만 쓴다. 화면 갱신 빈도에 의존하지 않는다.
+#[derive(Default)]
+pub struct Estimate {
+    samples: std::collections::VecDeque<(u64, u64)>,
+    total: u64,
+}
+
+impl Estimate {
+    pub fn record(&mut self, ms: u64, done: u64, total: u64) {
+        if total != self.total || self.samples.back().is_some_and(|&(t, d)| ms < t || done < d) {
+            self.samples.clear();
+            self.total = total;
+        }
+        if done < (total / 50).min(8 << 20) || done == 0 { return; }
+        if self.samples.back().is_some_and(|&(t, d)| ms - t < 2000 || done == d) { return; }
+        while self.samples.front().is_some_and(|&(t, _)| ms - t > 32000) {
+            self.samples.pop_front();
+        }
+        self.samples.push_back((ms, done));
+    }
+
+    pub fn left(&self, ms: u64, done: u64) -> Option<u64> {
+        let &(start, first) = self.samples.front()?;
+        let &(end, last) = self.samples.back()?;
+        if end - start < 6000 || ms.saturating_sub(end) > 6000 || done >= self.total { return None; }
+        Some((self.total - done).saturating_mul(end - start) / (last - first))
+    }
+}
+
+#[test]
+fn plaza_estimate_ignores_startup_and_resets_on_stall_or_restart() {
+    let mut eta = Estimate::default();
+    let total = 388_369_216;
+    for (ms, done) in [(45000, 586 * 1024), (81000, 1910341), (100000, 8 << 20)] {
+        eta.record(ms, done, total);
+        assert_eq!(eta.left(ms, done), None);
+    }
+    for i in 1..=4 { eta.record(100000 + i * 2000, (8 + i * 2) << 20, total); }
+    assert_eq!(eta.left(108000, 16 << 20), Some((total - (16 << 20)) * 1000 / (1 << 20)));
+    assert_eq!(eta.left(108000, total), None);
+    assert_eq!(eta.left(119000, 16 << 20), None);
+    eta.record(120000, 0, total);
+    assert_eq!(eta.left(120000, 0), None);
+}
+
 /// 한 번에 읽고 쓰는 크기. 구형 본체는 128 KiB, New 계열은 더 크게 잡는다(`set_io_chunk`).
 pub fn io_chunk() -> usize {
     IO_CHUNK.load(Ordering::Relaxed)
@@ -347,6 +393,17 @@ pub fn read_file(path: &str, max: u64) -> Res<Vec<u8>> {
 }
 
 /// 읽기 전용 덩어리 버퍼. 메모리가 모자라면 오류로 돌려준다(멈추지 않는다).
+pub fn cia_buffer(size: u64) -> Res<Vec<u8>> {
+    if size >= 4 << 20 && io_chunk() < 512 << 10 {
+        let mut buf = Vec::new();
+        if buf.try_reserve_exact(512 << 10).is_ok() {
+            buf.resize(512 << 10, 0);
+            return Ok(buf);
+        }
+    }
+    chunk_buffer()
+}
+
 pub fn chunk_buffer() -> Res<Vec<u8>> {
     let mut buffer = Vec::new();
     buffer.try_reserve_exact(io_chunk()).map_err(|_| Fail::Msg("메모리가 모자랍니다".into()))?;

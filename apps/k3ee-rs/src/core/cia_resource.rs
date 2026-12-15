@@ -13,6 +13,7 @@ struct Region {
     size: u64,
     cache: Vec<u8>,
     cached: u64,
+    next: Option<u64>,
 }
 
 impl ContentReader for Region {
@@ -30,10 +31,16 @@ impl ContentReader for Region {
                 self.cached = offset;
                 &mut self.cache[..]
             } else { &mut buf[..n] };
-            if let Err(e) = self.file.seek(SeekFrom::Start(self.start + offset)).and_then(|_| self.file.read_exact(dst)) {
+            let seek = if self.next.take() == Some(offset) {
+                Ok(())
+            } else {
+                self.file.seek(SeekFrom::Start(self.start + offset)).map(|_| ())
+            };
+            if let Err(e) = seek.and_then(|_| self.file.read_exact(dst)) {
                 self.cache.clear();
                 return Err(Fail::Msg(format!("원본 CIA를 읽지 못했습니다: {e}")));
             }
+            self.next = Some(offset + dst.len() as u64);
             if small { buf[..n].copy_from_slice(&self.cache[..n]); }
         }
         Ok(n)
@@ -48,7 +55,7 @@ impl Region {
     fn locate(mut self, path: &str) -> Option<Self> {
         let (off, size) = file_range(&mut self, path)?;
         if off.checked_add(size)? > self.size { return None; }
-        Some(Self { file: self.file, start: self.start.checked_add(off)?, size, cached: 0, cache: Vec::new() })
+        Some(Self { file: self.file, start: self.start.checked_add(off)?, size, next: None, cached: 0, cache: Vec::new() })
     }
 }
 
@@ -102,7 +109,7 @@ fn region(info: &cia::CiaInfo, index: u16) -> Option<Region> {
     for chunk in &info.chunks {
         if chunk.index == index {
             let (start, size) = cia::ncch_level3(&mut file, base, chunk.size)?;
-            return Some(Region { file, start, size, cached: 0, cache: Vec::new() });
+            return Some(Region { file, start, size, next: None, cached: 0, cache: Vec::new() });
         }
         base += chunk.size;
     }

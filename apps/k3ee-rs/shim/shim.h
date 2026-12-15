@@ -138,4 +138,7 @@ void ks_game_auth_end(void);
 // ── 스레드 ──
 void *ks_thread_start(void (*entry)(void *), void *arg, u32 stack);
 void ks_thread_join(void *thread);
+void *ks_hash_start(void *state, void (*update)(void *, const void *, u32));
+void ks_hash_send(void *job, const void *data, u32 size);
+void ks_hash_end(void *job);
 u32 ks_thread_id(void);

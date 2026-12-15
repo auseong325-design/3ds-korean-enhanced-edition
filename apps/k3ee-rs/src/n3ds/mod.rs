@@ -4,7 +4,7 @@ mod ffi;
 mod gfx;
 mod plat;
 mod ui;
-mod worker;
+pub(crate) mod worker;
 
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::Mutex;

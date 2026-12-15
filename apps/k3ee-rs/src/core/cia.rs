@@ -5,7 +5,7 @@ use std::fs::File;
 use std::io::{Seek, SeekFrom};
 
 use super::pkg::{Media, Pins};
-use super::sha256::{sha256, Sha256};
+use super::sha256::{sha256, StreamHash};
 use super::ticket;
 use super::tickets::{self, Mode};
 use super::util::{self, join};
@@ -286,7 +286,7 @@ fn verify(pump: &mut Pump, info: &CiaInfo, pins: Option<&Pins>, whole: Option<&[
         fail!("CIA 파일을 읽지 못했습니다: {}", info.path);
     }
     if let Some(want) = whole {
-        let mut all = Sha256::new();
+        let mut all = StreamHash::new(info.size);
         pump.run(info.size, &mut |data| Ok(all.update(data)))?;
         if all.finish() != *want {
             fail!("CIA 파일이 손상됐습니다(알려진 빌드와 해시가 다름): {}", info.path);
@@ -296,7 +296,7 @@ fn verify(pump: &mut Pump, info: &CiaInfo, pins: Option<&Pins>, whole: Option<&[
     pump.run(lay.content_off, &mut |_| Ok(()))?;
     let mut checked = if cdn { Checked::Cdn } else { Checked::Tmd };
     for (i, chunk) in info.chunks.iter().enumerate() {
-        let mut part = Sha256::new();
+        let mut part = StreamHash::new(chunk.size);
         pump.run(chunk.size, &mut |data| Ok(part.update(data)))?;
         let got = part.finish();
         if cdn {
@@ -331,7 +331,7 @@ pub fn ready_to_install(plat: &mut dyn Plat, media: Media, bytes: u64) -> Res<()
 /// CIA 파일을 검사만 한다.
 pub fn verify_file(info: &CiaInfo, pins: Option<&Pins>, whole: Option<&[u8; 32]>, report: &dyn Report) -> Res<Checked> {
     let file = File::open(&info.path).map_err(|e| Fail::Msg(format!("파일을 열 수 없습니다: {} ({e})", info.path)))?;
-    let mut pump = Pump { file, buffer: util::chunk_buffer()?, done: 0, total: info.size, report };
+    let mut pump = Pump { file, buffer: util::cia_buffer(info.size)?, done: 0, total: info.size, report };
     verify(&mut pump, info, pins, whole)
 }
 
@@ -357,10 +357,10 @@ fn pump_install(plat: &mut dyn Plat, pump: &mut Pump, info: &CiaInfo, target: In
         return Err((false, Fail::Msg(format!("CIA 파일을 읽지 못했습니다: {}", info.path))));
     }
     plat.install_begin(target.media, info.tid, target.previous).map_err(|e| (false, e))?;
-    let mut hash = Sha256::new();
+    let mut hash = whole.map(|_| StreamHash::new(info.size));
     let mut refused = false;
     let pumped = pump.run(info.size, &mut |data| {
-        hash.update(data);
+        if let Some(h) = &mut hash { h.update(data); }
         plat.install_write(data).inspect_err(|_| refused = true)
     });
     if let Err(e) = pumped {
@@ -368,7 +368,7 @@ fn pump_install(plat: &mut dyn Plat, pump: &mut Pump, info: &CiaInfo, target: In
         return Err((refused, e));
     }
     // 검사할 때와 설치할 때 읽은 바이트가 같아야 한다(SD 읽기 오류)
-    if whole.is_some_and(|want| *want != hash.finish()) {
+    if whole.copied() != hash.map(StreamHash::finish) {
         plat.install_cancel();
         return Err((false, Fail::Msg(format!("설치하는 동안 읽은 CIA가 검사 때와 다릅니다(SD 카드 상태 확인): {}", info.path))));
     }
@@ -405,7 +405,7 @@ pub fn settled_version(plat: &mut dyn Plat, sd: &str, media: Media, tid: u64) ->
 pub fn install_file(plat: &mut dyn Plat, sd: &str, info: &CiaInfo, target: InstallTarget, pins: Option<&Pins>, whole: Option<&[u8; 32]>, report: &dyn Report) -> Res<Checked> {
     ready_to_install(plat, target.media, info.size)?;
     let file = File::open(&info.path).map_err(|e| Fail::Msg(format!("파일을 열 수 없습니다: {} ({e})", info.path)))?;
-    let mut pump = Pump { file, buffer: util::chunk_buffer()?, done: 0, total: info.size * 2, report };
+    let mut pump = Pump { file, buffer: util::cia_buffer(info.size)?, done: 0, total: info.size * 2, report };
     let checked = verify(&mut pump, info, pins, whole)?;
     commit_install(plat, sd, info, target, whole, &mut pump, report)?;
     Ok(checked)
@@ -421,7 +421,7 @@ pub(crate) struct Prepared {
 impl Prepared {
     pub fn open(info: CiaInfo, sha: [u8; 32], report: &dyn Report) -> Res<Self> {
         let file = File::open(&info.path).map_err(|e| Fail::Msg(format!("파일을 열 수 없습니다: {} ({e})", info.path)))?;
-        let mut pump = Pump { file, buffer: util::chunk_buffer()?, done: 0, total: info.size, report };
+        let mut pump = Pump { file, buffer: util::cia_buffer(info.size)?, done: 0, total: info.size, report };
         verify(&mut pump, &info, None, Some(&sha))?;
         Ok(Self { file: pump.file, info, sha })
     }
@@ -436,7 +436,7 @@ impl Prepared {
             || file.seek(SeekFrom::Start(0)).is_err() {
             fail!("검사한 CIA를 다시 읽을 수 없습니다: {}", info.path);
         }
-        let mut pump = Pump { file, buffer: util::chunk_buffer()?, done: 0, total: info.size, report };
+        let mut pump = Pump { file, buffer: util::cia_buffer(info.size)?, done: 0, total: info.size, report };
         commit_install(plat, sd, &info, target, Some(&sha), &mut pump, report)
     }
 }

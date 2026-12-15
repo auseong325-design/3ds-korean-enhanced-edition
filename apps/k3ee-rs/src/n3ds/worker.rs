@@ -10,6 +10,62 @@ use std::sync::Mutex;
 
 use super::ffi;
 use crate::core::Report;
+use crate::core::sha256::Sha256;
+
+/// 검사 스레드는 힙에 고정된 해시와 전용 블록만 만진다. 중단·오류 때도 반드시 합류한다.
+pub(crate) struct HashJob {
+    handle: *mut c_void,
+    state: *mut Sha256,
+}
+
+impl HashJob {
+    pub fn start() -> Option<Self> {
+        extern "C" fn update(state: *mut c_void, block: *const c_void, len: u32) {
+            // SAFETY: 종료까지 이 콜백만 state에 접근한다. 블록은 idle을 알릴 때까지 유효하다.
+            unsafe {
+                (*state.cast::<Sha256>()).update(std::slice::from_raw_parts(block.cast(), len as usize));
+            }
+        }
+        let state = Box::into_raw(Box::new(Sha256::new()));
+        // SAFETY: 성공하면 Drop에서, 실패하면 여기에서 소유권을 되찾는다.
+        unsafe {
+            let handle = ffi::ks_hash_start(state.cast(), update);
+            if handle.is_null() {
+                drop(Box::from_raw(state));
+                None
+            } else {
+                Some(Self { handle, state })
+            }
+        }
+    }
+
+    pub fn send(&mut self, data: &[u8]) {
+        // SAFETY: 함수가 돌아오기 전에 전용 블록으로 복사된다.
+        unsafe { ffi::ks_hash_send(self.handle, data.as_ptr().cast(), data.len() as u32) }
+    }
+
+    pub fn finish(mut self) -> [u8; 32] {
+        self.join();
+        // SAFETY: 스레드 종료 뒤에만 결과를 읽는다.
+        unsafe { (*self.state).clone().finish() }
+    }
+
+    fn join(&mut self) {
+        if !self.handle.is_null() {
+            // SAFETY: 유효한 핸들을 한 번만 닫고 미처리 블록까지 기다린다.
+            unsafe { ffi::ks_hash_end(self.handle) }
+            self.handle = std::ptr::null_mut();
+        }
+    }
+}
+
+impl Drop for HashJob {
+    fn drop(&mut self) {
+        self.join();
+        // SAFETY: start에서 넘긴 힙을 한 번만 돌려준다.
+        unsafe { drop(Box::from_raw(self.state)) }
+    }
+}
 
 const LOG_KEEP: usize = 60;
 const LOG_FILE: &str = "sdmc:/k3ee/log.txt";
@@ -29,6 +85,7 @@ pub struct Texts {
 pub struct Progress {
     /// (한 양, 전체 양, 지금 단계가 시작된 때 ms). 이 기종에는 64비트 원자 변수가 없어 잠금으로 지킨다
     numbers: Mutex<(u64, u64, u64)>,
+    estimate: Mutex<crate::core::util::Estimate>,
     /// 화면에 그릴 것이 바뀔 때마다 오른다
     pub version: AtomicU32,
     pub cancel: AtomicBool,
@@ -76,6 +133,10 @@ impl Progress {
     /// (한 양, 전체 양, 지금 단계가 시작된 때)
     pub fn numbers(&self) -> (u64, u64, u64) {
         self.numbers.lock().map(|n| *n).unwrap_or_default()
+    }
+
+    pub fn remaining(&self, done: u64) -> Option<u64> {
+        self.estimate.lock().ok()?.left(now(), done)
     }
 
     /// 화면용 사본(단계 글, 기록의 마지막 `lines`줄).
@@ -130,11 +191,13 @@ impl Report for Progress {
             }
         }
         self.set(|n| (n.0, n.1) = (0, 0));
+        if let Ok(mut eta) = self.estimate.lock() { *eta = Default::default(); }
         self.touch();
     }
 
     fn progress(&self, done: u64, total: u64) {
         self.set(|n| (n.0, n.1) = (done, total));
+        if let Ok(mut eta) = self.estimate.lock() { eta.record(now(), done, total); }
     }
 
     fn cancelled(&self) -> bool {

@@ -24,7 +24,7 @@
 3. 도구에서 원하는 기능을 A로 고릅니다.
    처음에는 기능을 하나씩 켜고 재시작해 확인하세요.
 
-**T92부터** 목록에서 **L**을 누르면 밝은 모드와 다크 모드가 바뀝니다.
+목록에서 **L**을 누르면 밝은 모드와 다크 모드가 바뀝니다.
 **X**로 타일·아이콘·목록을 전환할 수 있습니다.
 릴리즈에 `k3ee.unistore`가 있으면 [Universal-Updater로 설치·업데이트](docs/UNISTORE.md)할 수도 있습니다.
 
@@ -35,7 +35,11 @@
 
 Pretendo 연결에 쓰는 Nimbus와 NetPass·BadgeCade·Anemone3DS 등은 따로 설치합니다.
 이 도구는 그 프로젝트들의 파일을 덮어쓰지 않고 병합합니다.
-기존 공개판 `20261213-122849`의 변경 사항은 [릴리즈 안내](release/20261213-122849.md)에 있습니다.
+[RC3부터 RC5까지의 변경 사항과 화면](release/20261215-214139.md) · [RC4](release/20261215-195613.md) · [RC3](release/20261213-122849.md)
+
+<img src="docs/screenshots/20261215-214139/light.png" alt="밝은 모드 타일 보기" width="300"> <img src="docs/screenshots/20261215-214139/dark.png" alt="다크 모드 아이콘 보기" width="300">
+
+Azahar에서 촬영한 화면입니다. 상단의 빨간 경고는 Luma3DS가 없는 시험 환경에서 표시됐습니다.
 
 <img src="docs/screenshots/20261209-101021/plaza-tool.png" alt="정발 광장이 업데이트를 반복해서 요구할 때 도구에 표시되는 안내" width="320">
 

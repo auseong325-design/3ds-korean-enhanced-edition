@@ -1403,6 +1403,68 @@ void ks_thread_join(void *thread)
     threadFree(thread);
 }
 
+// SD/AM 응답을 기다리는 시간에 직전 블록을 검사한다. 작업 스레드만 파일을 다룬다.
+typedef struct {
+    void *thread, *state;
+    void (*update)(void *, const void *, u32);
+    LightEvent ready, idle;
+    u32 size;
+    bool pending;
+    u8 block[512 * 1024];
+} HashJob;
+
+static void hash_entry(void *arg)
+{
+    HashJob *job = arg;
+    for (;;) {
+        LightEvent_Wait(&job->ready);
+        if (!job->size) return;
+        job->update(job->state, job->block, job->size);
+        LightEvent_Signal(&job->idle);
+    }
+}
+
+void *ks_hash_start(void *state, void (*update)(void *, const void *, u32))
+{
+    HashJob *job = malloc(sizeof(*job));
+    if (!job) return NULL;
+    job->state = state;
+    job->update = update;
+    job->pending = false;
+    LightEvent_Init(&job->ready, RESET_ONESHOT);
+    LightEvent_Init(&job->idle, RESET_ONESHOT);
+    job->thread = ks_thread_start(hash_entry, job, 0x8000);
+    if (job->thread) return job;
+    free(job);
+    return NULL;
+}
+
+void ks_hash_send(void *arg, const void *data, u32 size)
+{
+    HashJob *job = arg;
+    const u8 *src = data;
+    while (size) {
+        if (job->pending) LightEvent_Wait(&job->idle);
+        u32 take = size > sizeof(job->block) ? sizeof(job->block) : size;
+        memcpy(job->block, src, take);
+        job->size = take;
+        job->pending = true;
+        LightEvent_Signal(&job->ready);
+        src += take;
+        size -= take;
+    }
+}
+
+void ks_hash_end(void *arg)
+{
+    HashJob *job = arg;
+    if (job->pending) LightEvent_Wait(&job->idle);
+    job->size = 0;
+    LightEvent_Signal(&job->ready);
+    ks_thread_join(job->thread);
+    free(job);
+}
+
 u32 ks_thread_id(void)
 {
     u32 id = 0;

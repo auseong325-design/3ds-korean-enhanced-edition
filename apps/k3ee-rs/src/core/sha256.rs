@@ -45,21 +45,27 @@ impl Sha256 {
             w[i] = w[i - 16].wrapping_add(s0).wrapping_add(w[i - 7]).wrapping_add(s1);
         }
         let [mut a, mut b, mut c, mut d, mut e, mut f, mut g, mut h] = *state;
-        for i in 0..64 {
-            let s1 = e.rotate_right(6) ^ e.rotate_right(11) ^ e.rotate_right(25);
-            let ch = (e & f) ^ (!e & g);
-            let t1 = h.wrapping_add(s1).wrapping_add(ch).wrapping_add(K[i]).wrapping_add(w[i]);
-            let s0 = a.rotate_right(2) ^ a.rotate_right(13) ^ a.rotate_right(22);
-            let maj = (a & b) ^ (a & c) ^ (b & c);
-            let t2 = s0.wrapping_add(maj);
-            h = g;
-            g = f;
-            f = e;
-            e = d.wrapping_add(t1);
-            d = c;
-            c = b;
-            b = a;
-            a = t1.wrapping_add(t2);
+        // ARM11에서 매 라운드마다 8개 레지스터를 옮기지 않도록 이름을 순환한다.
+        macro_rules! round {
+            ($i:expr, $a:ident,$b:ident,$c:ident,$d:ident,$e:ident,$f:ident,$g:ident,$h:ident) => {{
+                let s1 = $e.rotate_right(6) ^ $e.rotate_right(11) ^ $e.rotate_right(25);
+                let ch = $g ^ ($e & ($f ^ $g));
+                let t1 = $h.wrapping_add(s1).wrapping_add(ch).wrapping_add(K[$i]).wrapping_add(w[$i]);
+                let s0 = $a.rotate_right(2) ^ $a.rotate_right(13) ^ $a.rotate_right(22);
+                let maj = ($a & $b) ^ ($c & ($a ^ $b));
+                $d = $d.wrapping_add(t1);
+                $h = t1.wrapping_add(s0).wrapping_add(maj);
+            }};
+        }
+        for i in (0..64).step_by(8) {
+            round!(i,   a,b,c,d,e,f,g,h);
+            round!(i+1, h,a,b,c,d,e,f,g);
+            round!(i+2, g,h,a,b,c,d,e,f);
+            round!(i+3, f,g,h,a,b,c,d,e);
+            round!(i+4, e,f,g,h,a,b,c,d);
+            round!(i+5, d,e,f,g,h,a,b,c);
+            round!(i+6, c,d,e,f,g,h,a,b);
+            round!(i+7, b,c,d,e,f,g,h,a);
         }
         for (slot, value) in state.iter_mut().zip([a, b, c, d, e, f, g, h]) {
             *slot = slot.wrapping_add(value);
@@ -103,6 +109,41 @@ impl Sha256 {
             out[i * 4..i * 4 + 4].copy_from_slice(&word.to_be_bytes());
         }
         out
+    }
+}
+
+/// 큰 파일은 SD 접근과 검사를 겹친다. 메모리나 스레드가 부족해도 검사는 생략하지 않는다.
+pub enum StreamHash {
+    Local(Sha256),
+    #[cfg(target_os = "horizon")]
+    Background(crate::n3ds::worker::HashJob),
+}
+
+impl StreamHash {
+    pub fn new(_size: u64) -> Self {
+        #[cfg(target_os = "horizon")]
+        if _size >= 4 << 20 {
+            if let Some(job) = crate::n3ds::worker::HashJob::start() {
+                return Self::Background(job);
+            }
+        }
+        Self::Local(Sha256::new())
+    }
+
+    pub fn update(&mut self, bytes: &[u8]) {
+        match self {
+            Self::Local(h) => h.update(bytes),
+            #[cfg(target_os = "horizon")]
+            Self::Background(job) => job.send(bytes),
+        }
+    }
+
+    pub fn finish(self) -> [u8; 32] {
+        match self {
+            Self::Local(h) => h.finish(),
+            #[cfg(target_os = "horizon")]
+            Self::Background(job) => job.finish(),
+        }
     }
 }
 

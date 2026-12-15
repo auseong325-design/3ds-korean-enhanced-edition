@@ -11,7 +11,7 @@ use std::fs::File;
 use std::io::{BufReader, BufWriter, Read, Write};
 
 use super::pkg::Media;
-use super::sha256::{sha256, Sha256};
+use super::sha256::{sha256, Sha256, StreamHash};
 use super::util;
 use super::{check_cancel, Fail, Report, Res};
 use crate::fail;
@@ -28,6 +28,21 @@ pub const OP_COPY: u8 = 0;
 pub const OP_DEFLATE: u8 = 1;
 pub const OP_ZERO: u8 = 2;
 pub const OP_STORED: u8 = 3;
+
+// 작은 지시마다 검사 스레드를 깨우지 않고 SD에 내보내는 덩어리 순서대로 검사한다.
+struct CheckedOutput<'a> {
+    file: File,
+    hash: &'a mut StreamHash,
+}
+
+impl Write for CheckedOutput<'_> {
+    fn write(&mut self, data: &[u8]) -> std::io::Result<usize> {
+        self.hash.update(data);
+        self.file.write_all(data)?;
+        Ok(data.len())
+    }
+    fn flush(&mut self) -> std::io::Result<()> { self.file.flush() }
+}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Source {
@@ -259,12 +274,12 @@ impl Pack {
         if util::fault() {
             fail!("파일을 쓰지 못했습니다(SD 카드 용량·상태 확인): {part} (시험)");
         }
-        let mut output = BufWriter::with_capacity(65536, output);
+        let mut hash = StreamHash::new(self.output_size);
+        let mut output = BufWriter::with_capacity(512 << 10, CheckedOutput { file: output, hash: &mut hash });
         let mut readers: Vec<Option<Box<dyn ContentReader>>> = (0..self.sources.len()).map(|_| None).collect();
-        let mut buffer = util::chunk_buffer()?;
+        let mut buffer = util::cia_buffer(self.output_size)?;
         buffer.resize(buffer.len().max(BLOCK_MAX), 0);
         let mut packed = vec![0u8; 2 * BLOCK_MAX];
-        let mut hash = Sha256::new();
         let mut done = 0u64;
         let short = |what: &str| Fail::Msg(format!("{what}(SD 카드 용량·상태 확인)"));
         for op in &self.ops {
@@ -283,7 +298,6 @@ impl Pack {
                         if !matches!(reader.read_at(offset, &mut buffer[..want]), Ok(n) if n == want) {
                             fail!("설치된 원본을 읽지 못했습니다(타이틀 {:016X}, 콘텐츠 {})", self.sources[index].tid, self.sources[index].index);
                         }
-                        hash.update(&buffer[..want]);
                         output.write_all(&buffer[..want]).map_err(|_| short("만드는 파일을 쓰지 못했습니다"))?;
                         offset += want as u64;
                         left -= want;
@@ -297,7 +311,6 @@ impl Pack {
                     while left > 0 {
                         check_cancel(report)?;
                         let now = left.min(want);
-                        hash.update(&buffer[..now]);
                         output.write_all(&buffer[..now]).map_err(|_| short("만드는 파일을 쓰지 못했습니다"))?;
                         left -= now;
                         done += now as u64;
@@ -317,7 +330,6 @@ impl Pack {
                             fail!("팩 파일이 손상됐습니다(압축 블록)");
                         }
                     }
-                    hash.update(&buffer[..left]);
                     output.write_all(&buffer[..left]).map_err(|_| short("만드는 파일을 쓰지 못했습니다"))?;
                     done += left as u64;
                     report.progress(done, self.output_size);

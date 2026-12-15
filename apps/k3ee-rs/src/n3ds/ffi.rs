@@ -174,5 +174,8 @@ extern "C" {
 
     pub fn ks_thread_start(entry: extern "C" fn(*mut c_void), arg: *mut c_void, stack: u32) -> *mut c_void;
     pub fn ks_thread_join(thread: *mut c_void);
+    pub fn ks_hash_start(state: *mut c_void, update: extern "C" fn(*mut c_void, *const c_void, u32)) -> *mut c_void;
+    pub fn ks_hash_send(job: *mut c_void, data: *const c_void, size: u32);
+    pub fn ks_hash_end(job: *mut c_void);
     pub fn ks_thread_id() -> u32;
 }
