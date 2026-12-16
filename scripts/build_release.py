@@ -12,6 +12,7 @@ workspace\build\<out>\k3ee-<빌드>.zip이다. 구성은 k3ee/release.py 머리�
 from __future__ import annotations
 
 import argparse
+import hashlib
 import sys
 from pathlib import Path
 
@@ -51,6 +52,11 @@ def main() -> int:
             print(build_cia_release(summary, tool), summary["cia_zip_sha256"])
         if args.unistore:
             print(build_unistore(summary, tool, args.tag))
+            extra = sorted(set(output.glob("*.zip")) - {summary["zip"], summary.get("cia_zip")})
+            if not extra:
+                print("광장 팩이 RC4와 달라 전체 설치만 제공합니다.")
+            for path in extra:
+                print(f"{path}  {path.stat().st_size}  sha256 {hashlib.sha256(path.read_bytes()).hexdigest()}")
     except (BuildError, OSError) as error:
         print(error, file=sys.stderr)
         return 1

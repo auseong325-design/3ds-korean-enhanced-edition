@@ -13,7 +13,7 @@
 
 한국판 시스템 **11.16.0-42K**를 기준으로 만들었습니다.
 [릴리즈](https://github.com/auseong325-design/3ds-korean-enhanced-edition/releases)에서
-원하는 형식의 ZIP 한 개를 받고, 압축을 푼 폴더 안의 `k3ee-안내서.txt`를 열어 주세요.
+처음에는 전체 설치용 `k3ee-빌드번호.zip` 또는 `k3ee-빌드번호-cia.zip` 한 개를 받고, 압축을 푼 폴더 안의 `k3ee-안내서.txt`를 열어 주세요.
 
 1. Luma3DS가 있는 한국판 본체에서 NAND와 SD 카드 백업을 확인합니다.
    SELECT를 누른 채 전원을 켜고 **Enable game patching**을 켜세요.
@@ -27,6 +27,7 @@
 목록에서 **L**을 누르면 밝은 모드와 다크 모드가 바뀝니다.
 **X**로 타일·아이콘·목록을 전환할 수 있습니다.
 릴리즈에 `k3ee.unistore`가 있으면 [Universal-Updater로 설치·업데이트](docs/UNISTORE.md)할 수도 있습니다.
+RC4 전체 설치 때 받은 광장 팩이 남아 있다면 RC5에서 **빠른 업데이트**를 선택해 약 21.6MB를 덜 받을 수 있습니다.
 
 <img src="docs/screenshots/20261215-164507/k3ee-banner.png" width="300" alt="Azahar의 한국판 HOME 메뉴에서 3DS 한국판 패치를 선택한 모습">
 

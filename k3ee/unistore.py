@@ -10,6 +10,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from .build import BuildError
+from .paths import CONFIGS
 from .release import GUIDE, NOTICES, cia_path
 
 AUTHOR = "auseong325-design"
@@ -20,7 +21,20 @@ STORE_URL = f"{LATEST}/{STORE}"
 SHEET = "k3ee.t3x"
 
 
-def store_data(stamp: str, tag: str | None = None, *, cia: bool = False) -> dict:
+def _steps(source: str, stamp: str, suffix: str, *, install: bool = False) -> list[dict]:
+    temp = f"sdmc:/k3ee-uu-{stamp}{suffix}.zip"
+    steps = [
+        {"type": "downloadFile", "file": f"{source}/k3ee-{stamp}{suffix}.zip", "output": temp},
+        {"type": "extractFile", "file": temp, "input": "", "output": "sdmc:/"},
+        {"type": "deleteFile", "file": temp},
+    ]
+    if install:
+        installer = "sdmc:/" + cia_path(stamp)
+        steps.extend([{"type": "installCia", "file": installer}, {"type": "deleteFile", "file": installer}])
+    return steps
+
+
+def store_data(stamp: str, tag: str | None = None, *, cia: bool = False, split: bool = False) -> dict:
     if not re.fullmatch(r"[0-9]{8}-[0-9]{6}", stamp):
         raise BuildError("빌드 번호가 올바르지 않습니다.")
     try:
@@ -30,7 +44,6 @@ def store_data(stamp: str, tag: str | None = None, *, cia: bool = False) -> dict
     if tag is not None and not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]*", tag):
         raise BuildError("릴리스 태그를 확인하십시오.")
     source = f"{REPO}/releases/download/{tag}" if tag else LATEST
-    temp = f"sdmc:/k3ee-uu-{stamp}.zip"
     data = {
         "storeInfo": {
             "title": "K3EE", "author": AUTHOR, "description": "3DS 한국판 패치",
@@ -45,24 +58,57 @@ def store_data(stamp: str, tag: str | None = None, *, cia: bool = False) -> dict
                 "last_updated": when.astimezone(timezone.utc).strftime("%Y-%m-%d at %H:%M (UTC)"),
                 "icon_index": 0, "sheet_index": 0,
             },
-            "k3ee.3dsx": [
-                {"type": "downloadFile", "file": f"{source}/k3ee-{stamp}.zip", "output": temp},
-                {"type": "extractFile", "file": temp, "input": "", "output": "sdmc:/"},
-                {"type": "deleteFile", "file": temp},
-            ],
+            "k3ee.3dsx": _steps(source, stamp, ""),
         }],
     }
+    entry = data["storeContent"][0]
     if cia:
-        temp = f"sdmc:/k3ee-uu-{stamp}-cia.zip"
-        installer = "sdmc:/" + cia_path(stamp)
-        data["storeContent"][0]["k3ee.cia"] = [
-            {"type": "downloadFile", "file": f"{source}/k3ee-{stamp}-cia.zip", "output": temp},
-            {"type": "extractFile", "file": temp, "input": "", "output": "sdmc:/"},
-            {"type": "deleteFile", "file": temp},
-            {"type": "installCia", "file": installer},
-            {"type": "deleteFile", "file": installer},
-        ]
+        entry["k3ee.cia"] = _steps(source, stamp, "-cia", install=True)
+    if split:
+        entry["info"]["description"] = "처음 설치는 k3ee, RC4부터는 빠른 업데이트. 광장 팩만 따로 받을 수도 있습니다."
+        entry["빠른 업데이트.3dsx"] = _steps(source, stamp, "-tool-3dsx")
+        if cia:
+            entry["빠른 업데이트.cia"] = _steps(source, stamp, "-tool-cia", install=True)
+        entry["광장 팩만"] = _steps(source, stamp, "-plaza")
     return data
+
+
+def _subset(archive: Path, dest: Path, members: set[str], sums: str) -> None:
+    """검사한 전체 ZIP에서만 가져온다. 각 분할 ZIP은 자신이 쓰는 파일만 검증한다."""
+    hashes = {}
+    with zipfile.ZipFile(archive) as src, zipfile.ZipFile(dest, "x", zipfile.ZIP_DEFLATED, compresslevel=9) as target:
+        for name in sorted(members):
+            data = src.read(name)
+            hashes[name] = hashlib.sha256(data).hexdigest()
+            target.writestr(name, data)
+        manifest = "".join(f"{digest} *{name}\r\n" for name, digest in hashes.items()).encode()
+        target.writestr(sums, manifest)
+    with zipfile.ZipFile(dest) as check:
+        if (check.read(sums) != manifest or len(check.namelist()) != len(hashes) + 1
+                or any(hashlib.sha256(check.read(name)).hexdigest() != digest for name, digest in hashes.items())):
+            raise BuildError(f"분할 ZIP 대조 실패: {dest.name}")
+
+
+def _split_archives(summary: dict, packs: set[str]) -> bool:
+    # 설치본의 팩을 검사할 수 없는 스토어이므로 RC4와 한 바이트라도 달라지면 전체 설치만 제공한다.
+    archive, stamp = summary["zip"], summary["build"]
+    baseline = json.loads((CONFIGS / "unistore-rc4-packs.json").read_text(encoding="utf-8"))
+    with zipfile.ZipFile(archive) as src:
+        current = {name: hashlib.sha256(src.read(name)).hexdigest() for name in packs}
+    if "cia_zip" in summary:
+        with zipfile.ZipFile(summary["cia_zip"]) as src:
+            if any(hashlib.sha256(src.read(name)).hexdigest() != digest for name, digest in current.items()):
+                raise BuildError("설치형과 일반 ZIP의 광장 팩이 다릅니다.")
+    if current != baseline:
+        return False
+    common = {GUIDE, NOTICES, "k3ee/LICENSE.txt"}
+    _subset(archive, archive.with_name(f"k3ee-{stamp}-tool-3dsx.zip"),
+            common | {"3ds/k3ee.3dsx"}, "k3ee/SHA256SUMS.txt")
+    if "cia_zip" in summary:
+        _subset(summary["cia_zip"], archive.with_name(f"k3ee-{stamp}-tool-cia.zip"),
+                common | {cia_path(stamp)}, "k3ee/SHA256SUMS-CIA.txt")
+    _subset(archive, archive.with_name(f"k3ee-{stamp}-plaza.zip"), packs, "k3ee/SHA256SUMS-plaza.txt")
+    return True
 
 
 def build_unistore(summary: dict, tool: Path, tag: str | None = None) -> Path:
@@ -91,6 +137,8 @@ def build_unistore(summary: dict, tool: Path, tag: str | None = None) -> Path:
         with zipfile.ZipFile(cia_zip) as zf:
             if sorted(zf.namelist()) != sorted(expected):
                 raise BuildError("UniStore 설치형 경로를 확인하십시오.")
+    if _split_archives(summary, packs):
+        data = store_data(summary["build"], tag, cia="cia_zip" in summary, split=True)
     # WSL이 종료 후에도 작업 폴더를 잡아 둘 수 있어 빌드 폴더를 그대로 쓴다.
     (tool / "icon.t3s").write_text("--atlas -f rgba -z auto\nicon.png\n", encoding="ascii", newline="\n")
     try:
