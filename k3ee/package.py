@@ -21,6 +21,7 @@
     l <지역 언어>                                          └ 그대로 쓸 수 있는 기존 Luma locale.txt의 값
     S -                                                      └ 시스템 모듈 IPS
     F <크기> <sha256> <경로>                                 └ 모듈 파일
+    J <크기> <sha256> <경로>                                 └ 앞선 F와 바이트가 같은 별도 설치 경로(본체 도구만)
     D <결과 크기> <결과 sha256> <경로>                       └ 설치된 SD 업데이트에서 만드는 RomFS 파일. 변경 팩은 deltas/<모듈>/<경로>.k3k
     G <조각> <크기> <sha256>                                 └ 코드 조각
     o <조각> <크기> <sha256>                                 └ 그 조각이 쓰는 바이트 전체(순정과 값이 같은 바이트 포함)를 담은
@@ -478,6 +479,7 @@ def build_package(out: Path, *, features_path: Path | None = None, stamp: str | 
     fragment_data: dict[str, dict[str, bytes]] = {}
     summary = {"modules": {}, "titles": [], "bytes": 0}
 
+    originals: dict[str, Path] = {}
     for name in module_names:
         module_dir = ROOT / "modules" / name
         meta = module_meta(module_dir)
@@ -529,10 +531,19 @@ def build_package(out: Path, *, features_path: Path | None = None, stamp: str | 
                     module_lines.append(f"D {len(data)} {_sha(data)} {rel}")
                     summary["bytes"] += len(pack)
                     continue
+                digest = _sha(data)
+                if tool:
+                    # 같은 패키지의 읽기 전용 원본만 공유한다. SD 경로와 소유권 기록은 각각 유지한다.
+                    if digest in originals:
+                        if originals[digest].read_bytes() != data:
+                            raise BuildError(f"{name}: 중복 판정한 파일의 내용이 다릅니다: {rel}")
+                        module_lines.append(f"J {len(data)} {digest} {rel}")
+                        continue
+                    originals[digest] = out / "files" / name / rel
                 target = out / "files" / name / rel
                 target.parent.mkdir(parents=True, exist_ok=True)
                 target.write_bytes(data)
-                module_lines.append(f"F {len(data)} {_sha(data)} {rel}")
+                module_lines.append(f"F {len(data)} {digest} {rel}")
                 summary["bytes"] += len(data)
             if deltas:
                 raise BuildError(f"{name}: 교체 파일이 없습니다: {sorted(deltas)}")

@@ -101,14 +101,14 @@ def test_tool_package_yields_the_model_and_leaves_out_the_cleanup_trigger(tool_p
     block = _module_block(tool_package, "badge-arcade-installed")
     assert f"x {DETECT} {StudioStamp.name}" in block
     assert f"h {SEAL}" in block
-    files = [line.split(" ", 3)[3] for line in block if line.startswith("F ")]
+    files = [line.split(" ", 3)[3] for line in block if line.startswith(("F ", "J "))]
     assert SEAL in files and "romfs/message/rom/USen/Center.sarc" in files
     assert BADGECADE_CLEANUP_TRIGGER.startswith("region_USA/") and "romfs/" + BADGECADE_CLEANUP_TRIGGER not in files
     release = (release_package / "index.txt").read_text(encoding="utf-8").splitlines()
     assert not any(line.startswith(("x ", "h ", "a ")) for line in release)
 
 
-def test_installed_intro_pictures_are_reachable_without_old_helpdesk_trigger(tool_package):
+def test_installed_intro_pictures_are_reachable_without_old_helpdesk_trigger(tool_files):
     from xml.etree import ElementTree
     from k3ee import sarc
     from k3ee.badge_pics import _talk_archive, _decode_talkpic
@@ -116,7 +116,7 @@ def test_installed_intro_pictures_are_reachable_without_old_helpdesk_trigger(too
     from k3ee.titles import lookup
 
     us = find_extracted(lookup("Nintendo Badge Arcade", "usa", "eshop-update"), 5136) / "romfs/region_USA"
-    region = tool_package / "files/badge-arcade-installed/romfs/region_USA"
+    region = tool_files / "badge-arcade-installed/romfs/region_USA"
     assert not (region / "talkpic/intro01.sarc.szs").exists()
     old = _talk_archive(us, "intro01")
     packed = (region / "talkpic/hallad.sarc.szs").read_bytes()

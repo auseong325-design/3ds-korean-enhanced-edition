@@ -160,7 +160,7 @@ def test_variant_table_matches_the_real_release(variant):
     assert apply_decisions(korean, entry["labels"], cfg["messages"]) == merge_messages(korean, theirs, originals, cfg["messages"])[0]
 
 
-def test_tool_package_carries_prebuilt_companion_files(tool_package, release_package):
+def test_tool_package_carries_prebuilt_companion_files(tool_package, release_package, tool_files):
     """본체 도구 패키지: 닌텐도 존 모듈에 SatellaZone 감지(x)와 바꿔 쓸 파일(a)이 있고, 파일은 이 프로젝트의 것만으로 만든다.
     판마다 문구 병합본, 입구 페이지 두 파일. C 관리 앱용 패키지에는 이 줄이 없다(그 앱은 모르는 줄을 거부한다)."""
     import hashlib
@@ -177,13 +177,13 @@ def test_tool_package_carries_prebuilt_companion_files(tool_package, release_pac
         block.append(line)
     assert f"x {cfg['detect']} SatellaZone" in block
     alts = [line.split(" ", 4) for line in block if line.startswith("a ")]
-    files = {line.split(" ", 3)[3]: line.split(" ")[2] for line in block if line.startswith("F ")}
+    files = {line.split(" ", 3)[3]: line.split(" ")[2] for line in block if line.startswith(("F ", "J "))}
     assert sorted((a[1], a[4]) for a in alts) == sorted(
         [("-", KO + "offline_mode.gif"), ("-", KO + "offline_mode.html")] + [(digest, MSG) for digest in cfg["variants"]])
     for _, _, size, digest, rel in alts:
         data = (tool_package / "alt" / "nintendo-zone" / digest).read_bytes()
         assert len(data) == int(size) and hashlib.sha256(data).hexdigest() == digest and rel in files
-    korean = (tool_package / "files" / "nintendo-zone" / MSG).read_bytes()
+    korean = (tool_files / "nintendo-zone" / MSG).read_bytes()
     for _, theirs, _, digest, rel in alts:
         if theirs != "-":
             want = apply_decisions(korean, cfg["variants"][theirs]["labels"], cfg["messages"])

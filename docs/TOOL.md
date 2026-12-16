@@ -290,7 +290,7 @@ romfs 진입 조각(`r` 줄)이 없는 앱에서는 파일만 있는 상태가 �
 
 이 도구가 설치하는 해외판 애플릿은 한국 본체에서 한국어 언어 파일이 없으면 **열리자마자 치명 오류**가 난다(미버스·NNID 설정의 `cave.msbt`: ANALYSIS 4절, 에뮬레이터에서 재현).
 도구는 설치한 소프트를 지우지 않으므로(사용자의 것을 건드리지 않는다), 기능을 끈 뒤에도 게임이나 다른 길로 그 애플릿이 불리면 멈출 수 있었다.
-- module.json `launch_files`(본체 도구 패키지 `g <경로>` 줄): 미버스 `cave.msbt`, NNID 설정 `cave.msbt`, 게시 애플릿 `message.msbt.lz`·`RI.mstl.lz`, microSD 관리 `message_KR_LZ.bin`·`Hud_KR.bcfnt`.
+- module.json `launch_files`(본체 도구 패키지 `g <경로>` 줄): 미버스 `cave.msbt`, NNID 설정 `cave.msbt`, 게시 애플릿 `message.msbt.lz`·`RI.mstl.lz`, microSD 관리 `message_KR_LZ.bin`·`Hud_KR.bcfnt`·`Hud_JP.bcfnt`(요일 추가).
   이 도구가 그 소프트를 설치하는 모듈에만 쓸 수 있다(패키지가 확인).
 - 끌 때(｢모두 끄기｣ 포함) 그 소프트가 설치돼 있으면 이 파일만 남긴다(｢남김: … 언어 파일 N개｣ 기록). 코드 패치와 글꼴 등 나머지는 뺀다.
   기능은 ｢꺼짐｣이고 까닭에 ｢…언어 파일만 남겨 두었습니다(코드 패치는 없습니다). 소프트를 지운 뒤 ｢모두 끄기｣를 하면 빠집니다｣를 보인다.

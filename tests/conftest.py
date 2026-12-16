@@ -9,6 +9,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import shutil
 from pathlib import Path
@@ -91,3 +92,26 @@ def tool_package(once) -> Path:
     _need_workspace()
     folder, _ = once("tool", lambda d: build_package(d / "pkg", stamp="test", tool=True))
     return folder / "pkg"
+
+
+@pytest.fixture(scope="session")
+def tool_files(once, tool_package) -> Path:
+    """색인에 명시한 모든 일반 파일을 SD에 설치될 경로별로 펼친다. D는 설치본이 필요하므로 별도 검사한다."""
+    def unpack(folder):
+        originals = {}
+        for line in (tool_package / "index.txt").read_text(encoding="utf-8").splitlines():
+            if line.startswith("M "):
+                module = line.split()[1]
+            if line.startswith(("F ", "J ")):
+                kind, size, sha, rel = line.split(" ", 3)
+                if kind == "F":
+                    originals[sha] = tool_package / "files" / module / rel
+                data = originals[sha].read_bytes()
+                assert len(data) == int(size) and hashlib.sha256(data).hexdigest() == sha
+                path = folder / module / rel
+                path.parent.mkdir(parents=True, exist_ok=True)
+                assert not path.exists()
+                path.write_bytes(data)
+
+    folder, _ = once("tool-files", unpack)
+    return folder

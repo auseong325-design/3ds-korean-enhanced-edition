@@ -806,7 +806,21 @@ def test_tool_package_adds_pins_and_forges_to_the_same_patches(rust_host, tool_p
     # 코드 조각 전체를 담은 code.bps(`b` 줄, T65): frags/<모듈>/code.bps, 색인의 해시와 같다
     # 조각이 쓰는 바이트 전체(`o` 줄, T66): frags/<모듈>/<조각>.span, 색인의 해시와 같다(내용 검사는 tests/test_spans.py)
     module, alts, bps, spans, deltas = None, set(), {}, {}, {}
+    originals = {}
+    shared = {}
     for line in tool:
+        if line.startswith(("F ", "J ")):
+            kind, size, sha, rel = line.split(" ", 3)
+            name = f"files/{module}/{rel}"
+            if kind == "F":
+                assert sha not in originals and ours[name] == sha
+                originals[sha] = name
+            else:
+                assert name not in ours and theirs[name] == sha
+                src = tool_package / originals[sha]
+                assert src.stat().st_size == int(size)
+                assert src.read_bytes() == (release_package / name).read_bytes()
+                shared[name] = sha
         if line.startswith("o "):
             spans[f"frags/{module}/{line.split(' ')[1]}.span"] = line.split(" ")[3]
         if line.startswith("M "):
@@ -829,9 +843,10 @@ def test_tool_package_adds_pins_and_forges_to_the_same_patches(rust_host, tool_p
     assert deltas and set(deltas) <= set(extra)
     icons = [name for name in extra if name not in alts and name not in bps and name not in spans and name not in deltas]
     assert all(name.startswith("icons/") for name in icons) and len(icons) <= 2     # 만들어 설치 줄의 아이콘뿐
-    assert {name: sha for name, sha in ours.items() if name not in extra} == {name: sha for name, sha in theirs.items() if name not in deltas.values()}
+    assert shared
+    assert {name: sha for name, sha in ours.items() if name not in extra} | shared == {name: sha for name, sha in theirs.items() if name not in deltas.values()}
     release = (release_package / "index.txt").read_text(encoding="utf-8").splitlines()
-    kept = lambda lines: ["F" + line[1:] if line.startswith("D ") else line for line in lines if line[:2] in ("T ", "M ", "F ", "D ", "G ", "I ", "E ", "P ", "R ", "U ", "v ")]  # noqa: E731
+    kept = lambda lines: ["F" + line[1:] if line.startswith(("D ", "J ")) else line for line in lines if line[:2] in ("T ", "M ", "F ", "J ", "D ", "G ", "I ", "E ", "P ", "R ", "U ", "v ")]  # noqa: E731
     assert kept(tool) == kept(release)
     assert any(line.startswith("t ") for line in tool) and any(line.startswith("c ") for line in tool)
     forges = [line.split(" ")[2] for line in tool if line.startswith("C ")]

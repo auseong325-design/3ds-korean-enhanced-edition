@@ -597,6 +597,34 @@ fn a_foreign_patch_written_over_ours_drops_only_our_conflicting_fragment() {
 }
 
 #[test]
+fn shared_romfs_data_keeps_separate_sd_paths_on_upgrade() {
+    let w = World::new();
+    w.title(Media::Nand, NNID, 3072);
+    let (mut tool, mut plat) = w.tool("old");
+    enable(&mut tool, &mut plat, "nnid").unwrap();
+    let path = join(&w.pkg, "index.txt");
+    let old = String::from_utf8(get(&path)).unwrap();
+    let line = format!("J {} {} romfs/extra.bin", FILE_A.len(), hex(&sha256(FILE_A)));
+    let upgrade = old.replace("romfs/sub/b.bin", &format!("romfs/sub/b.bin\n{line}"));
+    put(&path, upgrade.as_bytes());
+    let (mut tool, mut plat) = w.tool("new");
+    assert_eq!(status(&tool, "nnid"), Status::Partial);
+    assert_eq!(tool.repair(&mut plat, &Quiet).unwrap(), 0);
+    for name in ["romfs/a.bin", "romfs/extra.bin"] {
+        assert_eq!(get(&w.luma(NNID, name)), FILE_A);
+    }
+    let nnid = tool.pkg.find_feature("nnid").unwrap();
+    assert_eq!(tool.disable(nnid, &Quiet).unwrap(), 0);
+    assert!(!util::exists(&w.luma(NNID, "romfs/extra.bin")));
+    assert_eq!(get(&join(&w.pkg, "files/nnid-settings/romfs/a.bin")), FILE_A);
+    // 앞선 원본이 없는 참조와 길이가 다른 참조는 색인에서 거부한다.
+    for bad in [upgrade.replace("F ", "J "), upgrade.replace(&line, &format!("J 1 {} romfs/extra.bin", hex(&sha256(FILE_A))))] {
+        put(&path, bad.as_bytes());
+        assert!(Package::load(&w.pkg).is_err());
+    }
+}
+
+#[test]
 fn a_file_dropped_from_the_package_is_repaired_away() {
     // 새 묶음에서 빠진 파일(예: 배지 센터 설치본의 talkpic/intro01, T63 7번)이 SD에 남아 있으면 손볼 곳으로 보이고, 손보기가 지운다
     let w = World::new();

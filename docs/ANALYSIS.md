@@ -118,8 +118,9 @@ NNID 진입(`top_nnid`, `dlg_nnid_cup`), 국가 변경 경고(`dlg_region_00`), 
 ### microSD 관리(mcopy)
 
 타이틀 ID는 한국에서 이미 일본판(`0004001020023100`)으로 떨어지고 NS 변환 대상도 아니다. 차단은 위 C1~C4의 지역 비교뿐이다.
-한국판 msbt에 `dat_mcopy`, `dlg_no_app`은 번역돼 있다. 일본판 mcopy는 한국 본체에서 `message_KR_LZ.bin`과
-`font/Hud_KR.bcfnt`를 열려고 하는데 자기 RomFS에는 JP 것만 있으므로 **두 파일을 LayeredFS로 넣어야 한다.**
+한국판 msbt에 `dat_mcopy`, `dlg_no_app`은 번역돼 있다. 한국어 메시지와 `font/Hud_KR.bcfnt`를 제공해도
+날짜 표시에는 일본판 `font/Hud_JP.bcfnt`가 쓰이는 경우가 있다. 기존 두 경로를 유지하고 일본판 글꼴의
+문자 67개에 한국판 요일 7자를 더한다. [T100 비교 시험](TESTING.md#t100) 참고.
 일본판과 미국판 mcopy는 코드가 완전히 같다.
 
 ### 본체 설정 HOME 배너

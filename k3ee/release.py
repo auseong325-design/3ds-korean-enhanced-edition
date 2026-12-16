@@ -199,11 +199,16 @@ def select_packs(config: dict, pack_dir: Path) -> dict[PackKey, tuple[Path, Pack
 def _check_resources(package: Path, lines: list[str], artifact: bytes) -> None:
     module = ""
     files = {}
+    originals = set()
     for line in lines:
         if line.startswith("M "):
             module = line.split()[1]
-        elif line.startswith(("D ", "F ")):
+        elif line.startswith(("D ", "F ", "J ")):
             tag, size, sha, rel = line.split(" ", 3)
+            if tag == "F":
+                originals.add((size, sha))
+            if tag == "J" and (size, sha) not in originals:
+                raise BuildError(f"{module}: 공유할 원본이 없습니다: {rel}")
             files[module, rel] = (tag, int(size), sha)
     expected = {(name, f"romfs/{rel}") for name, meta in _modules().items() for rel in meta.get("romfs_delta", [])}
     if {key for key, (tag, _, _) in files.items() if tag == "D"} != expected:

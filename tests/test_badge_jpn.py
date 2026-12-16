@@ -44,8 +44,8 @@ def jp_romfs() -> Path:
 
 
 @pytest.fixture(scope="module")
-def built(tool_package, jp_romfs) -> Path:
-    root = tool_package / "files" / "badge-arcade-jpn" / "romfs"
+def built(tool_files, jp_romfs) -> Path:
+    root = tool_files / "badge-arcade-jpn" / "romfs"
     if not root.is_dir():
         pytest.skip("패키지에 일본판 배지 뽑기 센터가 없다")
     return root
@@ -118,8 +118,7 @@ def test_posts_are_signed_by_staff_in_korean(built, jp_romfs):
         assert files["Mii.Etc1_a4"] == sarc.read(path.read_bytes())["Mii.Etc1_a4"]
 
 
-def test_hall_poster_is_shipped_for_both_versions(tool_package):
-    folder = tool_package
+def test_hall_poster_is_shipped_for_both_versions(tool_files):
     for module in ("badge-arcade-jpn", "badge-arcade-installed"):
-        path = folder / "files" / module / "romfs" / "region_common" / "model" / "PtOb.bch.szs"
+        path = tool_files / module / "romfs" / "region_common" / "model" / "PtOb.bch.szs"
         assert path.is_file(), module

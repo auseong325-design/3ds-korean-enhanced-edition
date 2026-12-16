@@ -16,7 +16,7 @@ LAUNCH_FILES = {
     "olv": ["romfs/message/KR_Hangeul/cave.msbt"],
     "nnid-settings": ["romfs/message/KR_Hangeul/cave.msbt"],
     "solv3": ["romfs/message/KR_Hangeul/message.msbt.lz", "romfs/message/KR_Hangeul/RI.mstl.lz"],
-    "mcopy": ["romfs/message_KR_LZ.bin", "romfs/font/Hud_KR.bcfnt"],
+    "mcopy": ["romfs/message_KR_LZ.bin", "romfs/font/Hud_KR.bcfnt", "romfs/font/Hud_JP.bcfnt"],
 }
 # 코드가 새 파일을 읽지만 없을 때 순정 동작으로 돌아가는 모듈(그 까닭)
 FALLS_BACK = {
@@ -51,7 +51,7 @@ def test_tool_package_marks_code_that_reads_our_files_and_files_installed_applet
     kept = {name: [line[2:] for line in block if line.startswith("g ")] for name, block in blocks.items()}
     assert {name: paths for name, paths in kept.items() if paths} == LAUNCH_FILES
     for name, paths in LAUNCH_FILES.items():
-        shipped = {line.split(" ")[3] for line in blocks[name] if line.startswith("F ")}
+        shipped = {line.split(" ")[3] for line in blocks[name] if line.startswith(("F ", "J "))}
         assert set(paths) <= shipped, name
         assert not any(line.startswith("r ") for line in blocks[name]), name
 
@@ -72,7 +72,7 @@ def test_every_module_whose_code_reads_a_new_file_says_so(tool_package):
             stock = find_extracted(meta["title_id"], meta["version"]) / "romfs"
         except BuildError:
             stock = None
-        shipped = [line.split(" ")[3] for line in block if line.startswith("F ") and line.split(" ")[3].startswith("romfs/")]
+        shipped = [line.split(" ")[3] for line in block if line.startswith(("F ", "J ")) and line.split(" ")[3].startswith("romfs/")]
         new = [Path(rel[len("romfs/"):]) for rel in shipped if stock is None or not (stock / rel[len("romfs/"):]).exists()]
         if any(path.name in text or path.stem in text for path in new):
             found.add(name)

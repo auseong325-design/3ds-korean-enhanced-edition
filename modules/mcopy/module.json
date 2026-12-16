@@ -1,6 +1,6 @@
 {
   "name": "mcopy",
-  "summary": "microSD 관리(New 3DS 전용, 일본판 타이틀을 원본 그대로 설치): 한국 본체에서 찾는 message_KR_LZ.bin과 font/Hud_KR.bcfnt 제공. 본체 설정의 진입 차단 해제는 modules/mset에 있다",
+  "summary": "microSD 관리(New 3DS 전용, 일본판 타이틀을 원본 그대로 설치): 한국어 메시지와 상태 표시줄 글꼴 제공. 본체 설정의 진입 차단 해제는 modules/mset에 있다",
   "status": "실기 확인(2026-11-26): 실행·한국어·PC 접속 화면",
   "title_id": "0004001020023100",
   "luma_title_id": "0004001000023100",
@@ -11,8 +11,10 @@
   ],
   "launch_files": [
     "message_KR_LZ.bin",
-    "font/Hud_KR.bcfnt"
+    "font/Hud_KR.bcfnt",
+    "font/Hud_JP.bcfnt"
   ],
+  "generated": [{"builder": "k3ee.mcopy:romfs_files"}],
   "files": [
     {
       "file": "font/Hud_KR.bcfnt",
