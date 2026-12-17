@@ -88,6 +88,7 @@ pub struct Progress {
     estimate: Mutex<crate::core::util::Estimate>,
     /// 화면에 그릴 것이 바뀔 때마다 오른다
     pub version: AtomicU32,
+    pub severity: AtomicU32,
     pub cancel: AtomicBool,
     pub finished: AtomicBool,
     pub texts: Mutex<Texts>,
@@ -163,6 +164,7 @@ impl Progress {
 
 impl Report for Progress {
     fn log(&self, line: &str) {
+        self.severity.fetch_max(crate::core::log_severity(line), Ordering::Relaxed);
         if let Ok(mut texts) = self.texts.lock() {
             if let Some(file) = texts.file.as_mut() {
                 let _ = writeln!(file, "{line}");

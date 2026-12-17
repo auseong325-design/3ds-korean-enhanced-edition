@@ -29,6 +29,7 @@ void ks_icon_draw(int slot, float x, float y);
 int ks_main_loop(void);
 u32 ks_scan_keys(u32 *held);
 void ks_wait_vblank(void);
+int ks_notify(int result, int flags);
 void ks_allow_sleep(int allow);
 u64 ks_time_ms(void);
 void ks_sleep_ms(u32 ms);

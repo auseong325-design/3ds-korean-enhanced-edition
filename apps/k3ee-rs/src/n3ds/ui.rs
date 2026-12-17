@@ -30,6 +30,7 @@ enum Action {
     RemoveAll,
     Backups,
     Info,
+    Alerts,
 }
 
 #[derive(Clone, Copy)]
@@ -57,7 +58,7 @@ fn list_rows(tool: &Tool) -> Vec<Row> {
 }
 
 /// (동작, 이름, 아이콘, 설명)
-const ACTIONS: [(Action, &str, &str, &str); 5] = [
+const ACTIONS: [(Action, &str, &str, &str); 6] = [
     (
         Action::Batch,
         "여러 기능 한꺼번에 켜기",
@@ -88,7 +89,23 @@ const ACTIONS: [(Action, &str, &str, &str); 5] = [
         "environment",
         "기종·지역·펌웨어·Luma3DS 설정과 함께 쓰는 다른 프로젝트의 파일을 보여 줍니다. 그 화면에서 \u{E003}를 누르면 실기 점검 보고서를, \u{E002}를 누르면 온라인 접속 진단 보고서를 SD에 만듭니다(읽기만 함).",
     ),
+    (
+        Action::Alerts,
+        "알림 설정",
+        "environment",
+        "본체를 닫은 채 작업이 끝나면 알림 LED와 소리로 알려 줍니다. 두 알림을 따로 켜거나 끌 수 있습니다.",
+    ),
 ];
+
+const ALERT_PATH: &str = "sdmc:/k3ee/alerts.txt";
+
+fn alerts() -> u8 {
+    match util::read_file(ALERT_PATH, 8).as_deref() {
+        Ok([n @ b'0'..=b'3', ..]) => n - b'0',
+        _ if !util::exists(ALERT_PATH) => 3,
+        _ => 0,
+    }
+}
 
 /// 시험용 빌드(`K3EE_TEST_PANIC`을 주고 빌드)에서만 오류 화면을 일부러 띄운다: 목록에서 SELECT는 주 스레드,
 /// L을 누른 채 시작한 작업은 작업 스레드에서 멈춘다. 보통 빌드에는 없다.
@@ -755,6 +772,10 @@ impl App {
     // ── 대화 창(아래 화면) ──────────────────────────────────────────────
     /// 고르기 창. `options`가 비면 알림(Ⓐ 확인). Ⓑ나 종료 요청은 None. 글이 길면 ←→로 넘긴다.
     fn dialog(&mut self, title: &str, body: &str, options: &[&str], color: u32) -> Option<usize> {
+        self.dialog_from(title, body, options, color, 0, "취소")
+    }
+
+    fn dialog_from(&mut self, title: &str, body: &str, options: &[&str], color: u32, initial: usize, back: &str) -> Option<usize> {
         let count = options.len();
         let pitch = match count { 1..=3 => 30.0, 4..=5 => 23.0, _ => 17.0 };
         let limit = 219.0 - count as f32 * pitch;
@@ -762,7 +783,7 @@ impl App {
         let lines = self.gfx.layout(body, 304.0, 0.43);
         let per_page = (((limit - 30.0) / step) as usize).max(1);
         let pages = lines.len().div_ceil(per_page).max(1);
-        let (mut choice, mut page) = (0usize, 0usize);
+        let (mut choice, mut page) = (initial, 0usize);
         self.touch();
         while self.input.alive() {
             let (down, _) = self.input.scan();
@@ -820,7 +841,7 @@ impl App {
                 let left = (160.0 - g.width(option, 0.45) * 0.5).round().max(30.0);
                 g.text(left, text_y, 0.45, INK, option);
             }
-            let mut footer = if count > 0 { format!("{BTN_A} 선택   {BTN_B} 취소") } else { format!("{BTN_A} 확인") };
+            let mut footer = if count > 0 { format!("{BTN_A} 선택   {BTN_B} {back}") } else { format!("{BTN_A} 확인") };
             if pages > 1 {
                 footer.push_str(&format!("   ←→ 글 넘기기({}/{pages})", page + 1));
             }
@@ -853,7 +874,7 @@ impl App {
         let rows = ((236.0 - 30.0) / row) as usize;
         let mut shown: Vec<(&str, u32)> = Vec::new();
         'fill: for line in logs.iter().rev() {
-            let color = if line.starts_with("충돌") || line.starts_with("실패") { ORANGE } else { INK };
+            let color = match crate::core::log_severity(line) { 3 => RED, 2 => ORANGE, _ => INK };
             for &(start, end) in gfx.layout(line, 380.0, 0.42).iter().rev() {
                 if shown.len() >= rows {
                     break 'fill;
@@ -865,6 +886,7 @@ impl App {
             gfx.text(10.0, 30.0 + n as f32 * row, 0.42, *color, text);
         }
         gfx.scene(true, PAPER_BOTTOM);
+        gfx.work_panel();
         let (done, total, step_at) = progress.numbers();
         let elapsed = now_ms().saturating_sub(step_at);
         if let Some(text) = finished {
@@ -892,8 +914,8 @@ impl App {
                 gfx.text(20.0, 138.0, 0.42, DIM, &line);
             } else {
                 // 양을 알 수 없는 단계: 오가는 토막으로 살아 있음을 보인다
-                let phase = (now_ms() / 16 % 480) as f32;
-                let x = if phase < 240.0 { phase } else { 480.0 - phase };
+                let phase = (now_ms() % 2600) as f32 * std::f32::consts::TAU / 2600.0;
+                let x = 120.0 * (1.0 - phase.cos());
                 gfx.meter(20.0 + x, 40.0, false);
                 gfx.text(20.0, 120.0, 0.42, DIM, &format!("{} 지남", clock(elapsed)));
             }
@@ -905,6 +927,7 @@ impl App {
     /// 작업을 작업 스레드에서 돌리고 진행 화면을 보여 준다. 충돌 수를 돌려준다(실패·멈춤은 None).
     fn run_op(&mut self, title: &str, close: Close, changes: bool, job: impl FnOnce(&mut Tool, &mut N3dsPlat, &dyn Report) -> Res<u32>) -> Option<u32> {
         let progress = Progress::start(title);
+        let notify = if close == Close::Ask { alerts() } else { 0 };
         let started = now_ms();
         // SAFETY: 슬립·HOME 허용 여부를 바꿀 뿐이다
         unsafe { super::ffi::ks_allow_sleep(0) };
@@ -940,9 +963,21 @@ impl App {
                 },
             )
         };
+        let took = format!("걸린 시간 {}", clock(now_ms().saturating_sub(started)));
+        let outcome = crate::core::completion(&result, progress.severity.load(Ordering::Relaxed));
+        if notify != 0 && outcome != 0 {
+            // SAFETY: 작업 스레드가 끝났고, 잠자기를 다시 허용하기 전에 덮개 상태를 확인한다.
+            let failed = unsafe { super::ffi::ks_notify(outcome, notify.into()) };
+            if failed != 0 {
+                progress.note(match failed {
+                    1 => "알림 LED를 사용할 수 없습니다.",
+                    2 => "완료 소리를 재생할 수 없습니다.",
+                    _ => "알림 LED와 완료 소리를 사용할 수 없습니다.",
+                });
+            }
+        }
         // SAFETY: 위에서 막은 것을 되돌린다
         unsafe { super::ffi::ks_allow_sleep(1) };
-        let took = format!("걸린 시간 {}", clock(now_ms().saturating_sub(started)));
         progress.note(&took);
         self.changed |= changes;
         self.info.sd_free = crate::plat::Plat::free_space(&mut self.plat, Media::Sd);
@@ -1162,6 +1197,24 @@ impl App {
         let body = "쓸 지역판을 고르십시오. 그 CIA 파일이 SD 카드의 cias 폴더(또는 맨 위)에 있으면 내용을 확인한 뒤 설치합니다. 닌텐도 서버에서 받을 수 있는 시스템 소프트는 다음 화면에서 받을지 묻습니다.";
         if let Some(choice) = self.dialog(&label, body, &options, INK).filter(|&c| c < members.len()) {
             self.manage_feature(members[choice]);
+        }
+    }
+
+    fn alert_settings(&mut self) {
+        let body = "본체를 닫은 상태에서 작업이 끝날 때만 알려 줍니다.\n녹색은 완료, 노란색은 충돌·주의, 빨간색은 오류입니다. 설정은 바로 저장됩니다.\n소리는 본체 음량을 따릅니다.";
+        let mut flags = alerts();
+        let mut choice = 0;
+        loop {
+            let state = |bit: u8| if flags & bit != 0 { "켜짐" } else { "꺼짐" };
+            let led = format!("알림 LED    {}", state(1));
+            let sound = format!("완료 소리    {}", state(2));
+            let Some(i @ 0..=1) = self.dialog_from("알림 설정", body, &[&led, &sound, "닫기"], INK, choice, "닫기") else { break };
+            choice = i;
+            flags ^= 1 << i;
+            if let Err(e) = util::write_file(ALERT_PATH, &[b'0' + flags, b'\n']) {
+                self.message("알림 설정을 저장할 수 없습니다", e.text(), RED);
+                break;
+            }
         }
     }
 
@@ -2002,6 +2055,7 @@ impl App {
                     }
                     Row::Action(Action::Backups) => self.manage_backups(),
                     Row::Action(Action::Info) => self.show_info(),
+                    Row::Action(Action::Alerts) => self.alert_settings(),
                 }
                 continue;
             }

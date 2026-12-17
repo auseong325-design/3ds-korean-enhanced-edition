@@ -190,6 +190,76 @@ void ks_sleep_ms(u32 ms)
 // ── 본체 ────────────────────────────────────────────────────────────────
 static bool g_am, g_ptmu, g_cfgu;
 
+// 32단계 두 번의 빛. 마지막 단계는 꺼짐으로 유지해 덮개를 다시 열 필요가 없다.
+static bool notify_light(int result)
+{
+    Handle handle;
+    if (R_FAILED(srvGetServiceHandle(&handle, "ptm:sysm")))
+        return false;
+    u32 *cmd = getThreadCommandBuffer();
+    cmd[0] = IPC_MakeHeader(0x801, 25, 0);
+    cmd[1] = 32 | (32 << 8) | (0xff << 16);
+    u8 *rgb = (u8 *)&cmd[2];
+    for (int i = 0; i < 32; ++i) {
+        int t = i % 16;
+        int v = t < 3 ? 80 * (t + 1) : t < 8 ? 240 : (15 - t) * 30;
+        rgb[i] = result == 1 ? 0 : v;
+        rgb[32 + i] = result == 3 ? 0 : result == 2 ? v * 3 / 4 : v;
+        rgb[64 + i] = 0;
+    }
+    bool ok = R_SUCCEEDED(svcSendSyncRequest(handle)) && R_SUCCEEDED((Result)cmd[1]);
+    svcCloseHandle(handle);
+    return ok;
+}
+
+// DSP 펌웨어 파일 없이 두 음을 한 번 재생한다. 본체 음량은 바꾸지 않는다.
+static bool notify_sound(int result)
+{
+    if (R_FAILED(csndInit()))
+        return false;
+    enum { RATE = 16000, NOTE = 2560, COUNT = NOTE * 2 };
+    s16 *pcm = linearAlloc(COUNT * sizeof(s16));
+    u32 available = csndChannels & 0xffffff00u;
+    bool ok = false;
+    if (pcm && available) {
+        int channel = __builtin_ctz(available);
+        for (int i = 0; i < COUNT; ++i) {
+            int t = i % NOTE;
+            int hz = i < NOTE ? 660 : result == 1 ? 990 : result == 2 ? 660 : 440;
+            int phase = (t * hz * 256 / RATE) & 255;
+            int wave = 64 - abs(phase - 128);
+            int envelope = t < 80 ? t : (NOTE - t) * 80 / (NOTE - 80);
+            pcm[i] = wave * envelope * 3;
+        }
+        const u32 size = COUNT * sizeof(s16);
+        u8 open = 1;
+        if (R_SUCCEEDED(GSPGPU_FlushDataCache(pcm, size)) &&
+            R_SUCCEEDED(PTMU_GetShellState(&open)) && !open &&
+            R_SUCCEEDED(csndPlaySound(channel, SOUND_FORMAT_16BIT | SOUND_ONE_SHOT, RATE, 0.65f, 0.0f, pcm, pcm, size))) {
+            svcSleepThread(350000000);
+            CSND_SetPlayStateR(channel, 0);
+            ok = R_SUCCEEDED(csndExecCmds(true));
+        }
+    }
+    csndExit();
+    if (pcm)
+        linearFree(pcm);
+    return ok;
+}
+
+int ks_notify(int result, int flags)
+{
+    u8 open = 1;
+    if (!flags || !g_ptmu || R_FAILED(PTMU_GetShellState(&open)) || open)
+        return 0;
+    int failed = 0;
+    if ((flags & 1) && !notify_light(result))
+        failed |= 1;
+    if ((flags & 2) && !notify_sound(result))
+        failed |= 2;
+    return failed;
+}
+
 void ks_sys_init(KsInfo *out)
 {
     memset(out, 0, sizeof(*out));

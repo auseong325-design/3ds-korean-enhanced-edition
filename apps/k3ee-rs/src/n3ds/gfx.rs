@@ -208,9 +208,12 @@ impl Gfx {
         let (a, b) = if selected {
             (self.pair(0xffffff, 0x39565e), self.pair(0xd8fbf5, 0x203c42))
         } else {
-            (self.pair(0xffffff, 0x414b57), self.pair(0xe9edef, 0x29313c))
+            (self.pair(0xffffff, 0x414b57), self.pair(0xe1e8eb, 0x252e39))
         };
         self.panel(x + 1.0, y + 1.0, 0.22, w - 2.0, h - 2.0, 7, a, b);
+        // 위쪽 반사광과 아래쪽 얇은 턱. 작은 대화창 버튼에서도 글자 영역은 유지한다.
+        self.grad(x + 3.0, y + 3.0, 0.23, w - 6.0, h * 0.38, self.pair(0xffffff, 0x8298aa) & 0x24ffffff, 0x00ffffff);
+        self.rect(x + 7.0, y + h - 3.0, 0.24, w - 14.0, 1.0, 0x24ffffff);
         self.rect(x + 7.0, y + 1.0, 0.25, w - 14.0, 1.0, self.pair(0xffffff, 0x63717c));
         self.rect(x + 7.0, y + h - 2.0, 0.25, w - 14.0, 1.0, self.pair(0xd2dbde, 0x18232d));
         if selected {
@@ -263,16 +266,43 @@ impl Gfx {
         self.text(x - w + 4.0, y, 0.34, WHITE, "표시");
     }
 
+    pub fn work_panel(&self) {
+        self.panel(8.0, 47.0, 0.10, 304.0, 126.0, 12, 0x18000000, 0x29000000);
+        self.panel(8.0, 45.0, 0.11, 304.0, 126.0, 12, self.pair(0xc4cfd6, 0x586573), self.pair(0xb0bdc5, 0x0a1017));
+        self.panel(9.0, 46.0, 0.12, 302.0, 124.0, 11, self.pair(0xffffff, 0x374350), self.pair(0xeaf0f3, 0x212b35));
+        self.rect(21.0, 46.0, 0.13, 278.0, 1.0, 0x38ffffff);
+    }
+
     pub fn meter(&self, x: f32, w: f32, track: bool) {
-        let (a, b) = if track {
-            (self.pair(0x9eacb1, 0x091017), self.pair(0xd8e1e4, 0x3e4951))
-        } else {
-            (rgb(124, 242, 130), rgb(1, 169, 105))
-        };
-        if w > 0.0 {
-            self.panel(x, 96.0, if track { 0.30 } else { 0.40 }, w, 18.0, 8, a, b);
+        // 각 줄의 폭을 원호로 잘라 끝까지 같은 명암이 이어지게 한다.
+        let width = w.round();
+        if width < 1.0 { return; }
+        if track {
+            self.panel(x - 2.0, 95.0, 0.27, width + 4.0, 22.0, 11,
+                self.pair(0x99a9b5, 0x080f16), self.pair(0xffffff, 0x51606c));
+            self.panel(x - 1.0, 96.0, 0.28, width + 2.0, 19.0, 9,
+                self.pair(0x8699a6, 0x070e14), self.pair(0xb6c6ce, 0x131d26));
+        }
+        const LIGHT: [u32; 16] = [
+            0x9caeb9,0xb4c4ce,0xc2d0d9,0xcedae1,0xd4dfe6,0xd8e3e9,0xdce6ec,0xdfe9ef,
+            0xe2ebf0,0xe4edf2,0xe6eff4,0xe7f0f5,0xe7f0f5,0xe5eef3,0xe0e9ee,0xd4e0e7,
+        ];
+        const DARK: [u32; 16] = [
+            0x070c11,0x0c1219,0x101820,0x121c24,0x141f28,0x15212b,0x16232e,0x182530,
+            0x192732,0x1b2934,0x1d2b36,0x1f2d38,0x212f3b,0x23313d,0x243340,0x283845,
+        ];
+        const AQUA: [u32; 16] = [
+            0x009495,0x91fff1,0x67f5e3,0x48ead8,0x35e0d0,0x27d9cb,0x1dd1c6,0x12c8bf,
+            0x08bdb8,0x05b6b4,0x04afaf,0x04a9ab,0x05a5a9,0x09a5aa,0x11b1b2,0x00878e,
+        ];
+        for i in 0..16 {
+            let dy = i as f32 - 7.5;
+            let inset = (8.0 - (64.0 - dy * dy).sqrt()).round().min((width - 1.0) * 0.5);
+            let color = if track { self.pair(LIGHT[i], DARK[i]) } else { self.pair(AQUA[i], AQUA[i]) };
+            self.rect(x.round() + inset, 97.0 + i as f32, if track { 0.30 } else { 0.40 }, width - 2.0 * inset, 1.0, color);
         }
     }
+
     pub fn rect(&self, x: f32, y: f32, z: f32, w: f32, h: f32, color: u32) {
         // SAFETY: 스칼라 인자만 넘긴다
         unsafe { ffi::ks_rect(x, y, z, w, h, color) }

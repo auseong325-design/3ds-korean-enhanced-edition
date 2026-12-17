@@ -47,7 +47,16 @@ def build_installed(tool: Path, version: int) -> Path:
                   "-rsf", str(RSF), "-target", "t", "-elf", str((tool / "k3ee.elf").resolve()),
                   "-icon", str((tool / "k3ee.smdh").resolve()), "-logo", "start.bin", "-banner", "banner.bnr",
                   f"-DUNIQUE_ID={uid:#07x}", f"-DROMFS={(tool / 'romfs').resolve()}"], work)
-        data = ctr.normalize_cia((work / "app.cia").read_bytes())
+        # ELF로 만든 자체 앱에서 makerom은 -ver의 하위 4비트만 남긴다.
+        # 서명을 비우기 전에 자체 티켓과 TMD 양쪽에 전체 버전을 기록한다.
+        raw = bytearray((work / "app.cia").read_bytes())
+        sections = ctr.cia_sections(raw)
+        for section, offset in (("ticket", 0x1E6), ("tmd", 0x1DC)):
+            start, length = sections[section]
+            if length < offset + 2 or raw[start:start+4] != b"\x00\x01\x00\x04":
+                raise ValueError("설치형 버전 필드 형식이 다릅니다.")
+            raw[start + offset:start + offset + 2] = version.to_bytes(2, "big")
+        data = ctr.normalize_cia(bytes(raw))
         check = ctr.read_cia(data)
         if check["problems"] or check["title_id"] != tid or check["version"] != version or len(check["chunks"]) != 1:
             raise ValueError(f"CIA 되읽기 실패 {check['problems']}")
@@ -73,7 +82,7 @@ def build_installed(tool: Path, version: int) -> Path:
         if tree(contents["romfs"]) != tree(tool / "romfs"):
             raise ValueError("설치형의 패치 자료가 다릅니다.")
         info = ctr.ctrtool_info(cxi)
-        services = {"APT:U", "cfg:u", "fs:USER", "gsp::Gpu", "hid:USER", "ptm:u", "am:net", "am:app",
+        services = {"APT:U", "cfg:u", "fs:USER", "gsp::Gpu", "hid:USER", "ptm:u", "ptm:sysm", "csnd:SND", "am:net", "am:app",
                     "am:u", "ac:u", "soc:U", "ssl:C", "frd:u", "act:u"}
         if not services.issubset(ctr.services(info)):
             raise ValueError("필수 서비스가 없습니다.")

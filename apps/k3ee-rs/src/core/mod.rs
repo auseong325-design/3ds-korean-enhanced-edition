@@ -31,6 +31,34 @@ pub enum Fail {
     Cancelled,
 }
 
+pub fn log_severity(line: &str) -> u32 {
+    if line.starts_with("실패") { 3 }
+    else if line.starts_with("충돌") || line.starts_with("경고") { 2 }
+    else { 0 }
+}
+
+/// 덮개를 닫고 마친 작업의 알림. 0 무음, 1 완료, 2 주의, 3 오류.
+pub fn completion(result: &Res<u32>, severity: u32) -> i32 {
+    match result {
+        Err(Fail::Cancelled) => 0,
+        Err(Fail::Msg(_)) => 3,
+        Ok(_) if severity == 3 => 3,
+        Ok(0) if severity == 0 => 1,
+        Ok(_) => 2,
+    }
+}
+
+#[test]
+fn completion_priority() {
+    assert_eq!(completion(&Ok(0), 0), 1);
+    assert_eq!(completion(&Ok(2), 0), 2);
+    assert_eq!(completion(&Ok(0), log_severity("경고: 확인")), 2);
+    assert_eq!(completion(&Ok(0), log_severity("충돌: 그대로 둠")), 2);
+    assert_eq!(completion(&Ok(1), log_severity("실패: 읽기")), 3);
+    assert_eq!(completion(&Err(Fail::Msg("실패".into())), 2), 3);
+    assert_eq!(completion(&Err(Fail::Cancelled), 2), 0);
+}
+
 impl Fail {
     pub fn text(&self) -> &str {
         match self {

@@ -99,6 +99,7 @@ extern "C" {
     pub fn ks_main_loop() -> c_int;
     pub fn ks_scan_keys(held: *mut u32) -> u32;
     pub fn ks_wait_vblank();
+    pub fn ks_notify(result: c_int, flags: c_int) -> c_int;
     pub fn ks_allow_sleep(allow: c_int);
     pub fn ks_time_ms() -> u64;
     pub fn ks_sleep_ms(ms: u32);
