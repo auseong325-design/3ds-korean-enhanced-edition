@@ -1,6 +1,6 @@
 """K3EE 설치형 HOME 배너. 자체 메시·색상표·한글 활자·두 음을 CBMD로 기록한다.
 
-CGFX 5의 단일 재질, 단일 본, 위치·UV 인터리브 형식. 리소스를 읽거나
+CGFX 5의 단일 재질, 두 본, 위치·UV 인터리브 형식. 리소스를 읽거나
 기존 배너에 덧씌우지 않고 빈 버퍼에서 각 레코드와 상대 포인터를 만든다.
 """
 from __future__ import annotations
@@ -21,12 +21,27 @@ def _align(n: int, unit: int = 128) -> int:
     return (n + unit - 1) // unit * unit
 
 
-def _cgfx(vertices: bytes, indices: bytes, pixels: bytes) -> bytes:
-    """기본 셰이더가 텍스처 한 장을 읽는 정적 모델. 좌표계는 +Y 위, +Z 앞."""
+def _cgfx(vertices: bytes, indices: bytes, pixels: bytes, split: int) -> bytes:
+    """기본 셰이더가 텍스처 한 장을 읽는 입체 모델. 좌표계는 +Y 위, +Z 앞."""
     model, mat_dict, mesh = 0xEC, 0x1D8, 0x204
     mat, shape = mesh + 0x80, mesh + 0x510
     skeleton, tex = shape + 0x18C, shape + 0x2C4
-    buf = bytearray(tex + 0x5C)
+    parts = tex + 0x5C
+    tile = parts + 8
+    bones = tile + 0x60
+    root = bones + 60
+    child = root + 224
+    groups = child + 224
+    group = groups + 44
+    members = group + 40
+    channels = members + 60
+    animations = channels + 96
+    anim = animations + 44
+    track = anim + 84
+    curve = track + 60
+    # 프레임, X축 각도. 각 키의 기울기를 0으로 두어 정지 구간과 부드럽게 잇는다.
+    keys = [(0, 0), (12, 0), (26, 1.6), (46, -1.2), (62, 0), (135, 0)]
+    buf = bytearray(curve + 44 + 12 * len(keys))
 
     def words(at, *values):
         struct.pack_into("<" + "I" * len(values), buf, at, *(v & 0xFFFFFFFF for v in values))
@@ -52,6 +67,17 @@ def _cgfx(vertices: bytes, indices: bytes, pixels: bytes) -> bytes:
         words(at + 28, bit, 1 << 16)
         string(at + 36, name)
         link(at + 40, target)
+
+    def pair(at, first, second):
+        # 두 본의 Patricia 트리. 더 긴 이름의 최상위 비트로 분기한다.
+        buf[at:at + 4] = b"DICT"
+        words(at + 4, 60, 2, -1, 2)
+        for i, (name, target) in enumerate([("K3EE", first), ("Tile1", second)], 1):
+            node = at + 12 + 16 * i
+            bit = (len(name) - 1) * 8 + ord(name[-1]).bit_length() - 1
+            words(node, bit, (i << 16) | (i - 1))
+            string(node + 8, name)
+            link(node + 12, target)
 
     def record(at, flags, magic, rev, name):
         words(at, flags)
@@ -119,13 +145,17 @@ def _cgfx(vertices: bytes, indices: bytes, pixels: bytes) -> bytes:
               0x804F0000 | reg, 0, 0x10001 if not i else 0, 0xFF000000)
     words(frag + 0xD4, 0x10, 0xF0104, 0xFF000000, 0xF00FD, 0, 0x200E0, 0x400, 0x201C3)
 
-    # 하나의 삼각형 목록. 인덱스는 unsigned short, 정점은 x y z u v.
+    # 글자와 타일이 정점 버퍼를 공유하되 각각 다른 본을 쓴다. 인덱스는 unsigned short, 정점은 x y z u v.
     record(shape, 0x10000001, b"SOBJ", 0, "K3EE")
     words(shape + 0x1C, 0x30)
-    words(shape + 0x2C, 1, 0x14, 0, 1, 12, 0, 0x48, 0xA4, 0x80000000)
+    words(shape + 0x2C, 2, 0, 0, 1, 12, 0, 0x48, 0xA4, 0x80000000)
     floats(shape + 0x5C, 1, 0, 0, 0, 1, 0, 0, 0, 1, 40, 24, 10)
     words(shape + 0x8C, 1, 16, 0, 1, 8, 0, 4, 1, 12, 1, 8, 8, 0)
-    words(shape + 0xC0, 0x1403, 0x100, len(indices))
+    link(shape + 0x30, parts)
+    link(parts, shape + 0x8C)
+    link(parts + 4, tile)
+    words(shape + 0xC0, 0x1403, 0x100, len(indices) - split)
+    words(tile, 1, 16, 0, 1, 8, 1, 4, 1, 12, 1, 8, 8, 0, 0x1403, 0x100, split)
     words(shape + 0xEC, 0x40000002, 21, 2, 0, 0, len(vertices))
     words(shape + 0x110, 20, 2, 4, 8, 0x38)
     for pos, usage, n, offset in [(shape + 0x124, 0, 3, 0), (shape + 0x158, 4, 2, 12)]:
@@ -133,14 +163,57 @@ def _cgfx(vertices: bytes, indices: bytes, pixels: bytes) -> bytes:
         words(pos + 36, 0x1406, n, 0x3F800000, offset)
 
     record(skeleton, 0x02000000, b"SOBJ", 0, "K3EE")
-    words(skeleton + 24, 1, 16, 56, 0, 2)
-    bone = skeleton + 0x58
-    dictionary(skeleton + 0x2C, "K3EE", bone)
-    string(bone, "K3EE")
-    words(bone + 4, 0x1DC, 0, -1)
-    floats(bone + 32, 1, 1, 1)
-    floats(bone + 68, *identity, *identity, *identity)
-    words(bone + 212, 5)
+    words(skeleton + 24, 2, 0, 0, 0, 2)
+    link(skeleton + 28, bones)
+    link(skeleton + 32, root)
+    pair(bones, root, child)
+    for i, (bone, name) in enumerate([(root, "K3EE"), (child, "Tile1")]):
+        string(bone, name)
+        words(bone + 4, 0x1DA if i else 0x1DF, i, i - 1)
+        floats(bone + 32, 1, 1, 1)
+        floats(bone + 68, *identity, *identity, *identity)
+        # 두 본 모두 Y축 빌보드를 유지해야 HOME 자동 회전 때 타일이 글자 앞을 지나지 않는다.
+        words(bone + 212, 5)
+    link(root + 20, child)
+    link(child + 16, root)
+
+    # CMDL의 본 이름과 CANM의 회전 채널을 연결한다.
+    kind = "SkeletalAnimation"
+    words(model + 40, 1)
+    link(model + 44, groups)
+    dictionary(groups, kind, group)
+    words(group, 0x80000000, 1, 0, 1, 2, 20, 1, 8, 1, 8)
+    string(group + 8, kind)
+    pair(members, channels, channels + 48)
+    for at, name in [(channels, "K3EE"), (channels + 48, "Tile1")]:
+        words(at, 0x40000000)
+        for off in (4, 8, 40):
+            string(at + off, name)
+
+    words(0x64, 1)
+    link(0x68, animations)
+    dictionary(animations, "COMMON", anim)
+    buf[anim:anim + 4] = b"CANM"
+    words(anim + 4, 5 << 24)
+    string(anim + 8, "COMMON")
+    string(anim + 12, kind)
+    end = keys[-1][0]
+    words(anim + 16, 1)
+    floats(anim + 20, end)
+    words(anim + 24, 1, 12)
+    dictionary(anim + 40, "Tile1", track)
+    words(track, 0x3F70000)  # X 회전 외에는 기본 자세를 유지한다.
+    string(track + 4, "Tile1")
+    string(track + 8, "Tile1")
+    words(track + 16, 5)
+    link(track + 32, curve)
+    floats(curve, 0, end)
+    words(curve + 8, 0, 4, 1, 4)
+    floats(curve + 24, 0, end)
+    words(curve + 32, 0x68, len(keys))
+    floats(curve + 40, 1 / end)
+    for i, (frame, degrees) in enumerate(keys):
+        floats(curve + 44 + 12 * i, frame, math.radians(degrees), 0)
 
     record(tex, 0x20000011, b"TXOB", 5, "COMMON1")
     words(tex + 24, TEX_H, TEX_W, 0x6752, 0x8033, 1)
@@ -149,7 +222,7 @@ def _cgfx(vertices: bytes, indices: bytes, pixels: bytes) -> bytes:
     buf.extend(bytes(image - len(buf)))
     buf[image - 8:image - 4] = b"IMAG"
     words(24, image - 8 - 20)
-    for pointer, payload in [(shape + 0xCC, indices), (shape + 0x104, vertices), (tex + 72, pixels)]:
+    for pointer, payload in [(shape + 0xCC, indices[split:]), (tile + 0x40, indices[:split]), (shape + 0x104, vertices), (tex + 72, pixels)]:
         link(pointer, len(buf))
         buf.extend(payload)
         buf.extend(bytes(-len(buf) % 128))
@@ -290,6 +363,7 @@ def model() -> bytes:
     m.solid([(-2.12, -1.94), (-1.21, -1.94), (-1.21, -2.68), (2.52, -2.68),
              (2.52, -3.52), (-2.12, -3.52)], 0.70, 1.20, 3, 0.065)
 
+    split = len(m.indices)
     m.badge = False
     k = [(0, 0), (1.15, 0), (1.15, 1.82), (1.64, 2.40), (3.06, 0), (4.46, 0), (2.43, 3.34),
          (4.32, 5.64), (2.88, 5.64), (1.15, 3.46), (1.15, 5.64), (0, 5.64)]
@@ -306,7 +380,7 @@ def model() -> bytes:
            for y, v in [(-6.44, 0), (-0.04, 1)]]
     m.tri(ids[0], ids[2], ids[3])
     m.tri(ids[0], ids[3], ids[1])
-    return _cgfx(m.vertices, m.indices, encode(_atlas().transpose(Image.Transpose.FLIP_TOP_BOTTOM), "RGBA4"))
+    return _cgfx(m.vertices, m.indices, encode(_atlas().transpose(Image.Transpose.FLIP_TOP_BOTTOM), "RGBA4"), split)
 
 
 def _chime() -> bytes:

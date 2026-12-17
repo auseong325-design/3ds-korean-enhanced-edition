@@ -29,7 +29,38 @@ def test_native_model_and_stereo_chime():
         return gfx[at:at + size]
 
     vertices = list(struct.iter_unpack("<5f", stream(shape + 0x100)))
-    tris = list(struct.iter_unpack("<3H", stream(shape + 0xC8)))
+    def follow(pos):
+        return pos + struct.unpack_from("<i", gfx, pos)[0]
+
+    parts = follow(shape + 0x30)
+    text, tile = follow(parts), follow(parts + 4)
+    assert struct.unpack_from("<I", gfx, shape + 0x2C)[0] == 2
+    assert [gfx[follow(part + 4)] for part in (text, tile)] == [0, 1]
+    tris = []
+    for part in (text, tile):
+        faces = list(struct.iter_unpack("<3H", stream(part + 0x3C)))
+        assert faces and all((vertices[i][0] < -5) == (part == tile) for face in faces for i in face)
+        tris.extend(faces)
+    skeleton = follow(gfx.index(b"CMDL") - 4 + 0xE0)
+    bones = follow(skeleton + 28)
+    for entry in (40, 56):
+        bone = follow(bones + entry)
+        assert struct.unpack_from("<3f", gfx, bone + 56) == (0, 0, 0)
+        assert struct.unpack_from("<I", gfx, bone + 212)[0] == 5
+    anim = follow(follow(0x68) + 40)
+    assert gfx[anim:anim + 4] == b"CANM"
+    loop, end, count = struct.unpack_from("<IfI", gfx, anim + 16)
+    assert loop == count == 1
+    track = follow(follow(anim + 28) + 40)
+    assert gfx[follow(track + 4):][:6] == b"Tile1\0"
+    assert struct.unpack_from("<I", gfx, track)[0] == 0x3F70000  # X축 회전만 사용
+    curve = follow(track + 32)
+    n = struct.unpack_from("<I", gfx, curve + 36)[0]
+    keys = [struct.unpack_from("<fff", gfx, curve + 44 + i * 12) for i in range(n)]
+    assert keys[0] == (0, 0, 0) and keys[-1] == (end, 0, 0)
+    assert keys[-2][1] == 0 and end - keys[-2][0] > end / 2
+    assert all(abs(angle) < 0.03 and slope == 0 for _, angle, slope in keys)
+    assert min(k[1] for k in keys) < 0 < max(k[1] for k in keys)
     assert len(tris) > 300 and max(max(t) for t in tris) < len(vertices)
     assert len({round(v[2], 2) for v in vertices}) > 20
     assert all(0 <= u <= 1 and 0 <= v <= 1 for *_, u, v in vertices)
