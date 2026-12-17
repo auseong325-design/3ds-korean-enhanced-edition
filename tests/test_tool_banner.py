@@ -53,14 +53,28 @@ def test_native_model_and_stereo_chime():
     assert loop == count == 1
     track = follow(follow(anim + 28) + 40)
     assert gfx[follow(track + 4):][:6] == b"Tile1\0"
-    assert struct.unpack_from("<I", gfx, track)[0] == 0x3F70000  # X축 회전만 사용
-    curve = follow(track + 32)
-    n = struct.unpack_from("<I", gfx, curve + 36)[0]
-    keys = [struct.unpack_from("<fff", gfx, curve + 44 + i * 12) for i in range(n)]
-    assert keys[0] == (0, 0, 0) and keys[-1] == (end, 0, 0)
-    assert keys[-2][1] == 0 and end - keys[-2][0] > end / 2
-    assert all(abs(angle) < 0.03 and slope == 0 for _, angle, slope in keys)
-    assert min(k[1] for k in keys) < 0 < max(k[1] for k in keys)
+    # X·Z 회전과 X·Y 이동만 움직인다(비트 16+칸이 꺼진 채널). 크기·Y 회전·Z 이동은 기본 자세 그대로다.
+    assert struct.unpack_from("<I", gfx, track)[0] == 0x2570000
+    assert end == 360
+    for slot, limit in ((3, 0.03), (5, 0.03), (7, 0.3), (8, 0.3)):
+        curve = follow(track + 20 + 4 * slot)
+        assert struct.unpack_from("<2f", gfx, curve) == (0, end)
+        n = struct.unpack_from("<I", gfx, curve + 36)[0]
+        keys = [struct.unpack_from("<fff", gfx, curve + 44 + i * 12) for i in range(n)]
+        assert [k[0] for k in keys] == list(range(0, 361, 10))
+        # 끝이 처음과 값·기울기까지 같아 되풀이가 끊기지 않고, 원점 근처에서만 작게 움직인다.
+        assert keys[-1][1:] == pytest.approx(keys[0][1:], abs=1e-6)
+        assert all(abs(value) < limit for _, value, _ in keys)
+        values = [k[1] for k in keys]
+        assert max(values) - min(values) > limit / 8
+        assert max(abs(b - a) for a, b in zip(values, values[1:])) < limit / 4
+        # 키 사이를 에르미트 보간한 값이 이웃 키 사이에서 벗어나지 않는다(튀는 구간이 없다).
+        for (f0, v0, s0), (f1, v1, s1) in zip(keys, keys[1:]):
+            h = f1 - f0
+            mid = (v0 + v1) / 2 + (s0 - s1) * h / 8
+            assert min(v0, v1) - limit / 50 <= mid <= max(v0, v1) + limit / 50
+    for slot in (0, 1, 2, 4, 6, 9):
+        assert struct.unpack_from("<I", gfx, track + 20 + 4 * slot)[0] == 0
     assert len(tris) > 300 and max(max(t) for t in tris) < len(vertices)
     assert len({round(v[2], 2) for v in vertices}) > 20
     assert all(0 <= u <= 1 and 0 <= v <= 1 for *_, u, v in vertices)

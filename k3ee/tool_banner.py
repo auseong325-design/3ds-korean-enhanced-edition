@@ -15,6 +15,31 @@ from .ctrtex import encode
 from .lz import compress
 
 TEX_W, TEX_H = 512, 128
+# 타일이 떠 있는 움직임. 작은 타원을 그리며 떠다니되, 두 배 느린 흔들림을 섞어 같은 길을 그대로
+# 되짚지 않게 하고 움직이는 쪽으로 살짝 기운다. HOME 메뉴는 배너 전체를 약 4초에 한 바퀴씩 계속
+# 돌리고 Y축 빌보드는 본의 Y축 방향만 남기므로, 기운 방향은 그 회전을 따라 천천히 돈다.
+# 본은 원점 가까이에만 둔다(타일 자리로 옮기면 그 회전에 실려 타일이 글자 앞을 지나간다).
+FLOAT_FRAMES, FLOAT_STEP = 360, 10
+
+
+def _float_pose(frame: float) -> tuple[float, float, float, float]:
+    """(X 회전, Z 회전, X 이동, Y 이동)."""
+    t = math.tau * frame / FLOAT_FRAMES
+    pitch = math.radians(0.9 + 0.4 * math.sin(2 * t + 0.4))
+    roll = math.radians(0.45 * math.sin(2 * t + 0.9) + 0.2 * math.sin(t + 1.9))
+    dx = 0.16 * math.cos(2 * t + 0.3) + 0.06 * math.sin(t + 1.0)
+    dy = 0.20 * math.sin(2 * t) + 0.07 * math.sin(t + 2.2) + 0.03 * math.sin(3 * t + 1.1)
+    return pitch, roll, dx, dy
+
+
+def _float_keys() -> dict[int, list[tuple[float, float, float]]]:
+    """트랙의 채널 칸(3 X 회전, 5 Z 회전, 7 X 이동, 8 Y 이동)마다 프레임·값·기울기."""
+    out = {3: [], 5: [], 7: [], 8: []}
+    for frame in range(0, FLOAT_FRAMES + 1, FLOAT_STEP):
+        now, a, b = _float_pose(frame), _float_pose(frame - 0.01), _float_pose(frame + 0.01)
+        for slot, value, lo, hi in zip(out, now, a, b):
+            out[slot].append((float(frame), value, (hi - lo) / 0.02))
+    return out
 
 
 def _align(n: int, unit: int = 128) -> int:
@@ -39,9 +64,8 @@ def _cgfx(vertices: bytes, indices: bytes, pixels: bytes, split: int) -> bytes:
     anim = animations + 44
     track = anim + 84
     curve = track + 60
-    # 프레임, X축 각도. 각 키의 기울기를 0으로 두어 정지 구간과 부드럽게 잇는다.
-    keys = [(0, 0), (12, 0), (26, 1.6), (46, -1.2), (62, 0), (135, 0)]
-    buf = bytearray(curve + 44 + 12 * len(keys))
+    curves = _float_keys()
+    buf = bytearray(curve + sum(44 + 12 * len(keys) for keys in curves.values()))
 
     def words(at, *values):
         struct.pack_into("<" + "I" * len(values), buf, at, *(v & 0xFFFFFFFF for v in values))
@@ -197,23 +221,26 @@ def _cgfx(vertices: bytes, indices: bytes, pixels: bytes, split: int) -> bytes:
     words(anim + 4, 5 << 24)
     string(anim + 8, "COMMON")
     string(anim + 12, kind)
-    end = keys[-1][0]
+    end = FLOAT_FRAMES
     words(anim + 16, 1)
     floats(anim + 20, end)
     words(anim + 24, 1, 12)
     dictionary(anim + 40, "Tile1", track)
-    words(track, 0x3F70000)  # X 회전 외에는 기본 자세를 유지한다.
+    # 비트 16+칸이 꺼진 채널만 곡선을 읽는다. 나머지는 기본 자세를 유지한다.
+    words(track, 0x3FF0000 & ~sum(1 << (16 + slot) for slot in curves))
     string(track + 4, "Tile1")
     string(track + 8, "Tile1")
     words(track + 16, 5)
-    link(track + 32, curve)
-    floats(curve, 0, end)
-    words(curve + 8, 0, 4, 1, 4)
-    floats(curve + 24, 0, end)
-    words(curve + 32, 0x68, len(keys))
-    floats(curve + 40, 1 / end)
-    for i, (frame, degrees) in enumerate(keys):
-        floats(curve + 44 + 12 * i, frame, math.radians(degrees), 0)
+    for slot, keys in curves.items():
+        link(track + 20 + 4 * slot, curve)
+        floats(curve, 0, end)
+        words(curve + 8, 0, 4, 1, 4)
+        floats(curve + 24, 0, end)
+        words(curve + 32, 0x68, len(keys))
+        floats(curve + 40, 1 / end)
+        for i, key in enumerate(keys):
+            floats(curve + 44 + 12 * i, *key)
+        curve += 44 + 12 * len(keys)
 
     record(tex, 0x20000011, b"TXOB", 5, "COMMON1")
     words(tex + 24, TEX_H, TEX_W, 0x6752, 0x8033, 1)
