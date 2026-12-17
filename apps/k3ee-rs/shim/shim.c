@@ -368,21 +368,14 @@ static bool app_dlc_list(u64 tid, AM_ContentInfo *info, u32 count)
     return ok;
 }
 
-// 광장 v32의 TMD 전체를 읽어 설치/이용 권한을 구분한다. 누락된 응답은 미확인이다.
-int ks_plaza_contents(u64 tid, u16 *installed, u16 *owned)
+enum { PLAZA_ENTRIES = 13 };
+
+// 목록과 인덱스 지정 조회 모두 13개의 서로 다른 응답을 요구한다.
+static int plaza_masks(const AM_ContentInfo *info, u16 *installed, u16 *owned)
 {
-    enum { entries = 13 };
-    AM_ContentInfo info[entries] = {0};
-    if (!g_am) return 0;
-    // v32의 인덱스는 고정이다. 개수 조회를 지원하지 않는 AM에서도 직접 목록을 요청한다.
-    u32 got = 0;
-    if (R_FAILED(AMAPP_ListDLCContentInfos(&got, MEDIATYPE_SD, tid, entries, 0, info)) || got != entries) {
-        memset(info, 0xff, sizeof(info));
-        if (!app_dlc_list(tid, info, entries)) return 0;
-    }
     u16 seen = 0, files = 0, rights = 0;
-    for (unsigned i = 0; i < entries; ++i) {
-        if (info[i].index >= entries || (seen & BIT(info[i].index)))
+    for (unsigned i = 0; i < PLAZA_ENTRIES; ++i) {
+        if (info[i].index >= PLAZA_ENTRIES || (seen & BIT(info[i].index)) || info[i].flags == 0xff)
             return 0;
         u16 bit = BIT(info[i].index);
         seen |= bit;
@@ -393,6 +386,44 @@ int ks_plaza_contents(u64 tid, u16 *installed, u16 *owned)
     *installed = files;
     *owned = rights;
     return 1;
+}
+
+int ks_plaza_contents(u64 tid, u16 *installed, u16 *owned)
+{
+    if (!g_am) return 0;
+    AM_ContentInfo info[PLAZA_ENTRIES];
+    // 채우지 않은 0번을 공통 자료로 오인하지 않도록 인덱스도 범위 밖으로 초기화한다.
+    memset(info, 0xff, sizeof(info));
+    u32 got = 0;
+    if (R_SUCCEEDED(AMAPP_ListDLCContentInfos(&got, MEDIATYPE_SD, tid, PLAZA_ENTRIES, 0, info))
+        && got == PLAZA_ENTRIES && plaza_masks(info, installed, owned)) return 1;
+    memset(info, 0xff, sizeof(info));
+    return app_dlc_list(tid, info, PLAZA_ENTRIES) && plaza_masks(info, installed, owned);
+}
+
+// 설치에 쓴 세션의 목록과 별개로 게임용 am:app 세션에서 인덱스를 지정한다.
+int ks_plaza_find(u64 tid, u16 *installed, u16 *owned)
+{
+    Handle app;
+    if (!g_am || R_FAILED(srvGetServiceHandle(&app, "am:app"))) return 0;
+    u16 indices[PLAZA_ENTRIES];
+    AM_ContentInfo info[PLAZA_ENTRIES];
+    for (unsigned i = 0; i < PLAZA_ENTRIES; ++i) indices[i] = i;
+    memset(info, 0xff, sizeof(info));
+    u32 *cmd = getThreadCommandBuffer();
+    cmd[0] = IPC_MakeHeader(0x1002, 4, 4); // AMAPP_FindDLCContentInfos
+    cmd[1] = MEDIATYPE_SD;
+    cmd[2] = (u32)tid;
+    cmd[3] = (u32)(tid >> 32);
+    cmd[4] = PLAZA_ENTRIES;
+    cmd[5] = IPC_Desc_Buffer(sizeof(indices), IPC_BUFFER_R);
+    cmd[6] = (u32)indices;
+    cmd[7] = IPC_Desc_Buffer(sizeof(info), IPC_BUFFER_W);
+    cmd[8] = (u32)info;
+    Result rc = svcSendSyncRequest(app);
+    bool ok = R_SUCCEEDED(rc) && R_SUCCEEDED((Result)cmd[1]);
+    svcCloseHandle(app);
+    return ok && plaza_masks(info, installed, owned);
 }
 
 int ks_ticket_known(u64 tid)
@@ -409,7 +440,7 @@ int ks_ticket_known(u64 tid)
         g_tickets = malloc(count * sizeof(u64));
         if (!g_tickets)
             return -1;
-        if (R_FAILED(AM_GetTicketList(&read, count, 0, g_tickets)) || read == 0) { // 비어 온 목록은 믿지 않는다
+        if (R_FAILED(AM_GetTicketList(&read, count, 0, g_tickets)) || read == 0 || read > count) {
             free(g_tickets);
             g_tickets = NULL;
             return -1;
@@ -421,6 +452,19 @@ int ks_ticket_known(u64 tid)
         if (g_tickets[i] == tid)
             return 1;
     return 0;
+}
+
+// 권한을 목록의 설치 비트나 파일 열기 성공으로 추측하지 않는다.
+int ks_plaza_rights(u64 tid)
+{
+    if (ks_ticket_known(tid) != 1) return -1;
+    int rights = 0;
+    for (u16 i = 1; i < PLAZA_ENTRIES; ++i) {
+        u8 owned = 0xff;
+        if (R_FAILED(AM_CheckContentRights(&owned, tid, i)) || owned > 1) return -1;
+        if (owned) rights |= BIT(i);
+    }
+    return rights;
 }
 
 // 타이틀만 지운다. 티켓은 남긴다(본체 설정의 소프트 삭제와 같다): e숍에서 받은 티켓은 다시 만들 수 없다.

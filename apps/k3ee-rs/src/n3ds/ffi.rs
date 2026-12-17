@@ -115,6 +115,8 @@ extern "C" {
     pub fn ks_title_version(nand: c_int, tid: u64) -> c_int;
     pub fn ks_ticket_known(tid: u64) -> c_int;
     pub fn ks_plaza_contents(tid: u64, installed: *mut u16, owned: *mut u16) -> c_int;
+    pub fn ks_plaza_find(tid: u64, installed: *mut u16, owned: *mut u16) -> c_int;
+    pub fn ks_plaza_rights(tid: u64) -> c_int;
     pub fn ks_title_state(nand: c_int, tid: u64, version: *mut c_int) -> i32;
     pub fn ks_title_delete(nand: c_int, tid: u64, expected: c_int) -> i32;
     pub fn ks_ticket_ids(tid: u64, out: *mut u64, max: u32, count: *mut u32) -> i32;

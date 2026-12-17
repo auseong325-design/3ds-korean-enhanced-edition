@@ -25,6 +25,19 @@ def reference_file(module: str, section: str, name: str) -> bytes:
     return _verified(path.read_bytes(), config[module][section][name], f"{module}/{section}/{name}")
 
 
+def home_banner(module: str) -> bytes:
+    if module == "nintendo-zone-usa":
+        # 두 지역 공통. 기존 한국어 CIA의 캐시에는 영문 로고에 흰 선이 남는다.
+        from .build import find_extracted, module_meta
+        from .paths import ROOT
+        from .zone_cia import localize_banner
+
+        meta = module_meta(ROOT / "modules/nintendo-zone")
+        stock = find_extracted(meta["title_id"], meta["version"]) / "exefs/banner.bin"
+        return localize_banner(stock.read_bytes())[0]
+    return reference_file(module, "exefs", "banner")
+
+
 def import_references(cia_dir: Path, config: dict) -> None:
     """소유자가 준비한 기존 한국어판 CIA에서 지정한 자원만 읽는다."""
     from pyctr.type.cia import CIAReader

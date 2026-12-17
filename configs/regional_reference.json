@@ -51,7 +51,6 @@
   "nintendo-zone-usa": {
     "base": "k3ee-zone/nintendo-zone-kor.cia",
     "exefs": {
-      "banner": "6c4e1dc721af96673c4f8409cc669cfd5e6f6f322eef06da8d72e192bde6f760",
       "icon": "672ec2bd81e7d5ba495f3bb634416a96baec5ac40414327c0dec4008011c5092"
     },
     "romfs": {

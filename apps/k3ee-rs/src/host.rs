@@ -367,6 +367,18 @@ impl Plat for FakePlat {
         Some((u16::from_le_bytes([a, b]), u16::from_le_bytes([c, d])))
     }
 
+    fn plaza_find(&mut self, tid: u64) -> Option<(u16, u16)> {
+        let path = format!("{}/plaza-find", self.title_dir(Media::Sd, tid));
+        let [a, b, c, d]: [u8; 4] = util::read_file(&path, 4).ok()?.try_into().ok()?;
+        Some((u16::from_le_bytes([a, b]), u16::from_le_bytes([c, d])))
+    }
+
+    fn plaza_rights(&mut self, tid: u64) -> Option<u16> {
+        if !self.title_ticket(tid) { return None; }
+        let path = format!("{}/plaza-rights", self.title_dir(Media::Sd, tid));
+        Some(u16::from_le_bytes(util::read_file(&path, 2).ok()?.try_into().ok()?))
+    }
+
     fn title_running(&mut self, tid: u64) -> bool {
         util::exists(&format!("{}/running/{tid:016X}", self.root))
     }

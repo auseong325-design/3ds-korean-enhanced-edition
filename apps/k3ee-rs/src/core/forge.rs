@@ -80,7 +80,9 @@ impl PlazaContents {
     pub fn problem(self) -> Option<String> {
         // 설치되지 않은 자료가 있어도 이용 권한까지 확인되지 않으면 재설치하지 않는다.
         if !self.rights_confirmed() {
-            Some(format!("광장 이용 권한 {}/12 확인. 광장을 열지 마세요. 구입·삭제·재설치하지 말고 점검 보고서를 만드세요.", (self.rights & Self::OPTIONAL).count_ones()))
+            let first = (Self::OPTIONAL & !self.rights).trailing_zeros() as usize;
+            Some(format!("광장 이용 권한 {}/12 확인. ｢{}｣ 미확인. 광장을 열지 마세요. 구입·삭제·재설치 대신 본체를 다시 켜고 Y로 다시 읽어 보세요.",
+                (self.rights & Self::OPTIONAL).count_ones(), PLAZA_SAMPLES[first].0))
         } else if self.files != Self::ALL {
             let first = (Self::ALL & !self.files).trailing_zeros() as usize;
             let label = PLAZA_SAMPLES.get(first).map_or("추가 콘텐츠", |(name, _)| *name);
@@ -95,15 +97,47 @@ pub fn is_plaza_dlc(forge: &Forge, item: &ForgeItem) -> bool {
     forge.save.as_deref() == Some("plaza") && item.media == Media::Sd && item.version == 32
 }
 
-pub fn plaza_contents(forge: &Forge, item: &ForgeItem, have: Option<u16>, plat: &mut dyn Plat) -> Option<PlazaContents> {
-    if !is_plaza_dlc(forge, item) || have != Some(item.version) {
-        return None;
-    }
-    let (files, rights) = plat.plaza_contents(item.tid)?;
+fn valid_masks((files, rights): (u16, u16)) -> Option<PlazaContents> {
     if files & 1 == 0 || (files | rights) & !PlazaContents::ALL != 0 {
         return None;
     }
     Some(PlazaContents { files, rights })
+}
+
+pub(super) struct PlazaCheck {
+    pub list: Option<PlazaContents>,
+    pub found: Option<PlazaContents>,
+    pub direct: Option<u16>,
+}
+
+impl PlazaCheck {
+    pub fn result(&self) -> Option<PlazaContents> {
+        // 설치 수가 달라졌다면 어느 쪽도 재설치의 근거로 쓸 수 없다.
+        if matches!((self.list, self.found), (Some(a), Some(b)) if a.files != b.files) {
+            return None;
+        }
+        // 목록에 권한이 빠진 경우, 새 세션이 13개를 모두 설치·확인하고 본체도
+        // 각 권한을 직접 확인해야 한다. 두 부분 목록을 OR로 합치지 않는다.
+        if let Some(found) = self.found {
+            if found.files == PlazaContents::ALL && found.rights_confirmed()
+                && self.direct == Some(PlazaContents::OPTIONAL) {
+                return Some(found);
+            }
+        }
+        let list = self.list?;
+        if list.rights_confirmed() && (self.found.is_some_and(|p| !p.rights_confirmed())
+            || self.direct.is_some_and(|mask| mask != PlazaContents::OPTIONAL)) {
+            return None;
+        }
+        Some(list)
+    }
+}
+
+pub(super) fn plaza_check(tid: u64, plat: &mut dyn Plat) -> PlazaCheck {
+    let list = plat.plaza_contents(tid).and_then(valid_masks);
+    let found = plat.plaza_find(tid).and_then(valid_masks);
+    let direct = plat.plaza_rights(tid);
+    PlazaCheck { list, found, direct }
 }
 
 impl ItemState {
@@ -338,7 +372,8 @@ fn item_state(tool: &Tool, forge: &Forge, item: &ForgeItem, plat: &mut dyn Plat)
         // 번호가 정발과 같다: 내용 표본으로 가린다
         done = pack.is_some_and(|p| tool.state.packs[p].probes_match(plat, TARGET) == Some(true));
     }
-    let plaza = plaza_contents(forge, item, have, plat);
+    let plaza = (is_plaza_dlc(forge, item) && have == Some(item.version))
+        .then(|| plaza_check(item.tid, plat).result()).flatten();
     if is_plaza_dlc(forge, item) && !plaza.is_some_and(|p| p.files == PlazaContents::ALL && p.rights_confirmed()) {
         done = false;
     }

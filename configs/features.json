@@ -265,7 +265,7 @@
     },
     {
       "id": "nintendo-zone", "label": "닌텐도 존 한국어",
-      "summary": "한국어 HOME 배너·첫 화면·앱 문구가 담긴 닌텐도 존 v1037을 설치합니다.",
+      "summary": "한국어 HOME 배너·첫 화면·앱 문구가 담긴 닌텐도 존 v1038을 설치합니다.",
       "note": "기존 SatellaZone은 별도로 관리합니다. 시험 설치는 EmuNAND에서 먼저 확인하십시오.",
       "pinned": true,
       "install": [

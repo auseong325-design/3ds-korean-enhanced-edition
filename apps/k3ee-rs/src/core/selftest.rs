@@ -208,7 +208,20 @@ pub fn run(sd: &str, pkg: &Package, plat: &mut dyn Plat, head: &[String], stamp:
             let version = have.map_or("미확인".to_string(), |v| format!("v{v}"));
             out.push(format!("{} {version} / 목표 v{}", item.label, item.version));
             if super::forge::is_plaza_dlc(forge, item) && have == Some(item.version) {
-                let masks = super::forge::plaza_contents(forge, item, have, plat);
+                let check = super::forge::plaza_check(item.tid, plat);
+                let ticket = plat.title_ticket(item.tid);
+                if !ticket {
+                    out.push("추가 콘텐츠 티켓 없음. 설치한 본체와 SD를 확인하세요.".into());
+                }
+                for (name, result) in [("목록", check.list), ("인덱스 지정", check.found)] {
+                    out.push(match result {
+                        Some(p) => format!("AM {name}: 자료 {:04X} / 권한 {:04X}", p.files, p.rights),
+                        None => format!("AM {name}: 미확인"),
+                    });
+                }
+                out.push(check.direct.map_or_else(|| "AM 개별 권한: 미확인".into(),
+                    |mask| format!("AM 개별 권한: {mask:04X}")));
+                let masks = check.result();
                 match masks {
                     Some(p) => out.push(format!("광장 설치 {}/13 ({:04X}) / 선택 자료 권한 {}/12 ({:04X})",
                         p.files.count_ones(), p.files, (p.rights & !1).count_ones(), p.rights)),
@@ -237,7 +250,7 @@ pub fn run(sd: &str, pkg: &Package, plat: &mut dyn Plat, head: &[String], stamp:
                     || "자료·권한 미확인".to_string(),
                     |p| format!("자료 {}/13 · 권한 {}/12", p.files.count_ones(), (p.rights & !1).count_ones()),
                 );
-                let warning = if readable != super::forge::PLAZA_SAMPLES.len() || !masks.is_some_and(|p| p.problem().is_none()) {
+                let warning = if !ticket || readable != super::forge::PLAZA_SAMPLES.len() || !masks.is_some_and(|p| p.problem().is_none()) {
                     " (점검 필요)"
                 } else {
                     ""

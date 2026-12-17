@@ -120,6 +120,10 @@ pub trait Plat {
     fn title_ticket(&mut self, tid: u64) -> bool;
     /// 광장 v32 콘텐츠 0~12의 설치·권한 비트. AM에서 전체 목록을 확인하지 못하면 None.
     fn plaza_contents(&mut self, tid: u64) -> Option<(u16, u16)>;
+    /// 별도 세션에서 콘텐츠 인덱스를 지정해 조회한 설치·권한 비트.
+    fn plaza_find(&mut self, tid: u64) -> Option<(u16, u16)>;
+    /// 현재 본체에서 인덱스 1~12를 각각 확인한 결과. 일부라도 읽지 못하면 None.
+    fn plaza_rights(&mut self, tid: u64) -> Option<u16>;
     fn title_running(&mut self, tid: u64) -> bool;
     fn free_space(&mut self, media: Media) -> Option<u64>;
     /// 배터리가 얼마 남지 않았고 충전 중도 아니다.

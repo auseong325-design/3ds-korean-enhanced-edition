@@ -27,14 +27,17 @@ LOGO_TEXTURE = "JPN_JP"
 # v1034 공통 CGFX의 JPN_JP1 메쉬. 붉은 정점 세 개는 자막에만 쓰이고,
 # 다른 색의 정점은 JPN_JP 텍스처 오른쪽 끝도 참조해 영문 로고를 그린다.
 WORDMARK_VERTICES = (0x30F84, 0x30FAC, 0x30FD4)
-WORDMARK_GUARD = 8
+# 영문 로고가 함께 읽는 마지막 타일 열은 원본 그대로 둔다. 자막 삼각형의
+# 최대 U는 약 1.244라서 8화소만 옮기면 원래 일본어 획까지 화면에 들어온다.
+SHARED_EDGE = 8
+WORDMARK_GUARD = 96
 KOREAN_NAME = (LOGO_TEXT, LOGO_TEXT, "Nintendo")         # 짧은 이름, 긴 이름, 발매원
 SMDH_TITLE = 0x8
 SMDH_REGION = 0x2018
 KOREAN_SLOT = 7
 REGION_KOREA = 0x20
-# v1036을 설치한 본체에서 HOME 메뉴가 새 배너를 다시 읽도록 v1037로 올린다.
-VERSION_STEP = 3
+# 시험용 본편을 설치한 HOME 메뉴가 배너를 다시 읽도록 한다.
+VERSION_STEP = 4
 
 
 # ── 배너 ──────────────────────────────────────────────────────────────
@@ -67,7 +70,9 @@ def draw_logo(size: tuple[int, int], original: Image.Image) -> Image.Image:
 
 def _ink_color(img: Image.Image) -> tuple[float, float, float]:
     """원본 글자색: 불투명하고 어두운 화소들의 평균."""
-    px = [p for p in img.convert("RGBA").getdata() if p[3] > 200 and sum(p[:3]) < 450]
+    rgb = img.convert("RGBA")
+    pixels = rgb.get_flattened_data() if hasattr(rgb, "get_flattened_data") else rgb.getdata()
+    px = [p for p in pixels if p[3] > 200 and sum(p[:3]) < 450]
     if not px:
         return (80.0, 80.0, 80.0)
     return tuple(sum(p[i] for p in px) / len(px) for i in range(3))
@@ -79,6 +84,8 @@ def localize_banner(data: bytes) -> tuple[bytes, Image.Image, Image.Image]:
     common_end = min(o for o in offsets[1:] if o) if any(offsets[1:]) else cwav
     common = decompress(data[offsets[0]:common_end])
     width, height, fmt, at, size = textures(common)[LOGO_TEXTURE]
+    if (width, height, fmt, size) != (256, 32, "ETC1A4", 8192):
+        raise ValueError("닌텐도 존 배너의 공통 텍스처 형식이 예상과 다르다")
     original = decode(common[at:at + size], width, height, fmt).transpose(Image.FLIP_TOP_BOTTOM)
     logo = draw_logo((width, height), original)
     raw = encode(logo.transpose(Image.FLIP_TOP_BOTTOM), fmt)
@@ -86,13 +93,19 @@ def localize_banner(data: bytes) -> tuple[bytes, Image.Image, Image.Image]:
         raise ValueError("로고 텍스처 크기가 다르다")
     new_common = bytearray(common)
     new_common[at:at + size] = raw
-    # 영문 로고가 참조하는 오른쪽 여백을 비워 두고, 자막 삼각형의 U 좌표로 위치를 보정한다.
+    # ETC1A4는 8×8 타일당 64바이트. RGB와 알파를 모두 원본으로 유지한다.
+    for row in range(0, height, SHARED_EDGE):
+        end = at + (row + SHARED_EDGE) * width
+        new_common[end - 64:end] = common[end - 64:end]
     for vertex in WORDMARK_VERTICES:
         if new_common[vertex + 12:vertex + 16] != b"\xff\x00\x00\xff":
             raise ValueError("닌텐도 존 배너의 자막 정점이 예상과 다르다")
         uv = vertex + 16
         u, = struct.unpack_from("<f", new_common, uv)
-        struct.pack_into("<f", new_common, uv, u - WORDMARK_GUARD / width)
+        shifted = u - WORDMARK_GUARD / width
+        if shifted * width >= width - SHARED_EDGE - 1:
+            raise ValueError("닌텐도 존 자막이 영문 로고용 타일과 겹친다")
+        struct.pack_into("<f", new_common, uv, shifted)
 
     packed = compress(bytes(new_common))
 

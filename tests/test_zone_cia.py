@@ -15,7 +15,7 @@ def test_banner_changes_only_the_korean_wordmark_texture_and_uv():
     from k3ee.cgfx import textures
     from k3ee.ctrtex import decode
     from k3ee.lz import decompress
-    from k3ee.zone_cia import LOGO_TEXTURE, WORDMARK_GUARD, WORDMARK_VERTICES, localize_banner, read_cbmd
+    from k3ee.zone_cia import LOGO_TEXTURE, SHARED_EDGE, WORDMARK_GUARD, WORDMARK_VERTICES, localize_banner, read_cbmd
     original = (ZONE / "banner.bin").read_bytes()
     new, _, logo = localize_banner(original)
     old_offsets, old_cwav = read_cbmd(original)
@@ -40,9 +40,22 @@ def test_banner_changes_only_the_korean_wordmark_texture_and_uv():
     original_texture = decode(old_common[at:at + size], w, h, fmt).transpose(Image.Transpose.FLIP_TOP_BOTTOM)
     korean_texture = decode(new_common[at:at + size], w, h, fmt).transpose(Image.Transpose.FLIP_TOP_BOTTOM)
     original_right = original_texture.getchannel("A").point(lambda a: 255 if a >= 128 else 0).getbbox()[2]
-    korean_right = korean_texture.getchannel("A").point(lambda a: 255 if a >= 128 else 0).getbbox()[2]
-    assert korean_texture.getchannel("A").crop((w - WORDMARK_GUARD, 0, w, h)).getbbox() is None
+    for end in range(at + w * 8, at + size + 1, w * 8):
+        assert new_common[end - 64:end] == old_common[end - 64:end]
+    assert max(struct.unpack_from("<f", new_common, v + 16)[0] * w for v in WORDMARK_VERTICES) < w - SHARED_EDGE - 1
+    subtitle = korean_texture.getchannel("A").crop((0, 0, w - SHARED_EDGE, h))
+    korean_right = subtitle.point(lambda a: 255 if a >= 128 else 0).getbbox()[2]
+    assert subtitle.crop((w - WORDMARK_GUARD, 0, w - SHARED_EDGE, h)).getbbox() is None
     assert abs(korean_right + WORDMARK_GUARD - original_right) <= 2
+
+
+def test_zone_home_banner_uses_the_current_model_for_both_regions():
+    from k3ee.regional_reference import home_banner
+    from k3ee.title_media import PAIRED_BANNERS
+    from k3ee.zone_cia import localize_banner
+
+    assert PAIRED_BANNERS["zone-jpn"] == PAIRED_BANNERS["zone-usa"]
+    assert home_banner(PAIRED_BANNERS["zone-jpn"]) == localize_banner((ZONE / "banner.bin").read_bytes())[0]
 
 
 def test_smdh_gets_korean_name_and_region():

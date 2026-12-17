@@ -445,6 +445,18 @@ impl Plat for N3dsPlat {
         (ok == 1).then_some((installed, owned))
     }
 
+    fn plaza_find(&mut self, tid: u64) -> Option<(u16, u16)> {
+        let (mut installed, mut owned) = (0, 0);
+        // SAFETY: 동기 호출 중 쓰기 가능한 u16 두 개를 전달한다.
+        let ok = unsafe { ffi::ks_plaza_find(tid, &mut installed, &mut owned) };
+        (ok == 1).then_some((installed, owned))
+    }
+
+    fn plaza_rights(&mut self, tid: u64) -> Option<u16> {
+        // SAFETY: 스칼라 인자. 조회 실패는 음수다.
+        u16::try_from(unsafe { ffi::ks_plaza_rights(tid) }).ok()
+    }
+
     fn title_running(&mut self, tid: u64) -> bool {
         // SAFETY: 스칼라 인자만 넘긴다
         unsafe { ffi::ks_title_running(tid) != 0 }

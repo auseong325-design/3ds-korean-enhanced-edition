@@ -9,7 +9,7 @@ from .build import find_extracted
 from .itsunoma_tv import korean_banner
 from .paths import CONFIGS, ROOT
 from .pokedex_logo import home_banner as pokedex_banner
-from .regional_reference import reference_file
+from .regional_reference import home_banner
 from .swapdoodle_banner import read_cbmd
 from .title_name import encode_field, publisher_name, with_korean_name
 from .titles import lookup
@@ -88,6 +88,7 @@ def _exefs(row: dict) -> Path:
 
 def romfs_files(_unused: Path) -> dict[str, bytes]:
     files = {}
+    paired = {}
     for key, row in entries():
         tid = row["id"]
         if "version" in row:
@@ -98,7 +99,10 @@ def romfs_files(_unused: Path) -> dict[str, bytes]:
         if key in STOCK_BANNERS:
             banner = STOCK_BANNERS[key](_exefs(row).parent)
         else:
-            banner = reference_file(PAIRED_BANNERS[key], "exefs", "banner")
+            module = PAIRED_BANNERS[key]
+            if module not in paired:
+                paired[module] = home_banner(module)
+            banner = paired[module]
         read_cbmd(banner)
         files[_file(tid, "bn")] = banner
     return files

@@ -22,7 +22,7 @@ sys.path.insert(0, str(ROOT))
 from k3ee import cia, plaza_cia
 from k3ee.build import find_extracted, module_meta
 from k3ee.paths import BUILD, DUMPS
-from k3ee.regional_reference import CONFIG, import_references, reference_file
+from k3ee.regional_reference import CONFIG, home_banner, import_references, reference_file
 from k3ee.swapdoodle_banner import read_cbmd
 from k3ee.titles import lookup
 from k3ee.zone_cia import read_exefs
@@ -38,7 +38,7 @@ def build_banner(module: str, config: dict, out: Path) -> dict:
     version = config.get("target_base_version", meta["version"])
     target = find_extracted(title_id, version)
     info = json.loads((target / "info.json").read_text(encoding="utf-8"))
-    banner = reference_file(module, "exefs", "banner")
+    banner = home_banner(module)
     reference_icon = reference_file(module, "exefs", "icon")
     read_cbmd(banner)
 

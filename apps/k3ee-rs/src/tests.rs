@@ -3839,6 +3839,50 @@ fn plaza_missing_dlc_without_original_record_is_left_alone() {
 }
 
 #[test]
+fn plaza_rechecks_incomplete_listing_without_mutating_titles_or_combining_partial_rights() {
+    let w = two_item_world();
+    let (mut tool, mut plat) = w.tool("first");
+    forge_install(&w, &mut tool, &mut plat, &Quiet).unwrap();
+    let dir = format!("{}/titles/S/{DLC:016X}", w.console);
+    let list = join(&dir, "plaza-masks");
+    let find = join(&dir, "plaza-find");
+    let direct = join(&dir, "plaza-rights");
+    let before = console(&w, &[UPDATE, DLC]);
+    // 목록에 슬롯카 권한이 빠졌다. 두 경로가 각각 전부 확인할 때만 정상으로 돌린다.
+    put(&list, &[0xff, 0x1f, 0xff, 0x1e]);
+    put(&find, &[0xff, 0x1f, 0xff, 0x1f]);
+    for raw in [&[][..], &[0xfe], &[0xfe, 0x1e], &[0xff, 0xff]] {
+        put(&direct, raw);
+        let plan = forge::plan(&mut tool, 0, &mut plat, &Quiet);
+        assert!(plan.problems[0].contains("슬롯카"));
+        assert_eq!(plan.space, 0);
+    }
+    put(&direct, &[0xfe, 0x1f]);
+    for raw in [&[0xff, 0x1f, 0xff, 0x1e][..], &[]] {
+        put(&list, raw);
+        let plan = forge::plan(&mut tool, 0, &mut plat, &Quiet);
+        assert_eq!(tool.state.forges[0].status, ForgeStatus::Done);
+        assert_eq!(plan.space, 0);
+    }
+    let (path, _) = crate::core::selftest::run(&w.sd, &tool.pkg, &mut plat, &[], "am", false, &Quiet).unwrap();
+    let text = String::from_utf8(get(&path)).unwrap();
+    assert!(text.contains("AM 목록: 미확인"));
+    assert!(text.contains("AM 인덱스 지정: 자료 1FFF / 권한 1FFF"));
+    assert!(text.contains("AM 개별 권한: 1FFE"));
+    put(&list, &[0xff, 0x1f, 0xff, 0x1e]);
+    put(&find, &[0xff, 0x1f, 0xff, 0x0f]);
+    assert!(!forge::plan(&mut tool, 0, &mut plat, &Quiet).problems.is_empty());
+    // 설치 목록이 충돌할 때는 복구 설치도 차단한다.
+    put(&list, &[0xff, 0x1e, 0xff, 0x1f]);
+    put(&find, &[0xff, 0x1f, 0xff, 0x1f]);
+    assert!(!forge::plan(&mut tool, 0, &mut plat, &Quiet).problems.is_empty());
+    put(&list, &[0xff, 0x1f, 0xff, 0x1f]);
+    put(&direct, &[0xfe, 0x1e]);
+    assert!(!forge::plan(&mut tool, 0, &mut plat, &Quiet).problems.is_empty());
+    assert_eq!(console(&w, &[UPDATE, DLC]), before);
+}
+
+#[test]
 fn plaza_rights_only_or_changed_query_never_triggers_reinstall() {
     let w = two_item_world();
     let (mut tool, mut plat) = w.tool("first");
