@@ -32,7 +32,7 @@
 실기에서의 발광과 소리 재생은 미검증입니다.
 
 릴리즈에 `k3ee.unistore`가 있으면 [Universal-Updater로 설치·업데이트](docs/UNISTORE.md)할 수도 있습니다.
-RC4 전체 설치 때 받은 광장 팩이 남아 있다면 RC5에서 **빠른 업데이트**를 선택해 약 21.6MB를 덜 받을 수 있습니다.
+RC4 이후 전체 설치 때 받은 광장 팩이 남아 있다면 **빠른 업데이트**를 선택해 약 21.6MB를 덜 받을 수 있습니다.
 
 <img src="docs/screenshots/20261215-164507/k3ee-banner.png" width="300" alt="Azahar의 한국판 HOME 메뉴에서 3DS 한국판 패치를 선택한 모습">
 
@@ -41,7 +41,7 @@ RC4 전체 설치 때 받은 광장 팩이 남아 있다면 RC5에서 **빠른 �
 
 Pretendo 연결에 쓰는 Nimbus와 NetPass·BadgeCade·Anemone3DS 등은 따로 설치합니다.
 이 도구는 그 프로젝트들의 파일을 덮어쓰지 않고 병합합니다.
-[RC3부터 RC5까지의 변경 사항과 화면](release/20261216-161959.md) · [RC4](release/20261215-195613.md) · [RC3](release/20261213-122849.md)
+[RC6의 변경 사항과 화면](release/20261217-234728.md) · [RC3부터 RC5까지](release/20261216-161959.md) · [RC4](release/20261215-195613.md) · [RC3](release/20261213-122849.md)
 
 <img src="docs/screenshots/20261215-214139/light.png" alt="밝은 모드 타일 보기" width="300"> <img src="docs/screenshots/20261215-214139/dark.png" alt="다크 모드 아이콘 보기" width="300">
 
