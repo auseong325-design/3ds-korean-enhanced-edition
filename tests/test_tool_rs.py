@@ -1154,15 +1154,29 @@ PLAZA_INDEX = (EMPTY_INDEX + f"C - plaza 광장\ns 설명\nB {BASE:016X} N\nm {J
 
 
 def real_plaza() -> dict:
-    """배포하는 광장 팩 네 개(가장 최근에 만든 것)와 그 재료·정발 CIA. 없으면 시험을 건너뛴다."""
+    """배포하는 광장 팩과 그 재료·정발 CIA. 없으면 시험을 건너뛴다.
+    `basic`은 기본 묶음의 팩 넷(workspace/build/tool-rs/packs: 설치된 정발판도 읽는다),
+    `packs`는 복원 팩 묶음의 원본(가장 최근에 만든 plaza-packs-*: 설치된 정발판을 읽지 않는다)이다."""
     prep = WORKSPACE / "private" / "kor-plaza-prep-20261203"
     built = max(WORKSPACE.glob("build/plaza-packs-*/report.json"), default=None)
     files = {"update": prep / "plaza-update" / "input1.cia", "dlc": prep / "plaza-dlc" / "input1.cia"}
     resources = WORKSPACE / "private" / "t79" / "sd" / "cias" / "k3ee-resources"
     files |= {"jpn_update": resources / "plaza-jpn-update-v14464.cia", "jpn_dlc": resources / "plaza-jpn-dlc-v32.cia"}
-    if built is None or not all(path.is_file() for path in files.values()):
+    basic = WORKSPACE / "build" / "tool-rs" / "packs"
+    if built is None or len(list(basic.glob("plaza-*.k3k"))) != 4 or not all(path.is_file() for path in files.values()):
         pytest.skip("만들어 둔 광장 팩이나 정발·일본판 CIA 없음(workspace)")
-    return files | {"packs": built.parent, "report": json.loads(built.read_text(encoding="utf-8"))}
+    return files | {"basic": basic, "packs": built.parent, "report": json.loads(built.read_text(encoding="utf-8"))}
+
+
+def add_restore_packs(world: World, real: dict) -> list[str]:
+    """복원 팩 묶음(k3ee-<빌드>-restore.zip)을 SD에 푼 것과 같게 놓는다: 기본 팩 옆에 다른 이름으로."""
+    from k3ee import release
+    from k3ee.paths import CONFIGS
+    config = json.loads((CONFIGS / "features.json").read_text(encoding="utf-8"))
+    chosen = release.select_restore_packs(config, real["basic"], real["packs"])
+    for name, (path, _info) in chosen.items():
+        shutil.copyfile(path, world.sd / name)
+    return sorted(chosen)
 
 
 def install_from_cia(world: World, path: Path) -> dict[int, bytes]:
@@ -1183,21 +1197,24 @@ def install_from_cia(world: World, path: Path) -> dict[int, bytes]:
     return placed
 
 
-def plaza_world(rust_host, tmp_path, real: dict) -> World:
+def plaza_world(rust_host, tmp_path, real: dict, restore: bool = True) -> World:
+    """기본 묶음의 광장 팩 넷이 SD에 있는 본체. `restore`면 복원 팩 묶음도 풀어 둔다."""
     package = tmp_path / "pkg"
     package.mkdir()
     (package / "index.txt").write_text(PLAZA_INDEX, encoding="utf-8", newline="\n")
     world = World(rust_host, tmp_path / "world", package)
     world.set_title(BASE, 1024)
     (world.sd / "k3ee" / "packs").mkdir(parents=True)
-    for pack in real["packs"].glob("*.k3k"):
+    for pack in real["basic"].glob("plaza-*.k3k"):
         shutil.copyfile(pack, world.sd / "k3ee" / "packs" / pack.name)
+    if restore:
+        assert len(add_restore_packs(world, real)) == 3
     return world
 
 
 def test_real_plaza_packs_are_built_from_installed_japanese_titles(rust_host, tmp_path):
     """실제 광장 팩(일본판 재료): 일본판 업데이트·추가 콘텐츠가 설치된 본체에서 목표 CIA 두 개를 바이트까지 다시 만들어 설치한다.
-    한국판 정발 타이틀도 그 CIA도 없는 본체다(T109부터 설치 팩은 일본판만 읽는다)."""
+    한국판 정발 타이틀도 그 CIA도 없는 본체다(복원 팩 묶음의 설치 팩은 일본판만 읽고, 기본 팩과 함께 있으면 그쪽이 쓰인다)."""
     real = real_plaza()
     report = real["report"]
     world = plaza_world(rust_host, tmp_path, real)
@@ -1221,7 +1238,8 @@ def test_real_plaza_packs_are_built_from_installed_japanese_titles(rust_host, tm
 
 def test_real_plaza_packs_on_a_console_that_cannot_read_installed_titles(rust_host, tmp_path):
     """제보된 실기 상황(T109): 정발 업데이트 v9216과 추가 콘텐츠 v0이 깔려 있는데 본체가 설치된 타이틀의 내용을 내주지 않고(D9004676),
-    한국판 CIA 파일도 되돌리기 파일도 SD에 없다. 재료는 SD의 일본판 CIA뿐이다. 그래도 계획이 서고, 설치되고, 정발판으로 바이트까지 되돌아간다."""
+    한국판 CIA 파일도 되돌리기 파일도 SD에 없다. 재료는 SD의 일본판 CIA뿐이다. 기본 팩 옆에 복원 팩 묶음을 풀어 둔 SD에서는
+    계획이 서고, 설치되고, 정발판으로 바이트까지 되돌아간다."""
     real = real_plaza()
     report = real["report"]
     world = plaza_world(rust_host, tmp_path, real)
@@ -1260,6 +1278,40 @@ def test_real_plaza_packs_on_a_console_that_cannot_read_installed_titles(rust_ho
             assert world.romfs(tid, index) == data, (f"{tid:016X}", index)
     # 재료 CIA는 읽기만 했다
     assert {name: hashlib.sha256((resources / real[name].name).read_bytes()).hexdigest() for name in sources} == sources
+
+
+def test_basic_plaza_packs_name_the_restore_bundle_when_installed_titles_cannot_be_read(rust_host, tmp_path):
+    """기본 묶음만 푼 SD(T110): 본체가 설치된 정발판을 내주지 않으면 계획 단계에서 ｢광장 복원 팩｣을 받으라고 알리고 아무것도 바꾸지 않는다.
+    복원 팩 묶음을 풀면 같은 본체에서 계획이 선다. 설치된 정발판이 읽히는 본체에서는 기본 묶음만으로 설치하고 바이트까지 되돌린다(RC6까지와 같다)."""
+    real = real_plaza()
+    world = plaza_world(rust_host, tmp_path, real, restore=False)
+    stock = {UPDATE: install_from_cia(world, real["update"]), DLC: install_from_cia(world, real["dlc"])}
+    (world.console / "deny-content").mkdir()
+    for tid in (UPDATE, DLC):
+        (world.console / "deny-content" / f"{tid:016X}").write_bytes(b"")
+    for name in ("jpn_update", "jpn_dlc"):
+        install_from_cia(world, real[name])
+    refused = world.run("forge-plan", "plaza", check=False)
+    problems = [line for line in refused.stdout.splitlines() if line.startswith("problem ")]
+    assert len(problems) == 2 and all("｢광장 복원 팩｣ ZIP" in line and "Universal-Updater" in line for line in problems), refused.stdout
+    assert forge_line(world.run("forge-install", "plaza", check=False), "plaza") != "done"
+    assert world.version(UPDATE) == 9216 and world.version(DLC) == 0 and not (world.sd / "k3ee" / "rollback").exists()
+
+    added = add_restore_packs(world, real)
+    assert "problem " not in world.run("forge-plan", "plaza").stdout
+    for name in added:
+        (world.sd / name).unlink()
+
+    shutil.rmtree(world.console / "deny-content")
+    done = world.run("forge-install", "plaza")
+    assert forge_line(done, "plaza") == "done", done.stdout
+    assert world.version(UPDATE) == 14464 and world.version(DLC) == 32
+    assert hashlib.sha256((world.sd / "k3ee" / "rollback" / f"{UPDATE:016X}-v9216.cia").read_bytes()).digest() == hashlib.sha256(real["update"].read_bytes()).digest()
+    assert forge_line(world.run("forge-rollback", "plaza"), "plaza") == "ready"
+    assert world.version(UPDATE) == 9216 and world.version(DLC) == 0
+    for tid, placed in stock.items():
+        for index, data in placed.items():
+            assert world.romfs(tid, index) == data, (f"{tid:016X}", index)
 
 
 @pytest.mark.parametrize("strict", [False, True])

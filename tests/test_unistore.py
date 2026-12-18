@@ -104,3 +104,42 @@ def test_split_only_reuses_identical_packs(tmp_path, monkeypatch, cia):
         summary["cia_zip"] = bundle("outdated.zip", installed | packs)
         with pytest.raises(BuildError, match="광장 팩"):
             unistore._split_archives(summary, set(packs))
+
+
+def test_restore_bundle_is_an_optional_store_entry(tmp_path):
+    """복원 팩 묶음(T110)은 따로 받는 항목이다. 기본 팩과 같은 폴더에 다른 이름으로만 풀린다."""
+    stamp = "20261219-010203"
+    plain = store_data(stamp, "v7", cia=True)["storeContent"][0]
+    assert "광장 복원 팩" not in plain
+    entry = store_data(stamp, "v7", cia=True, restore=True)["storeContent"][0]
+    get, extract, clean = entry["광장 복원 팩"]
+    assert get["file"].endswith(f"/download/v7/k3ee-{stamp}-restore.zip")
+    assert get["output"] == extract["file"] == clean["file"] and extract["output"] == "sdmc:/"
+    assert "광장 복원 팩" in entry["info"]["description"]
+    assert {key: value for key, value in entry.items() if key not in ("info", "광장 복원 팩")} == {
+        key: value for key, value in plain.items() if key != "info"}
+
+    base = tmp_path / f"k3ee-{stamp}.zip"
+    base.write_bytes(b"")
+    packs = {"k3ee/packs/a.k3k", "k3ee/packs/undo.k3k"}
+
+    def bundle(files):
+        path = tmp_path / f"k3ee-{stamp}-restore.zip"
+        with zipfile.ZipFile(path, "w") as z:
+            for name in files:
+                z.writestr(name, b"x")
+        return {"build": stamp, "zip": base, "restore_zip": path, "restore_zip_sha256": hashlib.sha256(path.read_bytes()).hexdigest()}
+
+    assert not unistore._check_restore({"build": stamp, "zip": base}, packs)
+    assert unistore._check_restore(bundle(["k3ee/packs/restore-a.k3k", unistore.RESTORE_SUMS]), packs)
+    for wrong in (["k3ee/packs/a.k3k", unistore.RESTORE_SUMS],            # 기본 팩을 덮어쓴다
+                  ["k3ee/packs/restore-a.k3k"],                             # 해시 목록이 없다
+                  ["k3ee/packs/../restore-a.k3k", unistore.RESTORE_SUMS],
+                  ["3ds/k3ee.3dsx", "k3ee/packs/restore-a.k3k", unistore.RESTORE_SUMS],
+                  [unistore.RESTORE_SUMS]):
+        with pytest.raises(BuildError, match="복원 팩 경로"):
+            unistore._check_restore(bundle(wrong), packs)
+    changed = bundle(["k3ee/packs/restore-a.k3k", unistore.RESTORE_SUMS])
+    changed["restore_zip"].write_bytes(b"other")
+    with pytest.raises(BuildError, match="복원 팩 ZIP이 바뀌었습니다"):
+        unistore._check_restore(changed, packs)

@@ -11,7 +11,7 @@ from pathlib import Path
 
 from .build import BuildError
 from .paths import CONFIGS
-from .release import GUIDE, NOTICES, cia_path
+from .release import GUIDE, NOTICES, RESTORE_SUMS, cia_path
 
 AUTHOR = "auseong325-design"
 REPO = f"https://github.com/{AUTHOR}/3ds-korean-enhanced-edition"
@@ -34,7 +34,7 @@ def _steps(source: str, stamp: str, suffix: str, *, install: bool = False) -> li
     return steps
 
 
-def store_data(stamp: str, tag: str | None = None, *, cia: bool = False, split: bool = False) -> dict:
+def store_data(stamp: str, tag: str | None = None, *, cia: bool = False, split: bool = False, restore: bool = False) -> dict:
     if not re.fullmatch(r"[0-9]{8}-[0-9]{6}", stamp):
         raise BuildError("빌드 번호가 올바르지 않습니다.")
     try:
@@ -70,7 +70,27 @@ def store_data(stamp: str, tag: str | None = None, *, cia: bool = False, split: 
         if cia:
             entry["빠른 업데이트.cia"] = _steps(source, stamp, "-tool-cia", install=True)
         entry["광장 팩만"] = _steps(source, stamp, "-plaza")
+    if restore:
+        # 도구가 ｢설치된 정발판을 읽을 수 없습니다｣라고 알린 본체에서만 받는다(TESTING T110).
+        entry["info"]["description"] += " 도구가 설치된 정발판을 읽지 못한다고 알리면 광장 복원 팩도 받으세요."
+        entry["광장 복원 팩"] = _steps(source, stamp, "-restore")
     return data
+
+
+def _check_restore(summary: dict, packs: set[str]) -> bool:
+    """복원 팩 ZIP이 있으면 경로와 해시를 확인한다. 기본 팩과 같은 폴더에 다른 이름으로만 풀려야 한다."""
+    if "restore_zip" not in summary:
+        return False
+    archive = summary["restore_zip"]
+    if (archive != summary["zip"].with_name(f"k3ee-{summary['build']}-restore.zip")
+            or hashlib.sha256(archive.read_bytes()).hexdigest() != summary["restore_zip_sha256"]):
+        raise BuildError("복원 팩 ZIP이 바뀌었습니다.")
+    with zipfile.ZipFile(archive) as zf:
+        names = set(zf.namelist()) - {RESTORE_SUMS}
+        if (len(zf.namelist()) != len(names) + 1 or not names or names & packs
+                or not all(re.fullmatch(r"k3ee/packs/[\w-]+\.k3k", name) for name in names)):
+            raise BuildError("UniStore 복원 팩 경로를 확인하십시오.")
+    return True
 
 
 def _subset(archive: Path, dest: Path, members: set[str], sums: str) -> None:
@@ -116,7 +136,6 @@ def build_unistore(summary: dict, tool: Path, tag: str | None = None) -> Path:
 
     archive = summary["zip"]
     out = archive.parent
-    data = store_data(summary["build"], tag, cia="cia_zip" in summary)
     if (archive.name != f"k3ee-{summary['build']}.zip"
             or hashlib.sha256(archive.read_bytes()).hexdigest() != summary["zip_sha256"]):
         raise BuildError("공개용 ZIP이 바뀌었습니다.")
@@ -137,8 +156,8 @@ def build_unistore(summary: dict, tool: Path, tag: str | None = None) -> Path:
         with zipfile.ZipFile(cia_zip) as zf:
             if sorted(zf.namelist()) != sorted(expected):
                 raise BuildError("UniStore 설치형 경로를 확인하십시오.")
-    if _split_archives(summary, packs):
-        data = store_data(summary["build"], tag, cia="cia_zip" in summary, split=True)
+    restore = _check_restore(summary, packs)
+    data = store_data(summary["build"], tag, cia="cia_zip" in summary, split=_split_archives(summary, packs), restore=restore)
     # WSL이 종료 후에도 작업 폴더를 잡아 둘 수 있어 빌드 폴더를 그대로 쓴다.
     (tool / "icon.t3s").write_text("--atlas -f rgba -z auto\nicon.png\n", encoding="ascii", newline="\n")
     try:

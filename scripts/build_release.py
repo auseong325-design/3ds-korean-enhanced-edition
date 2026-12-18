@@ -24,7 +24,7 @@ sys.path.insert(0, str(ROOT))
 
 from k3ee.build import BuildError  # noqa: E402
 from k3ee.paths import BUILD  # noqa: E402
-from k3ee.release import build_cia_release, build_release  # noqa: E402
+from k3ee.release import build_cia_release, build_release, build_restore_release  # noqa: E402
 
 
 def main() -> int:
@@ -34,6 +34,8 @@ def main() -> int:
     parser.add_argument("--cia", action="store_true", help="HOME 설치형 ZIP도 만들고 스토어에 두 형식 등록")
     parser.add_argument("--tag", help="ZIP과 아이콘을 고정할 GitHub 릴리스 태그(기본 latest)")
     parser.add_argument("--packs", type=Path, default=BUILD / "tool-rs" / "packs", help="팩(*.k3k)이 있는 폴더")
+    parser.add_argument("--restore-packs", type=Path,
+                        help="복원 팩(설치된 정발판을 읽지 않는 광장 팩) 폴더. 주면 선택 묶음 k3ee-<빌드>-restore.zip도 만든다")
     parser.add_argument("--out", help="workspace/build 아래 결과 폴더 이름(기본: release-<빌드>)")
     args = parser.parse_args()
     if args.tag and not args.unistore:
@@ -45,14 +47,19 @@ def main() -> int:
         if args.unistore:
             from k3ee.unistore import build_unistore, store_data
             store_data(stamp, args.tag)  # 출력 폴더를 만들기 전에 태그와 빌드 번호부터 검사
-        if (args.unistore or args.cia) and (output.resolve().parent != BUILD.resolve() or output.exists()):
+        if (args.unistore or args.cia or args.restore_packs) and (output.resolve().parent != BUILD.resolve() or output.exists()):
             raise BuildError("workspace/build 아래에 새 결과 폴더 이름을 지정하십시오.")
         summary = build_release(tool, args.packs, output)
         if args.cia:
             print(build_cia_release(summary, tool), summary["cia_zip_sha256"])
+        if args.restore_packs:
+            print(build_restore_release(summary, args.packs, args.restore_packs), summary["restore_zip"].stat().st_size,
+                  "sha256", summary["restore_zip_sha256"])
+            for name, (size, sha) in summary["restore_files"].items():
+                print(f"  {sha[:12]}  {size:>10}  {name}")
         if args.unistore:
             print(build_unistore(summary, tool, args.tag))
-            extra = sorted(set(output.glob("*.zip")) - {summary["zip"], summary.get("cia_zip")})
+            extra = sorted(set(output.glob("*.zip")) - {summary["zip"], summary.get("cia_zip"), summary.get("restore_zip")})
             if not extra:
                 print("광장 팩이 RC4와 달라 전체 설치만 제공합니다.")
             for path in extra:

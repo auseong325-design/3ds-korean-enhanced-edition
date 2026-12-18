@@ -532,9 +532,9 @@ fn plan_materials(out: &mut Plan, sd: &str, forge: &Forge, k: usize, pack: &Pack
             }
             None if matching().any(|c| !c.encrypted) => out.problems.push(format!("{name}: CIA에서 필요한 원본 자료를 확인할 수 없습니다. 일부만 담겼거나 내용이 다릅니다. 전체가 들어 있는 복호화된 원본을 준비하세요.")),
             None if matching().next().is_some() => out.problems.push(format!("{name}: 암호화된 CIA입니다. 복호화한 원본을 cias/k3ee-resources에 넣으십시오.")),
-            // 광장의 RC6까지의 설치 팩은 설치된 정발 업데이트를 자료로 읽었다(실기 FS는 그 읽기를 거부한다, T109).
+            // 광장의 기본 설치 팩은 설치된 정발 업데이트를 자료로 읽는다. 그 읽기를 거부하는 본체(T109)에는 복원 팩 묶음이 필요하다.
             None if same && forge.save.as_deref() == Some("plaza") && have == Some(version) => out.problems.push(format!(
-                "{name}: SD의 팩이 이전 것이라 설치된 정발판을 읽어야 하는데 읽을 수 없습니다. 최신 배포 묶음의 k3ee/packs 폴더를 SD 카드에 덮어쓴 뒤 다시 하십시오.")),
+                "{name}: 이 본체에서는 설치된 정발판을 읽을 수 없습니다. {RESTORE_HINT}")),
             None => out.problems.push(match have {
                 Some(v) if v == version => format!("{name}: 설치돼 있지만 일부만 설치됐거나 내용이 다릅니다. 전부를 다시 설치하거나 그 CIA 파일을 SD 카드의 cias 폴더에 넣으십시오."),
                 Some(v) => format!("{name}: 다른 버전(v{v})이 설치돼 있습니다. v{version}을 설치하거나 그 CIA 파일을 SD 카드의 cias 폴더에 넣으십시오."),
@@ -543,6 +543,9 @@ fn plan_materials(out: &mut Plan, sd: &str, forge: &Forge, k: usize, pack: &Pack
         }
     }
 }
+
+/// 설치된 정발판을 읽지 못하는 본체에 알리는 말. 복원 팩 묶음(`k3ee-<빌드>-restore.zip`)의 팩은 설치본을 읽지 않는다.
+const RESTORE_HINT: &str = "배포 페이지의 ｢광장 복원 팩｣ ZIP을 SD 카드 맨 위에 풀거나 Universal-Updater에서 ｢광장 복원 팩｣을 받은 뒤 다시 하십시오.";
 
 /// 설치 계획을 세운다(본체는 읽기만 한다).
 pub fn plan(tool: &mut Tool, index: usize, plat: &mut dyn Plat, report: &dyn Report) -> Plan {
@@ -613,8 +616,8 @@ pub fn plan(tool: &mut Tool, index: usize, plat: &mut dyn Plat, report: &dyn Rep
                         };
                         let pinned = undo_path(&tool.env.sd, item.tid, have);
                         if !ready && util::file_size(&pinned) != Some(tool.state.packs[u].output_size) {
-                            // RC6까지의 복원 팩은 설치된 정발판을 읽어야 했다(실기 FS는 그 읽기를 거부한다, T109).
-                            out.problems.push(format!("{}: SD의 복원 팩이 이전 것이라 설치된 정발 v{have}를 읽어야 하는데 읽을 수 없습니다. 최신 배포 묶음의 k3ee/packs 폴더를 SD 카드에 덮어쓴 뒤 다시 하십시오. 설치를 시작하지 않습니다.", item.label));
+                            // 기본 묶음의 되돌리기 팩은 설치된 정발판을 읽는다. 그 읽기를 거부하는 본체(T109)에는 복원 팩 묶음이 필요하다.
+                            out.problems.push(format!("{}: 이 본체에서는 설치된 정발 v{have}를 읽을 수 없어 되돌리기용 파일을 만들지 못합니다. {RESTORE_HINT} 설치를 시작하지 않습니다.", item.label));
                             continue;
                         }
                         if tool.state.packs[u].self_contained() && tool.state.packs[u].target_differs(plat) {

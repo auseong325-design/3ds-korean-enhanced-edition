@@ -2233,7 +2233,7 @@ fn unreadable_stock_requires_the_exact_verified_undo_cia() {
     put(&format!("{}/deny-content/{UPDATE:016X}", w.console), b"");
     let (mut tool, mut plat) = w.tool("start");
     let refused = forge::plan(&mut tool, 0, &mut plat, &Quiet).problems;
-    assert!(refused.iter().any(|p| p.contains("최신 배포 묶음의 k3ee/packs")), "{refused:?}");
+    assert!(refused.iter().any(|p| p.contains("｢광장 복원 팩｣ ZIP")), "{refused:?}");
     let mut damaged = official.clone();
     *damaged.last_mut().unwrap() ^= 1;
     put(&kept, &damaged);

@@ -10,6 +10,8 @@
 
 설치형 ZIP은 3ds/k3ee.3dsx 대신 k3ee/installer/k3ee-<빌드>.cia 한 개만 담고, 해시 목록을
 k3ee/SHA256SUMS-CIA.txt로 따로 만든다. sd 폴더는 일반 ZIP과 같은 3DSX용이다.
+복원 팩 ZIP(k3ee-<빌드>-restore.zip)은 선택 묶음이다: 설치된 정발판을 읽지 않는 광장 팩을 k3ee/packs/restore-*.k3k로 담는다
+(본체가 설치본의 내용을 내주지 않을 때만 필요하다, TESTING T109·T110). 해시 목록은 k3ee/SHA256SUMS-restore.txt다.
 패치 대상의 완성 CIA·키·본체 고유 파일은 넣지 않는다(PLAN 8절). 도구 빌드가 배포용인지(개발용 ｢만들어 설치｣ 항목·시험용 주소가 없는지),
 팩이 빠지지 않았는지 확인하고 아니면 BuildError를 낸다.
 """
@@ -158,13 +160,14 @@ def feature_table(config: dict, index: str, packs: dict[PackKey, PackInfo]) -> s
             if tid not in sources:
                 raise BuildError(f"{forge['label']}: 재료 {tid}를 읽는 팩이 없습니다.")
             materials.append(text(tid, sources[tid], material["label"]))
-        for item in forge["items"]:
-            tid = item["title_id"].upper()
-            if tid in sources:
-                materials.append(text(tid, sources[tid], "한국판 " + item["label"]))
+        installed = [text(item["title_id"].upper(), sources[item["title_id"].upper()], "한국판 " + item["label"])
+                     for item in forge["items"] if item["title_id"].upper() in sources]
         lines.append("  되돌릴 때는 설치 전에 있던 버전을 복원하고 없던 항목은 제거합니다.")
         if materials:
             lines.append("  직접 준비: " + " / ".join(materials))
+        if installed:
+            lines.append("  설치된 것을 읽음: " + " / ".join(installed))
+            lines.append("  (본체가 설치본을 내주지 않으면 도구가 알립니다. 그때는 ｢광장 복원 팩｣ ZIP을 더 받으세요.)")
         lines.append("  팩: 묶음의 k3ee/packs에 들어 있습니다. 만든 결과가 확인된 빌드와 바이트까지 같을 때만 설치합니다.")
         if forge.get("note"):
             lines.append(f"  참고: {forge['note']}")
@@ -194,6 +197,59 @@ def select_packs(config: dict, pack_dir: Path) -> dict[PackKey, tuple[Path, Pack
                     raise BuildError(f"{forge['label']} {item['label']}: {kind}이 없습니다({key[0]} v{key[1]}, {pack_dir})")
                 chosen[key] = found[key]
     return chosen
+
+
+RESTORE_PREFIX = "restore-"
+RESTORE_SUMS = "k3ee/SHA256SUMS-restore.txt"
+
+
+def select_restore_packs(config: dict, pack_dir: Path, restore_dir: Path) -> dict[str, tuple[Path, PackInfo]]:
+    """복원 팩 묶음에 넣을 팩: 기본 팩과 같은 것을 만들되 설치된 정발판을 읽지 않는 팩(TESTING T109).
+
+    실기 FS가 설치된 SD 타이틀의 RomFS를 내주지 않는 본체에서 쓴다. 기본 팩과 같은 폴더(k3ee/packs)에 다른 이름으로 놓이고,
+    도구는 같은 목표의 팩이 둘이면 설치본을 읽지 않는 쪽을 먼저 쓴다. 돌려주는 것은 묶음 안 이름 → (원본 파일, 정보)다.
+    기본 팩과 바이트가 같은 팩은 넣지 않는다."""
+    basic = select_packs(config, pack_dir)
+    restore = select_packs(config, restore_dir)
+    items = {int(item["title_id"], 16) for forge in tool_forges(config, dev=False) for item in forge["items"]}
+    out: dict[str, tuple[Path, PackInfo]] = {}
+    for key, (path, info) in sorted(restore.items()):
+        base_path, base = basic[key]
+        if path.read_bytes() == base_path.read_bytes():
+            continue
+        if (info.output_size, info.output_sha) != (base.output_size, base.output_sha):
+            raise BuildError(f"복원 팩이 만드는 파일이 기본 팩과 다릅니다: {path.name}")
+        if {source[0] for source in info.sources} & items:
+            raise BuildError(f"복원 팩이 설치된 정발판을 읽습니다: {path.name}")
+        if info.undo and info.sources:
+            raise BuildError(f"복원 팩의 되돌리기 팩은 원본 없이 만들어야 합니다: {path.name}")
+        name = f"k3ee/packs/{RESTORE_PREFIX}{path.name}"
+        if any(name == f"k3ee/packs/{other.name}" for other, _ in basic.values()):
+            raise BuildError(f"복원 팩 이름이 기본 팩과 겹칩니다: {name}")
+        out[name] = (path, info)
+    if not out:
+        raise BuildError("복원 팩 묶음에 넣을 팩이 없습니다(기본 팩과 모두 같습니다).")
+    return out
+
+
+def build_restore_release(summary: dict, pack_dir: Path, restore_dir: Path) -> Path:
+    """`k3ee-<빌드>-restore.zip`: SD 맨 위에 풀면 k3ee/packs에 복원 팩이 기본 팩 옆에 놓인다."""
+    config = json.loads((CONFIGS / "features.json").read_text(encoding="utf-8"))
+    chosen = select_restore_packs(config, pack_dir, restore_dir)
+    archive = summary["zip"].with_name(f"k3ee-{summary['build']}-restore.zip")
+    digests = {name: _sha_file(path) for name, (path, _info) in chosen.items()}
+    sums = "".join(f"{digest} *{name}\r\n" for name, digest in sorted(digests.items())).encode()
+    with zipfile.ZipFile(archive, "x", zipfile.ZIP_DEFLATED, compresslevel=9) as zf:
+        for name, (path, _info) in sorted(chosen.items()):
+            zf.write(path, name)
+        zf.writestr(RESTORE_SUMS, sums)
+    with zipfile.ZipFile(archive) as zf:
+        if (zf.read(RESTORE_SUMS) != sums or len(zf.namelist()) != len(digests) + 1
+                or any(hashlib.sha256(zf.read(name)).hexdigest() != digest for name, digest in digests.items())):
+            raise BuildError("복원 팩 ZIP 대조 실패")
+    summary.update(restore_zip=archive, restore_zip_sha256=_sha_file(archive),
+                   restore_files={name: (path.stat().st_size, digests[name]) for name, (path, _info) in chosen.items()})
+    return archive
 
 
 def _check_resources(package: Path, lines: list[str], artifact: bytes) -> None:

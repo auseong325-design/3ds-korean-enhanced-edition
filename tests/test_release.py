@@ -56,23 +56,67 @@ def test_release_packs_are_the_release_forge_items_and_their_undo_packs():
     assert not dev_only & {tid for tid, _v, _u in chosen}
 
 
-def test_plaza_packs_never_read_the_installed_korean_titles():
-    """실기 FS는 설치된 SD 타이틀의 RomFS를 열어 주지 않는다(D9004676, TESTING T77·T109).
-    광장 팩이 정발 업데이트·추가 콘텐츠를 원본으로 삼으면 실기에서 ｢만들어 설치｣를 시작할 수 없다."""
+def _restore_dir():
+    built = max(BUILD.glob("plaza-packs-*/report.json"), default=None)
+    if built is None:
+        pytest.skip("복원 팩 원본(workspace/build/plaza-packs-*) 없음")
+    return built.parent
+
+
+def test_restore_bundle_packs_never_read_the_installed_korean_titles():
+    """실기 FS는 설치된 SD 타이틀의 RomFS를 열어 주지 않을 수 있다(D9004676, TESTING T77·T109).
+    기본 묶음의 팩은 정발 업데이트·추가 콘텐츠를 읽으므로(작다), 그런 본체를 위한 복원 팩 묶음은 그것을 읽지 않아야 한다(T110)."""
     chosen = _packs()
     plaza = next(forge for forge in tool_forges(_config(), dev=False) if forge["id"] == "plaza")
     korean = {int(item["title_id"], 16) for item in plaza["items"]}
     materials = {int(material["title_id"], 16) for material in plaza["materials"]}
+    restore = release.select_restore_packs(_config(), PACKS, _restore_dir())
+    basic_names = {f"k3ee/packs/{path.name}" for path, _info in chosen.values()}
+    assert len(restore) == 3 and not set(restore) & basic_names
+    assert all(name.startswith("k3ee/packs/restore-plaza-") and name.endswith(".k3k") for name in restore)
+    by_key = {(f"{info.tid:016X}", info.version, info.undo): info for _path, info in restore.values()}
+    reads_stock = []
     for item in plaza["items"]:
         tid = item["title_id"].upper()
-        _path, install = chosen[(tid, item["version"], False)]
-        _path, undo = chosen[(tid, item["official"], True)]
-        assert {source[0] for source in install.sources} <= materials
-        assert not {source[0] for source in install.sources} & korean
+        basic_install, basic_undo = chosen[(tid, item["version"], False)][1], chosen[(tid, item["official"], True)][1]
+        undo = by_key[(tid, item["official"], True)]
         assert undo.sources == [], "정발 복원 팩은 팩만으로 정발 CIA를 만든다"
         # 읽을 수 있는 본체(에뮬레이터)에서는 설치본이 정발판인지 표본으로 가린다
         assert any(source == TARGET for source, *_ in undo.probes)
+        assert (undo.output_size, undo.output_sha) == (basic_undo.output_size, basic_undo.output_sha)
+        assert {source[0] for source in basic_undo.sources} == {int(tid, 16)}       # 기본 되돌리기 팩은 설치본을 읽는다
+        install = by_key.get((tid, item["version"], False), basic_install)          # 기본 팩이 이미 설치본을 읽지 않으면 다시 싣지 않는다
+        assert {source[0] for source in install.sources} <= materials
+        assert not {source[0] for source in install.sources} & korean
+        assert (install.output_size, install.output_sha) == (basic_install.output_size, basic_install.output_sha)
+        reads_stock.append(bool({source[0] for source in basic_install.sources} & korean))
+    assert any(reads_stock)
 
+
+def test_restore_bundle_is_a_separate_zip_that_lands_beside_the_basic_packs(tmp_path):
+    _packs()
+    restore_dir = _restore_dir()
+    base = tmp_path / "k3ee-test.zip"
+    base.write_bytes(b"")
+    summary = {"build": "test", "zip": base}
+    archive = release.build_restore_release(summary, PACKS, restore_dir)
+    assert archive == tmp_path / "k3ee-test-restore.zip" and summary["restore_zip"] == archive
+    assert hashlib.sha256(archive.read_bytes()).hexdigest() == summary["restore_zip_sha256"]
+    with zipfile.ZipFile(archive) as zf:
+        names = set(zf.namelist())
+        assert names == set(summary["restore_files"]) | {release.RESTORE_SUMS}
+        sums = dict(reversed(line.split(" *", 1)) for line in zf.read(release.RESTORE_SUMS).decode().splitlines())
+        assert set(sums) == set(summary["restore_files"])
+        for name, (size, sha) in summary["restore_files"].items():
+            data = zf.read(name)
+            assert len(data) == size and hashlib.sha256(data).hexdigest() == sha == sums[name]
+            assert data == (restore_dir / name.removeprefix("k3ee/packs/restore-")).read_bytes()
+    # 기본 팩 폴더를 복원 팩 원본으로 주면 넣을 것이 없다
+    with pytest.raises(BuildError, match="넣을 팩이 없습니다"):
+        release.select_restore_packs(_config(), PACKS, PACKS)
+    # 설치된 정발판을 읽는 팩은 복원 팩이 될 수 없다
+    with pytest.raises(BuildError, match="설치된 정발판을 읽습니다"):
+        release.select_restore_packs(_config(), restore_dir, PACKS)
 
 def test_guide_table_lists_every_release_feature_and_needed_title(tool_package):
     config = _config()
@@ -87,8 +131,10 @@ def test_guide_table_lists_every_release_feature_and_needed_title(tool_package):
         if forge["id"] == "plaza":
             section = table.split(f"■ {forge['label']} [만들어 설치]")[1].split("■")[0]
             supply = next(line for line in section.splitlines() if "직접 준비" in line)
-            # 정발 업데이트는 준비물이 아니다(RC7부터 팩이 읽지 않는다, TESTING T109)
+            # 정발 업데이트는 따로 준비하는 것이 아니라 설치된 것을 읽는다(읽히지 않는 본체는 복원 팩 묶음, TESTING T110)
             assert "한국판" not in supply and "일본판 광장 업데이트" in supply and "v14464" in supply
+            reads = next(line for line in section.splitlines() if "설치된 것을 읽음" in line)
+            assert "한국판 업데이트" in reads and "v9216" in reads and "｢광장 복원 팩｣" in section
             assert "없던 항목은 제거" in section
     for tid, version in release.index_titles(index).items():      # 도구가 받는 시스템 타이틀
         assert f"{tid} v{version}" in table
