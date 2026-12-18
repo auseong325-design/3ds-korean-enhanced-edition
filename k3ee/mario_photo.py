@@ -169,12 +169,13 @@ def system_font() -> bcfnt.Font:
     return bcfnt.parse(unlz(SYSTEM_FONT.read_bytes()))
 
 
-def font_bundle(original: bytes, table=None) -> tuple[bytes, dict]:
+def font_bundle(original: bytes, table=None, font_of=None) -> tuple[bytes, dict]:
+    """font_of: 글꼴 → 그 글꼴로 그리는 레이블(기본은 미국판 레이아웃의 FONT_OF)."""
     labels = all_labels(table)
     files = narc.read(yaz0_decompress(original))
     system = system_font()
     report = {}
-    for name, members in FONT_OF.items():
+    for name, members in (font_of or FONT_OF).items():
         wanted = {ord(ch) for label in members for ch in labels[label] if ch not in "\n"}
         files[name], report[name] = extend_font(files[name], system, wanted)
     return _pack(files), report
@@ -217,13 +218,21 @@ def romfs_files_jpn(romfs: Path) -> dict[str, bytes]:
     from .build import find_extracted, module_meta
 
     meta = module_meta(MODULE)
-    reference = romfs_files(find_extracted(meta["title_id"], meta["version"]) / "romfs")
-    font = reference[f"{LANG_DIR}/LayoutData/Font.szs"]
+    us = find_extracted(meta["title_id"], meta["version"]) / "romfs"
+    reference = romfs_files(us)
+    path = "LayoutData/TitleLogo.szs"
+    # 번역으로 모두 덮는 메시지의 글꼴과 타이틀 애니메이션을 기존 한국어판과 맞춘다.
+    # 다만 같은 글 칸의 글꼴이 판마다 다르다: 일본판 레이아웃은 저장 확인 문구와 안쪽·바깥쪽 카메라 안내를 MessageFont18로 그린다
+    # (미국판은 MessageFont14). 미국판 글꼴을 그대로 넣으면 그 글자가 빠져 ｢DS 카 에 / 저장 습니｣로 나온다(docs/TESTING.md T107).
+    # 그래서 미국판의 글자에, 이 판이 실제로 쓰는 레이아웃(제목 화면은 위에서 바꾼 것)에서 읽은 글꼴별 글자를 더한다.
+    placed = fonts_by_layout(lambda name: reference[path] if name == "TitleLogo" else (romfs / "LayoutData" / f"{name}.szs").read_bytes())
+    if set(placed) - set(FONT_OF):
+        raise ValueError(f"일본판 레이아웃이 모르는 글꼴을 쓴다: {sorted(set(placed) - set(FONT_OF))}")
+    font_of = {name: sorted(set(labels) | set(placed.get(name, ()))) for name, labels in FONT_OF.items()}
+    font, _ = font_bundle((us / LANG_DIR / "LayoutData" / "Font.szs").read_bytes(), font_of=font_of)
     out = {}
     for language in ("LocalizedData/JpJapanese", LANG_DIR):
         out.update(_localized_files(romfs, language, font=font))
-    path = "LayoutData/TitleLogo.szs"
-    # 번역으로 모두 덮는 메시지의 글꼴과 타이틀 애니메이션을 기존 한국어판과 맞춘다.
     out[path] = reference[path]
     return out
 
@@ -269,6 +278,17 @@ def text_boxes(layout_szs: bytes) -> dict[str, dict]:
                 out[pane] = {"w": w, "h": h, "font": fonts[struct.unpack_from("<H", raw, 0x52)[0]], "fsize": (fw, fh),
                              "ls": struct.unpack_from("<f", raw, 0x70)[0]}
             pos += size
+    return out
+
+
+def fonts_by_layout(read_layout) -> dict[str, list[str]]:
+    """글꼴 → 그 글꼴로 그리는 레이블. 그 판의 레이아웃 글 칸에서 읽는다(read_layout(이름) = LayoutData/<이름>.szs의 내용).
+    그려지는 자리를 모르는 레이블(SDCard_*)은 들어 있지 않다."""
+    boxes, out = {}, {}
+    for label, (layout, pane) in PANE_OF.items():
+        if layout not in boxes:
+            boxes[layout] = text_boxes(read_layout(layout))
+        out.setdefault(boxes[layout][pane]["font"], []).append(label)
     return out
 
 

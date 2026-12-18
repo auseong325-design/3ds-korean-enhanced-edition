@@ -11,6 +11,7 @@ import pytest
 
 from k3ee import release
 from k3ee.build import BuildError
+from k3ee.pack import TARGET
 from k3ee.package import tool_forges
 from k3ee.paths import BUILD, CONFIGS
 from k3ee.titles import lookup
@@ -55,6 +56,24 @@ def test_release_packs_are_the_release_forge_items_and_their_undo_packs():
     assert not dev_only & {tid for tid, _v, _u in chosen}
 
 
+def test_plaza_packs_never_read_the_installed_korean_titles():
+    """실기 FS는 설치된 SD 타이틀의 RomFS를 열어 주지 않는다(D9004676, TESTING T77·T109).
+    광장 팩이 정발 업데이트·추가 콘텐츠를 원본으로 삼으면 실기에서 ｢만들어 설치｣를 시작할 수 없다."""
+    chosen = _packs()
+    plaza = next(forge for forge in tool_forges(_config(), dev=False) if forge["id"] == "plaza")
+    korean = {int(item["title_id"], 16) for item in plaza["items"]}
+    materials = {int(material["title_id"], 16) for material in plaza["materials"]}
+    for item in plaza["items"]:
+        tid = item["title_id"].upper()
+        _path, install = chosen[(tid, item["version"], False)]
+        _path, undo = chosen[(tid, item["official"], True)]
+        assert {source[0] for source in install.sources} <= materials
+        assert not {source[0] for source in install.sources} & korean
+        assert undo.sources == [], "정발 복원 팩은 팩만으로 정발 CIA를 만든다"
+        # 읽을 수 있는 본체(에뮬레이터)에서는 설치본이 정발판인지 표본으로 가린다
+        assert any(source == TARGET for source, *_ in undo.probes)
+
+
 def test_guide_table_lists_every_release_feature_and_needed_title(tool_package):
     config = _config()
     index = (tool_package / "index.txt").read_text(encoding="utf-8")
@@ -68,7 +87,8 @@ def test_guide_table_lists_every_release_feature_and_needed_title(tool_package):
         if forge["id"] == "plaza":
             section = table.split(f"■ {forge['label']} [만들어 설치]")[1].split("■")[0]
             supply = next(line for line in section.splitlines() if "직접 준비" in line)
-            assert "한국판 업데이트" in supply and "v9216" in supply
+            # 정발 업데이트는 준비물이 아니다(RC7부터 팩이 읽지 않는다, TESTING T109)
+            assert "한국판" not in supply and "일본판 광장 업데이트" in supply and "v14464" in supply
             assert "없던 항목은 제거" in section
     for tid, version in release.index_titles(index).items():      # 도구가 받는 시스템 타이틀
         assert f"{tid} v{version}" in table

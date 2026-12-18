@@ -1,11 +1,13 @@
-r"""엇갈림 Mii 광장의 ｢만들어 설치｣ 팩을 만든다: 원본은 일본판 후기 업데이트·추가 콘텐츠와 한국판 정발 업데이트.
+r"""엇갈림 Mii 광장의 ｢만들어 설치｣ 팩 넷을 만든다: 설치 팩 둘(원본은 일본판 후기 업데이트·추가 콘텐츠)과 정발 복원 팩 둘(원본 없음).
 
     .venv\Scripts\python.exe scripts\build_plaza_packs.py --out workspace\build\plaza-packs-<날짜> ^
         --update-target <목표 업데이트 CIA> --dlc-target <목표 추가 콘텐츠 CIA> ^
         --kor-update <정발 v9216 CIA(복호화)> --kor-dlc <정발 v0 CIA(복호화)> ^
         [--jpn-update <일본판 v14464 CIA(복호화)>] [--jpn-dlc <일본판 v32 CIA(복호화)>]
 
-후기 게임의 자료는 팩에 싣지 않고 사용자의 일본판 타이틀에서 읽는다. 팩에는 일본판·한국판 어디에도 없는 것(한국어 글·그림, 실행 코드)만 남는다.
+후기 게임의 자료는 팩에 싣지 않고 사용자의 일본판 타이틀에서 읽는다. 설치 팩에는 일본판에 없는 것(한국어 글·그림, 실행 코드, 정발 업데이트에서
+가져오는 자료)이 실린다. 정발 복원 팩(`plaza-update-undo-v9216.k3k`, `plaza-dlc-undo-v0.k3k`)은 정발 CIA 전체를 싣는다: 설치된 정발판을
+읽지 못하는 실기에서도 되돌리기용 정발 CIA를 만들 수 있어야 하기 때문이다(TESTING T109).
 
 일본판 CIA 파일이 없으면 추출해 둔 트리(workspace/extracted/jpn)로 RomFS를 다시 만들어 원본으로 쓴다. 3dstool이 닌텐도의 RomFS를
 바이트까지 재현하는지는 이 스크립트가 매번 대조한다: 정발 한국판 업데이트·추가 콘텐츠(진짜 CIA가 있다)를 같은 방법으로 다시 만들어 본다.
@@ -99,20 +101,24 @@ def main() -> int:
             else:
                 jpn[key], report["jpn_from"][key] = rebuilt_folder(work, "jpn", title, indices), "rebuilt"
 
-        jobs = (("update", args.update_target, [jpn["update"], args.kor_update], KOR_UPDATE[1]),
-                # 추가 콘텐츠는 일본판만 원본으로 삼는다: 정발 추가 콘텐츠를 더해도 팩이 70KB밖에 줄지 않고(2026-12-05 측정),
-                # 원본으로 삼으면 정발 ｢엇갈림 배틀｣을 구입하지 않은 본체에서는 만들 수 없게 된다
-                ("dlc", args.dlc_target, [jpn["dlc"]], KOR_DLC[1]))
-        for name, target, sources, official in jobs:
+        # 설치된 정발판은 원본으로 삼지 않는다(RC7, TESTING T109): 실기 FS가 설치된 SD 타이틀의 RomFS를 열어 주지 않아(D9004676)
+        # 정발판을 읽는 팩은 실기에서 만들 수 없었다. 업데이트는 정발 v9216에서 읽던 15 MB를 팩에 싣고(팩 +2.4 MB),
+        # 추가 콘텐츠는 처음부터 일본판만 읽었다(정발 추가 콘텐츠를 더해도 팩이 70KB밖에 줄지 않는다, 2026-12-05 측정).
+        # 되돌리기 팩은 정발 CIA 전체를 새 데이터로 싣는다(소유자 결정, 2026-12-18).
+        jobs = (("update", args.update_target, [jpn["update"]], KOR_UPDATE[1], False),
+                ("dlc", args.dlc_target, [jpn["dlc"]], KOR_DLC[1], False),
+                ("update-undo", args.kor_update, [], None, True),
+                ("dlc-undo", args.kor_dlc, [], None, True))
+        for name, target, sources, official, undo in jobs:
             with ExitStack() as stack:
                 goal = open_cia(stack, target)
                 pack = args.out / f"plaza-{name}-v{goal.version}.k3k"
-            made = build_pack(target, sources, pack, official=official)
+            made = build_pack(target, sources, pack, official=official, undo=undo)
             if apply_pack(pack, sources) != made["output_sha256"]:
                 raise BuildError("만든 팩을 풀어 보니 목표와 다릅니다.")
             report[name] = made
         (args.out / "report.json").write_text(json.dumps(report, ensure_ascii=False, indent=1), "utf-8")
-        for name in ("update", "dlc"):
+        for name in ("update", "dlc", "update-undo", "dlc-undo"):
             made = report[name]
             needs = sorted({(s["title"], s["version"]) for s in made["sources"]})
             print(name, "pack", made["pack_bytes"], "new", made["new"], "copied", made["copied"], "sources", needs)

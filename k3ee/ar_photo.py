@@ -607,11 +607,48 @@ def pikmin_title_logo(banner_data: bytes, size: tuple[int, int]) -> Image.Image:
     return pikmin_logo(pikmin_stock_banner_logo(banner_data), size, PIKMIN_TITLE_SCALE, PIKMIN_TITLE_ORIGIN)
 
 
+def logo_window(banner_data: bytes) -> tuple[float, float, float, float]:
+    """공통 모델의 로고 면이 텍스처에서 보여 주는 범위(텍스처 화소: 왼쪽, 위, 오른쪽, 아래).
+    두 사진 앱의 로고 면은 정점 넷짜리 네모이고 세로 UV는 텍스처 폭을 단위로 한다(면의 가로세로 비 27.08:11.65 = 512:220.4,
+    실기에서도 36행 위가 잘렸다 — docs/TESTING.md T108). 그래서 512×256 텍스처의 위 35.6행은 화면에 나오지 않는다."""
+    offsets, sound_at = read_cbmd(banner_data)
+    model = _model(banner_data, offsets, sound_at, 0)
+    width, height, *_ = textures(bytearray(model))["COMMON1"]
+    for at in range(0, len(model) - 0x40, 4):
+        if struct.unpack_from("<I", model, at)[0] != 0x40000002:
+            continue
+        size, data = struct.unpack_from("<2I", model, at + 0x14)
+        stride, count, table = struct.unpack_from("<3I", model, at + 0x24)
+        if not (0 < stride <= 64 and 0 < count <= 8 and size == 4 * stride and at + 0x18 + data + size <= len(model)):
+            continue
+        for index in range(count):
+            entry = at + 0x2C + table + 4 * index
+            attribute = entry + struct.unpack_from("<I", model, entry)[0]
+            usage, = struct.unpack_from("<I", model, attribute + 4)
+            kind, number = struct.unpack_from("<2I", model, attribute + 36)
+            offset, = struct.unpack_from("<I", model, attribute + 48)
+            if (usage, kind, number) != (4, 0x1406, 2):     # 텍스처 좌표 0, float 둘
+                continue
+            uv = [struct.unpack_from("<2f", model, at + 0x18 + data + vertex * stride + offset) for vertex in range(4)]
+            us, vs = [u for u, _ in uv], [v for _, v in uv]
+            return min(us) * width, height - max(vs) * width, max(us) * width, height - min(vs) * width
+    raise ValueError("배너 공통 모델에서 로고 면을 찾지 못했습니다.")
+
+
+def _fit_window(banner_data: bytes, logo: Image.Image) -> None:
+    left, top, right, bottom = logo_window(banner_data)
+    x0, y0, x1, y1 = logo.getchannel("A").getbbox()
+    if x0 < left + 1 or y0 < top + 1 or x1 > right - 1 or y1 > bottom - 1:
+        raise ValueError(f"배너 로고({x0}, {y0})~({x1}, {y1})가 모델이 보여 주는 범위"
+                         f"({left:.1f}, {top:.1f})~({right:.1f}, {bottom:.1f})를 벗어납니다.")
+
+
 def banner(banner_data: bytes, logo: Image.Image) -> bytes:
     """일본 칸 모델의 로고 텍스처를 logo(텍스처 크기로 자리 잡은 그림)로 바꾼 한국 칸을 더한다."""
     offsets, sound_at = read_cbmd(banner_data)
     if offsets[KOREA_SLOT]:
         raise ValueError("HOME 배너에 이미 한국어 칸이 있습니다.")
+    _fit_window(banner_data, logo)
     model = bytearray(_model(banner_data, offsets, sound_at, 9))
     tex = textures(model)
     width, height, *_ = tex["COMMON1"]
@@ -698,8 +735,19 @@ def _animal_stock_banner() -> bytes:
     return (find_extracted(title, 0) / "exefs" / "banner.bin").read_bytes()
 
 
+def animal_banner_logo(stock: Image.Image) -> Image.Image:
+    """HOME 배너 로고. 한글 ｢함｣이 가나보다 높아 나무가 일본판보다 12행 위(30행)에서 시작하는데, 배너 모델은 텍스처의 위 35.6행을
+    보여 주지 않는다(logo_window). 짜임은 그대로 두고 일본판 로고가 차지하는 세로 범위(42~249행)에 들게 전체를 줄인다."""
+    solid = lambda image: image.getchannel("A").point(lambda v: 255 if v > 128 else 0).getbbox()
+    full = animal_logo(stock, stock.size)
+    (_, top, _, bottom), (_, y0, _, y1) = solid(stock), solid(full)
+    unit = min(1.0, (bottom - top) / (y1 - y0))
+    origin = (ANIMAL_CENTER * (1 - unit), (top + bottom) / 2 - unit * (y0 + y1) / 2)
+    return animal_logo(stock, stock.size, unit, origin)
+
+
 def animal_banner(data: bytes) -> bytes:
-    return banner(data, animal_logo(animal_stock_banner_logo(data), (512, 256)))
+    return banner(data, animal_banner_logo(animal_stock_banner_logo(data)))
 
 
 def pikmin_romfs(romfs: Path) -> dict[str, bytes]:

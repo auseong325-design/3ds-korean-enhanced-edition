@@ -2204,9 +2204,14 @@ fn failed_system_save_write_recovers_both_archives_and_can_be_retried() {
 
 fn undo_world() -> (World, Vec<u8>, Vec<u8>) {
     let (w, source_rom) = owner_world(&[(ID_1, PERSONAL_1)]);
-    // 되돌리기 팩: 설치된 정발판(콘텐츠 0)에서 정발 CIA 그 자체를 만든다
     let official = get(&format!("{}/cias/update-official.cia", w.sd));
     std::fs::remove_file(format!("{}/cias/update-official.cia", w.sd)).unwrap();
+    put(&format!("{}/k3ee/packs/plaza-update-undo.k3k", w.sd), &old_undo_pack(&official, &source_rom));
+    (w, source_rom, official)
+}
+
+/// RC6까지의 되돌리기 팩: 설치된 정발판(콘텐츠 0)에서 정발 CIA 그 자체를 만든다
+fn old_undo_pack(official: &[u8], source_rom: &[u8]) -> Vec<u8> {
     let at = official.windows(3000).position(|win| win == &source_rom[1000..4000]).unwrap();
     let (head, tail) = (&official[..at], &official[at + 3000..]);
     let mut literals = head.to_vec();
@@ -2218,9 +2223,7 @@ fn undo_world() -> (World, Vec<u8>, Vec<u8>) {
     ];
     let sources = [Source { tid: UPDATE, version: 9216, index: 0, media: Media::Sd, need: 4000 }];
     let probes = [Probe { source: 0, index: 0, length: 64, offset: 16, sha: sha256(&source_rom[16..80]) }];
-    put(&format!("{}/k3ee/packs/plaza-update-undo.k3k", w.sd), &pack::encode(UPDATE, 9216, Media::Sd, None, true, &official, &sources, &probes, &ops, &literals));
-
-    (w, source_rom, official)
+    pack::encode(UPDATE, 9216, Media::Sd, None, true, official, &sources, &probes, &ops, &literals)
 }
 
 #[test]
@@ -2229,7 +2232,8 @@ fn unreadable_stock_requires_the_exact_verified_undo_cia() {
     let kept = forge::undo_path(&w.sd, UPDATE, 9216);
     put(&format!("{}/deny-content/{UPDATE:016X}", w.console), b"");
     let (mut tool, mut plat) = w.tool("start");
-    assert!(!forge::plan(&mut tool, 0, &mut plat, &Quiet).problems.is_empty());
+    let refused = forge::plan(&mut tool, 0, &mut plat, &Quiet).problems;
+    assert!(refused.iter().any(|p| p.contains("최신 배포 묶음의 k3ee/packs")), "{refused:?}");
     let mut damaged = official.clone();
     *damaged.last_mut().unwrap() ^= 1;
     put(&kept, &damaged);
@@ -2262,6 +2266,107 @@ fn official_version_is_kept_on_sd_for_rollback_when_no_cia_is_there() {
     assert_eq!(plat.title_version(Media::Sd, UPDATE), Some(9216));
     assert_eq!(get(&format!("{}/titles/S/{UPDATE:016X}/romfs/0.bin", w.console)), source_rom);
     assert_eq!(w.tickets(UPDATE), vec![(ID_1, PERSONAL_1.to_vec())]);
+}
+
+/// RC7의 팩: 설치 팩도 복원 팩도 설치된 정발판을 읽지 않는다(복원 팩은 정발 CIA 전체를 새 데이터로 싣는다).
+/// 정발 업데이트가 설치돼 있고 SD에 정발 CIA는 없다.
+fn sealed_world() -> (World, Vec<u8>, Vec<u8>) {
+    let (w, source_rom) = owner_world(&[(ID_1, PERSONAL_1)]);
+    let official = get(&format!("{}/cias/update-official.cia", w.sd));
+    std::fs::remove_file(format!("{}/cias/update-official.cia", w.sd)).unwrap();
+    let target = plain_cia(UPDATE, 14464, &[(0, b"all new data ".repeat(300))]);
+    let whole = |data: &[u8]| [Op { kind: pack::OP_STORED, source: 0, length: data.len() as u32, arg: 0 }];
+    put(&format!("{}/k3ee/packs/plaza-update.k3k", w.sd),
+        &pack::encode(UPDATE, 14464, Media::Sd, Some(9216), false, &target, &[], &[], &whole(&target), &target));
+    let probes = [Probe { source: pack::TARGET, index: 0, length: 64, offset: 16, sha: sha256(&source_rom[16..80]) }];
+    put(&format!("{}/k3ee/packs/plaza-update-undo.k3k", w.sd),
+        &pack::encode(UPDATE, 9216, Media::Sd, None, true, &official, &[], &probes, &whole(&official), &official));
+    (w, source_rom, official)
+}
+
+#[test]
+fn sealed_undo_pack_needs_neither_a_readable_stock_title_nor_a_cia() {
+    // 2026-12-18 제보(T107 ②): 실기 FS는 설치된 정발 업데이트의 RomFS를 열어 주지 않는다(D9004676).
+    let (w, source_rom, official) = sealed_world();
+    put(&format!("{}/deny-content/{UPDATE:016X}", w.console), b"");
+    let (mut tool, mut plat) = w.tool("20260103-000000");
+    let plan = forge::plan(&mut tool, 0, &mut plat, &Quiet);
+    assert!(plan.problems.is_empty() && plan.undo.len() == 1 && plan.sources.is_empty(), "{:?} {:?}", plan.problems, plan.lines);
+    let logs = Logs::default();
+    forge::install(&mut tool, 0, &plan, "20260103-000000", &mut plat, &logs).unwrap();
+    assert!(logs.0.borrow().iter().any(|l| l.contains("팩에서 만들어")), "{:?}", logs.0.borrow());
+    assert_eq!(plat.title_version(Media::Sd, UPDATE), Some(14464));
+    let kept = forge::undo_path(&w.sd, UPDATE, 9216);
+    assert_eq!(get(&kept), official);
+
+    // 만들어 둔 파일이 없어졌거나 손상됐어도 팩에서 다시 만들어 되돌린다
+    std::fs::remove_file(&kept).unwrap();
+    let back = forge::rollback_plan(&mut tool, 0, &mut plat, &Quiet).unwrap();
+    assert!(matches!(&back.steps[0].1, forge::Revert::Install(info, _) if info.path == kept));
+    assert_eq!(get(&kept), official);
+    let mut damaged = official.clone();
+    *damaged.last_mut().unwrap() ^= 1;
+    put(&kept, &damaged);
+    let back = forge::rollback_plan(&mut tool, 0, &mut plat, &Quiet).unwrap();
+    assert_eq!(get(&kept), official);
+    forge::rollback(&mut tool, 0, &back, None, "undo", &mut plat, &Quiet).unwrap();
+    assert_eq!(plat.title_version(Media::Sd, UPDATE), Some(9216));
+    std::fs::remove_file(format!("{}/deny-content/{UPDATE:016X}", w.console)).unwrap();
+    assert_eq!(get(&format!("{}/titles/S/{UPDATE:016X}/romfs/0.bin", w.console)), source_rom);
+    assert_eq!(w.tickets(UPDATE), vec![(ID_1, PERSONAL_1.to_vec())]);
+}
+
+#[test]
+fn a_leftover_old_undo_pack_does_not_shadow_the_sealed_one() {
+    // 이전 묶음의 복원 팩이 다른 이름으로 SD에 남아 있어도(폴더에서 먼저 읽히는 이름) 설치된 정발판을 읽지 않는 팩을 쓴다.
+    let (w, source_rom, official) = sealed_world();
+    for name in ["0-old-undo", "zz-old-undo"] {
+        put(&format!("{}/k3ee/packs/{name}.k3k", w.sd), &old_undo_pack(&official, &source_rom));
+    }
+    put(&format!("{}/deny-content/{UPDATE:016X}", w.console), b"");
+    let (mut tool, mut plat) = w.tool("start");
+    let plan = forge::plan(&mut tool, 0, &mut plat, &Quiet);
+    assert!(plan.problems.is_empty() && plan.undo.len() == 1, "{:?}", plan.problems);
+    assert!(tool.state.packs[plan.undo[0].1].self_contained());
+    forge::install(&mut tool, 0, &plan, "start", &mut plat, &Quiet).unwrap();
+    assert_eq!(get(&forge::undo_path(&w.sd, UPDATE, 9216)), official);
+    let back = forge::rollback_plan(&mut tool, 0, &mut plat, &Quiet).unwrap();
+    forge::rollback(&mut tool, 0, &back, None, "undo", &mut plat, &Quiet).unwrap();
+    assert_eq!(plat.title_version(Media::Sd, UPDATE), Some(9216));
+}
+
+#[test]
+fn sealed_undo_pack_still_refuses_a_readable_title_that_is_not_the_stock_one() {
+    let (w, source_rom, official) = sealed_world();
+    let rom = format!("{}/titles/S/{UPDATE:016X}/romfs/0.bin", w.console);
+    let mut other = source_rom.clone();
+    other[20] ^= 1;
+    put(&rom, &other);
+    let (mut tool, mut plat) = w.tool("start");
+    let plan = forge::plan(&mut tool, 0, &mut plat, &Quiet);
+    assert!(plan.problems.iter().any(|p| p.contains("정발판과 다릅니다")), "{:?}", plan.problems);
+    assert!(forge::install(&mut tool, 0, &plan, "start", &mut plat, &Quiet).is_err());
+    assert_eq!(plat.title_version(Media::Sd, UPDATE), Some(9216));
+    assert_eq!(get(&rom), other);
+    assert!(!util::exists(&forge::undo_path(&w.sd, UPDATE, 9216)));
+
+    // 계획을 세운 뒤에 바뀌어도 타이틀을 건드리기 전에 멈춘다
+    put(&rom, &source_rom);
+    let plan = forge::plan(&mut tool, 0, &mut plat, &Quiet);
+    assert!(plan.problems.is_empty(), "{:?}", plan.problems);
+    put(&rom, &other);
+    let error = forge::install(&mut tool, 0, &plan, "start", &mut plat, &Quiet).unwrap_err();
+    assert!(error.text().contains("정발판과 다릅니다"), "{}", error.text());
+    assert_eq!(plat.title_version(Media::Sd, UPDATE), Some(9216));
+
+    // 읽을 수 있고 표본이 같으면 그대로 진행하고, 이미 있는 온전한 복원 사본은 다시 만들지 않는다
+    put(&rom, &source_rom);
+    let kept = forge::undo_path(&w.sd, UPDATE, 9216);
+    put(&kept, &official);
+    let before = std::fs::metadata(&kept).unwrap().modified().unwrap();
+    forge_install(&w, &mut tool, &mut plat, &Quiet).unwrap();
+    assert_eq!(plat.title_version(Media::Sd, UPDATE), Some(14464));
+    assert_eq!(std::fs::metadata(&kept).unwrap().modified().unwrap(), before);
 }
 
 #[test]

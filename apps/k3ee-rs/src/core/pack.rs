@@ -2,7 +2,7 @@
 //!
 //! 설치본 또는 검증한 평문 CIA의 RomFS를 원본으로 쓴다. CIA가 암호화돼 있든
 //! 복호화돼 있든, 어디서 났든 본체에 설치만 되면 같은 원본이 된다. 만든 결과는 파일 전체 SHA-256이 팩에 적힌 값과
-//! 같을 때만 쓴다.
+//! 같을 때만 쓴다. 원본 표가 빈 팩은 새 데이터만으로 만든다(광장의 정발 복원 팩, docs/TESTING.md T109).
 //!
 //! 형식(리틀 엔디언): 머리 0x80 → 원본 표(0x18씩) → 표본 표(0x30씩) → 지시 표(0x10씩) → 새 데이터.
 //! 만드는 쪽은 scripts/build_pack.py다.
@@ -84,7 +84,7 @@ pub struct Pack {
     pub literal_size: u64,
     /// 되돌릴 때 설치할 정발 버전
     pub official: Option<u16>,
-    /// 되돌리기용 팩: 목표가 정발판 자신이다(설치된 정발판에서 정발 CIA를 다시 만든다)
+    /// 되돌리기용 팩: 목표가 정발판 자신이다(팩만으로, 또는 예전 팩이면 설치된 정발판에서 정발 CIA를 다시 만든다)
     pub undo: bool,
     pub sources: Vec<Source>,
     pub probes: Vec<Probe>,
@@ -239,6 +239,31 @@ impl Pack {
         any.then_some(true)
     }
 
+    /// 원본을 읽지 않고 팩에 든 데이터만으로 만든다(RC7부터의 정발 복원 팩). 설치본을 열 수 없는 본체에서도 만들 수 있다.
+    pub fn self_contained(&self) -> bool {
+        self.sources.is_empty()
+    }
+
+    /// 설치된 목표 타이틀을 읽을 수 있는데 내용이 목표 표본과 다른가.
+    /// 열리지 않거나 읽히지 않는 콘텐츠는 가릴 수 없으므로 다르다고 치지 않는다(실기 FS는 설치본을 D9004676으로 거부한다).
+    pub fn target_differs(&self, plat: &mut dyn Plat) -> bool {
+        let mut buffer = Vec::new();
+        let mut current: Option<(u16, Option<Box<dyn ContentReader>>)> = None;
+        for probe in self.probes.iter().filter(|p| p.source == TARGET) {
+            if !matches!(current, Some((index, _)) if index == probe.index) {
+                current = Some((probe.index, plat.content_open(self.media, self.tid, probe.index).ok()));
+            }
+            let Some((_, Some(reader))) = current.as_mut() else { continue };
+            buffer.resize(probe.length as usize, 0);
+            match reader.read_at(probe.offset, &mut buffer) {
+                Ok(n) if n == buffer.len() && sha256(&buffer) == probe.sha => {}
+                Ok(_) => return true,
+                Err(_) => {}
+            }
+        }
+        false
+    }
+
     /// 원본 `source`가 설치돼 있고 표본이 맞는가.
     pub fn source_ready(&self, plat: &mut dyn Plat, source: usize) -> bool {
         let s = &self.sources[source];
@@ -363,6 +388,8 @@ pub fn list(sd: &str) -> Vec<Pack> {
             }
         }
     }
+    // 같은 목표의 팩이 둘이면(이전 묶음의 팩이 다른 이름으로 남은 SD) 설치된 목표 타이틀을 읽지 않는 팩을 먼저 쓴다(T109).
+    out.sort_by_key(|p| p.sources.iter().any(|s| s.tid == p.tid));
     out
 }
 

@@ -1,4 +1,5 @@
-"""마리오와 함께 사진(미국판 v0) 한국어화: 한국 본체가 읽는 폴더(코드 실행), 묶음 왕복, 문구·글꼴·칸 폭, 모듈 빌드."""
+"""마리오와 함께 사진(미국판 v0) 한국어화: 한국 본체가 읽는 폴더(코드 실행), 묶음 왕복, 문구·글꼴·칸 폭, 모듈 빌드.
+끝에 일본판 v0: 일본판 레이아웃이 쓰는 글꼴에 글자가 다 있는지, 미국판 글꼴에 더하기만 했는지."""
 from __future__ import annotations
 
 import hashlib
@@ -174,9 +175,13 @@ def test_module_builds(tmp_path):
 
 def test_rebuilt_bundles_keep_texture_alignment(built):
     """크래시 점검표(TESTING): 다시 묶은 그림 묶음의 텍스처는 0x80 경계. 글꼴 시트는 파일 안 0x80, 파일은 NARC 자료 안 0x80에 놓인다."""
+    _check_font_alignment(built["LocalizedData/UsEnglish/LayoutData/Font.szs"])
+
+
+def _check_font_alignment(font_szs: bytes) -> None:
     from k3ee.sarc import yaz0_decompress
 
-    data = yaz0_decompress(built["LocalizedData/UsEnglish/LayoutData/Font.szs"])
+    data = yaz0_decompress(font_szs)
     fat = 16
     count = struct.unpack_from("<H", data, fat + 8)[0]
     fnt = fat + struct.unpack_from("<I", data, fat + 4)[0]
@@ -188,3 +193,105 @@ def test_rebuilt_bundles_keep_texture_alignment(built):
         font = data[gmif + 8 + start:gmif + 8 + end]
         tglp = struct.unpack_from("<I", font, 0x14 + 0x10)[0] - 8          # FINF의 TGLP 위치(절 머리 앞)
         assert font[tglp:tglp + 4] == b"TGLP" and struct.unpack_from("<I", font, tglp + 0x1C)[0] % 0x80 == 0
+
+
+# 일본판 ----------------------------------------------------------------------------------------------------------
+# 같은 글 칸의 글꼴이 판마다 다르다. 미국판 글꼴을 그대로 넣었던 RC6은 일본판 저장 확인 창이 ｢DS 카 에 / 저장 습니｣로 나왔다(TESTING T107).
+
+@pytest.fixture(scope="module")
+def jpn():
+    from k3ee import mario_photo
+    from k3ee.build import BuildError, find_extracted, module_meta
+
+    meta = module_meta(ROOT / "modules" / "mario-photo-jpn")
+    try:
+        romfs = find_extracted(meta["title_id"], meta["version"]) / "romfs"
+    except BuildError:
+        pytest.skip("일본판을 풀어 두지 않음")
+    if not mario_photo.SYSTEM_FONT.exists():
+        pytest.skip("한국 공유 글꼴이 없음(scripts/fetch_nus.py --group fonts)")
+    return romfs, mario_photo.romfs_files_jpn(romfs)
+
+
+def _jpn_layout(romfs: Path, files: dict[str, bytes], layout: str) -> bytes:
+    """이 판이 실제로 읽는 레이아웃: 바꿔 넣는 것(제목 화면)이 있으면 그것, 아니면 일본판 원본."""
+    rel = f"LayoutData/{layout}.szs"
+    return files[rel] if rel in files else (romfs / rel).read_bytes()
+
+
+def test_jpn_text_has_every_glyph_in_the_font_its_layout_draws_with(jpn):
+    from k3ee import bcfnt, mario_photo, narc
+    from k3ee.sarc import yaz0_decompress
+
+    romfs, files = jpn
+    labels = mario_photo.all_labels()
+    system = mario_photo.system_font()
+    other_font = set()
+    for language in ("JpJapanese", "UsEnglish"):                      # 일본판은 두 폴더에 같은 것을 둔다
+        fonts = {n: bcfnt.parse(d) for n, d in
+                 narc.read(yaz0_decompress(files[f"LocalizedData/{language}/LayoutData/Font.szs"])).items()}
+        for label, (layout, pane) in mario_photo.PANE_OF.items():
+            box = mario_photo.text_boxes(_jpn_layout(romfs, files, layout))[pane]
+            font = fonts[box["font"]]
+            for ch in labels[label]:
+                if ch != "\n" and not 0xE000 <= ord(ch) <= 0xE0FF:   # 버튼 그림은 공유 글꼴에서 그린다
+                    assert ord(ch) in font.cmap, (language, label, box["font"], ch)
+            lines = labels[label].split("\n")
+            width = max(mario_photo.line_width(font, line, box["fsize"][0], system) for line in lines)
+            assert width <= box["w"], (label, width, box["w"])
+            assert len(lines) * box["fsize"][1] + (len(lines) - 1) * box["ls"] <= box["h"] + 1, label
+            if label not in mario_photo.FONT_OF[box["font"]]:
+                other_font.add(label)
+        for name in ("MessageFont14.bcfnt", "MessageFont18.bcfnt"):  # 그려지는 자리를 모르는 SD 카드 문구는 두 글꼴에 다
+            for label in (k for k in labels if k.startswith("SDCard_")):
+                assert all(ord(ch) in fonts[name].cmap for ch in labels[label] if ch != "\n"), (name, label)
+    # 미국판과 다른 글꼴로 그리는 칸. 늘거나 줄면 레이아웃을 다시 본다
+    assert other_font == {"GuideCamera_InCam", "GuideCamera_OutCam", "WindowConfirm_Message"}
+
+
+def test_jpn_font_adds_to_the_us_font_without_changing_it(jpn, built):
+    """일본판 글꼴 = 미국판 한국어 글꼴(실기에서 본 것) + 일본판 레이아웃이 다른 글꼴로 그리는 글자. 있던 글리프는 그대로다."""
+    from k3ee import bcfnt, mario_photo, narc
+    from k3ee.sarc import yaz0_decompress
+
+    _, files = jpn
+    data = files["LocalizedData/JpJapanese/LayoutData/Font.szs"]
+    assert files["LocalizedData/UsEnglish/LayoutData/Font.szs"] == data
+    assert files["LayoutData/TitleLogo.szs"] == built["LayoutData/TitleLogo.szs"]
+    old = narc.read(yaz0_decompress(built["LocalizedData/UsEnglish/LayoutData/Font.szs"]))
+    new = narc.read(yaz0_decompress(data))
+    assert list(new) == list(old)
+    added = {}
+    for name in old:
+        before, after = bcfnt.parse(old[name]), bcfnt.parse(new[name])
+        assert after.tglp["format"] == before.tglp["format"] and after.tglp["cell_width"] == before.tglp["cell_width"]
+        for code, index in before.cmap.items():
+            assert after.glyph(after.cmap[code]) == before.glyph(index) and after.widths[after.cmap[code]] == before.widths[index]
+        added[name] = "".join(sorted(chr(code) for code in set(after.cmap) - set(before.cmap)))
+    labels = mario_photo.all_labels()
+    moved = "".join(labels[k] for k in ("GuideCamera_InCam", "GuideCamera_OutCam", "WindowConfirm_Message"))
+    assert added["MarioFont32.bcfnt"] == added["MessageFont14.bcfnt"] == ""
+    assert added["MessageFont18.bcfnt"] and set(added["MessageFont18.bcfnt"]) <= set(moved)
+    assert len(data) < 64 * 1024
+    _check_font_alignment(data)
+
+
+def test_jpn_messages_are_korean_in_both_folders(jpn):
+    from k3ee import mario_photo, narc
+    from k3ee.msbt import read_msbt
+    from k3ee.sarc import yaz0_decompress
+
+    romfs, files = jpn
+    table = mario_photo.translations()
+    assert sorted(files) == sorted(["LayoutData/TitleLogo.szs"] + [
+        f"LocalizedData/{language}/{rel}" for language in ("JpJapanese", "UsEnglish")
+        for rel in ("LayoutData/Font.szs", "MessageData/LayoutMessage.szs", "MessageData/SystemMessage.szs")])
+    for language in ("JpJapanese", "UsEnglish"):
+        for bundle, changes in table.items():
+            rel = f"LocalizedData/{language}/MessageData/{bundle}.szs"
+            old = narc.read(yaz0_decompress((romfs / rel).read_bytes()))
+            new = narc.read(yaz0_decompress(files[rel]))
+            assert list(new) == list(old)
+            for name in old:
+                assert sorted(read_msbt(old[name])) == sorted(changes[name]), name
+                assert read_msbt(new[name]) == changes[name]

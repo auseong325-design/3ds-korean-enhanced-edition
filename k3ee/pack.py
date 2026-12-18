@@ -2,6 +2,7 @@
 
 팩은 **설치된 타이틀의 RomFS**(본체의 FS가 돌려주는 레벨 3 바이트)와 팩에 든 새 데이터로 목표 CIA를 다시 만드는
 지시서다. 원본이 CIA 파일이 아니라 설치된 타이틀이므로, 사용자의 CIA가 암호화돼 있든 어디서 났든 설치만 되면 쓸 수 있다.
+원본을 하나도 주지 않으면 새 데이터만으로 된 팩이 된다(광장의 정발 복원 팩: 실기 FS가 설치된 SD 타이틀을 열어 주지 않는다, TESTING T109).
 
     머리 0x80(리틀 엔디언)
       00 "K3EEPAK3"   08 목표 타이틀 ID(u64)   10 목표 버전(u16)   12 원본 수(u16)
@@ -298,7 +299,7 @@ def build_pack(target_path: Path, source_paths: list[Path], out: Path, *, offici
                 raise BuildError(f"{path.name}: 원본 {cia.tid:016X}은 본체 저장 메모리의 시스템 앱이라 실기 도구가 그 RomFS를 읽지 못합니다"
                                  "(FS D9004676, TESTING T68). SD의 업데이트·추가 콘텐츠나 시스템 데이터 아카이브를 원본으로 쓰십시오.")
             spans +=[_Span(cia, c.index, *c.level3) for c in cia.contents if c.level3 and c.level3[1] >= MIN_SPAN]
-        if not spans:
+        if source_paths and not spans:
             raise BuildError("원본 CIA에 RomFS가 있는 콘텐츠가 없습니다.")
 
         step = OUTPUT_STEP if sum(s.size for s in spans) <= 32 * 1024 * 1024 else SOURCE_STEP

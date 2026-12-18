@@ -252,3 +252,21 @@
 - 마지막 변경 뒤 전체 pytest 395 passed, 8 warnings(518.04s, 2026-11-30).
 - 크래시 원인 점검표: 코드 패치 없음(IPS·BPS·페이로드 해당 없음), Luma 폴더 이름은 본편 ID 그대로, 바꾼 그림은 원래 bclim과 같은 형식·크기(텍스처 자리 그대로),
   NARC 파일 목록·순서 그대로, 배너는 공통·다른 칸을 건드리지 않음, SD 타이틀이라 NoCrypto 해당 없음.
+
+## 9. 일본판(`mario-photo-jpn`)의 글꼴 (2026-12-18, 실기 미검증)
+
+일본판 v0(`00040000000B4600`)은 모듈 `modules/mario-photo-jpn/` → `k3ee/mario_photo.py:romfs_files_jpn`으로 만든다(대상·교체 내용은 TESTING T44).
+`LocalizedData/JpJapanese`와 `UsEnglish` 두 폴더에 같은 한국어 문구·글꼴을 넣고 제목 묶음은 미국판 것과 같다.
+
+- **글 칸의 글꼴이 미국판과 다른 곳이 셋 있다.** `WindowConfirm/TxtMessage`(저장 확인), `GuideCamera/TxtInCamera`, `GuideCamera/TxtOutCamera`를
+  미국판은 MessageFont14(16×18)로, 일본판은 MessageFont18(20×23)로 그린다. 4절의 `FONT_OF`는 미국판 레이아웃 기준이라, 그 표로 만든 글꼴을
+  일본판에 그대로 쓰면 이 세 문구의 글자가 빠진다(RC6까지의 일본판: 저장 확인 창이 ｢DS 카 에 / 저장 습니｣. TESTING T107).
+- `romfs_files_jpn`은 일본판 레이아웃에서 글 칸 → 글꼴을 읽어(`fonts_by_layout`) 미국판의 글꼴별 문구에 더한 뒤 글꼴을 만든다. 바탕은 미국판 원본 글꼴이다.
+  MessageFont18에 15자(｢3?겠까깥닌도라메바시안쪽텐하｣)가 더해져 109자, 시트 13장이 된다. 다른 두 글꼴과 기존 글리프는 미국판 빌드와 같다.
+- 산출물: 두 폴더의 `LayoutData/Font.szs` 29,991바이트, SHA-256 `18178e7110b29d0006377b4f8788d130465e3d09a786a19d47f0f2d5b716c7fd`.
+  `LayoutMessage.szs` `ffe02fac…`, `SystemMessage.szs` `a42060c5…`, `LayoutData/TitleLogo.szs` `22345653…`은 전과 같다. 미국판 산출물(5절 표)은 바뀌지 않는다.
+- 일본판 레이아웃 기준 칸 계산: 저장 확인 186/278, 안쪽 카메라 101/128, 바깥쪽 카메라 120/128.
+- 격리 Azahar(`workspace/private/mp-azahar`, 일본판 복호화 CXI)에서 저장 확인 창과 타이머 촬영 창을 화면으로 확인했다.
+  안쪽·바깥쪽 카메라 안내는 AR 카드 인식 뒤에만 나와 화면으로 못 봤다(계산과 게임 메모리의 문자열로만 확인).
+- 저작권 줄은 미국판 문구 ｢© 2013-2014 Nintendo｣를 그대로 쓴다(일본판 원본은 ｢© 2013 Nintendo｣). 바꾸지 않았다.
+- 새 판을 지원할 때는 그 판의 레이아웃으로 글꼴별 문구를 다시 뽑는다. 같은 글 칸이 판마다 다른 글꼴을 쓸 수 있다.

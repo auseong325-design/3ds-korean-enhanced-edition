@@ -508,7 +508,8 @@ def test_release_routes_japanese_and_us_apps_independently(host, tmp_path, relea
     mario = mario_photo_files(find_extracted(reference["title_id"], reference["version"]) / "romfs")
     port = files / "mario-photo-jpn/romfs"
     assert (port / "LayoutData/TitleLogo.szs").read_bytes() == mario["LayoutData/TitleLogo.szs"]
-    assert (port / "LocalizedData/JpJapanese/LayoutData/Font.szs").read_bytes() == mario["LocalizedData/UsEnglish/LayoutData/Font.szs"]
+    # 글꼴은 더는 미국판과 같지 않다(2026-12-18, TESTING T107): 일본판 레이아웃이 저장 확인 문구와 카메라 안내를 다른 글꼴로 그려
+    # 미국판 글꼴에 그 글자를 더한다. ｢미국판 글꼴과 같다｣는 대조는 뺐고, 일본판 글꼴은 tests/test_mario_photo.py의 일본판 시험이 본다.
     reference = module_meta(ROOT / "modules/nintendo-video")
     video = find_extracted(reference["title_id"], reference["version"]) / "romfs/logo.arc"
     donor = darc.read_darc(logo_arc(video.read_bytes()))

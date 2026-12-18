@@ -532,6 +532,9 @@ fn plan_materials(out: &mut Plan, sd: &str, forge: &Forge, k: usize, pack: &Pack
             }
             None if matching().any(|c| !c.encrypted) => out.problems.push(format!("{name}: CIA에서 필요한 원본 자료를 확인할 수 없습니다. 일부만 담겼거나 내용이 다릅니다. 전체가 들어 있는 복호화된 원본을 준비하세요.")),
             None if matching().next().is_some() => out.problems.push(format!("{name}: 암호화된 CIA입니다. 복호화한 원본을 cias/k3ee-resources에 넣으십시오.")),
+            // 광장의 RC6까지의 설치 팩은 설치된 정발 업데이트를 자료로 읽었다(실기 FS는 그 읽기를 거부한다, T109).
+            None if same && forge.save.as_deref() == Some("plaza") && have == Some(version) => out.problems.push(format!(
+                "{name}: SD의 팩이 이전 것이라 설치된 정발판을 읽어야 하는데 읽을 수 없습니다. 최신 배포 묶음의 k3ee/packs 폴더를 SD 카드에 덮어쓴 뒤 다시 하십시오.")),
             None => out.problems.push(match have {
                 Some(v) if v == version => format!("{name}: 설치돼 있지만 일부만 설치됐거나 내용이 다릅니다. 전부를 다시 설치하거나 그 CIA 파일을 SD 카드의 cias 폴더에 넣으십시오."),
                 Some(v) => format!("{name}: 다른 버전(v{v})이 설치돼 있습니다. v{version}을 설치하거나 그 CIA 파일을 SD 카드의 cias 폴더에 넣으십시오."),
@@ -610,7 +613,12 @@ pub fn plan(tool: &mut Tool, index: usize, plat: &mut dyn Plat, report: &dyn Rep
                         };
                         let pinned = undo_path(&tool.env.sd, item.tid, have);
                         if !ready && util::file_size(&pinned) != Some(tool.state.packs[u].output_size) {
-                            out.problems.push(format!("{}: 기존 정발 v{have}의 복원 사본을 만들 수 없습니다(일부만 설치됐거나 원본이 다릅니다). 설치를 시작하지 않습니다.", item.label));
+                            // RC6까지의 복원 팩은 설치된 정발판을 읽어야 했다(실기 FS는 그 읽기를 거부한다, T109).
+                            out.problems.push(format!("{}: SD의 복원 팩이 이전 것이라 설치된 정발 v{have}를 읽어야 하는데 읽을 수 없습니다. 최신 배포 묶음의 k3ee/packs 폴더를 SD 카드에 덮어쓴 뒤 다시 하십시오. 설치를 시작하지 않습니다.", item.label));
+                            continue;
+                        }
+                        if tool.state.packs[u].self_contained() && tool.state.packs[u].target_differs(plat) {
+                            out.problems.push(format!("{}: 설치된 v{have}의 내용이 정발판과 다릅니다. 되돌릴 수 없으므로 이 항목을 바꾸지 않습니다.", item.label));
                             continue;
                         }
                         let size = tool.state.packs[u].output_size;
@@ -714,6 +722,23 @@ fn original_for_rollback(tool: &mut Tool, item: &ForgeItem, version: u16, hash: 
             Err(e) => last_error = Some(e),
         }
     }
+    // 만들어 둔 파일이 없어졌거나 손상됐어도, 원본 없이 만드는 복원 팩이 있으면 같은 정발 CIA를 다시 만든다.
+    let rebuild = tool.state.packs.iter()
+        .find(|p| p.undo && p.tid == item.tid && p.version == version && p.self_contained() && hash.is_none_or(|h| *h == p.output_sha))
+        .cloned();
+    if let Some(pack) = rebuild {
+        check_cancel(report)?;
+        report.step(&format!("되돌리기용 정발 v{version} 파일을 팩에서 다시 만드는 중: {}", item.label));
+        pack.build_from(&kept, report, &mut |_| Err(Fail::Msg("복원 팩의 원본을 열 수 없습니다.".into())))?;
+        tool.state.cias = None;
+        let info = cia::probe(&kept)?;
+        if info.tid != item.tid || info.version != version || info.encrypted {
+            fail!("{}: 팩에서 만든 파일이 정발 v{version}이 아닙니다.", item.label);
+        }
+        cia::verify_file(&info, None, Some(&pack.output_sha), report)?;
+        report.log(&format!("되돌리기용 정발 {} v{version} 파일을 팩에서 다시 만들었습니다.", item.label));
+        return Ok((info, pack.output_sha));
+    }
     match last_error {
         Some(error) => Err(error),
         None => fail!("{}: 정발 v{version}의 검증된 되돌리기 파일이 없습니다. SD의 cias 또는 k3ee/rollback 폴더를 확인하십시오.", item.label),
@@ -769,7 +794,20 @@ fn prepare_originals(tool: &mut Tool, forge: &Forge, plan: &Plan, plat: &mut dyn
             .and_then(|(_, u)| tool.state.packs.get(*u)).cloned();
         let sha = if let Some(undo) = generated {
             let path = undo_path(&sd, item.tid, undo.version);
-            if (0..undo.sources.len()).all(|s| undo.source_ready(plat, s)) {
+            if undo.self_contained() {
+                // 팩만으로 정발 CIA를 만든다. 설치본은 읽을 수 있을 때만 표본으로 대조한다(실기 FS는 D9004676으로 거부한다).
+                if undo.target_differs(plat) {
+                    fail!("{}: 설치된 v{version}의 내용이 정발판과 다릅니다. 기존 타이틀은 유지합니다.", item.label);
+                }
+                let kept = util::file_size(&path) == Some(undo.output_size)
+                    && cia::probe(&path).and_then(|info| cia::verify_file(&info, None, Some(&undo.output_sha), report)).is_ok();
+                check_cancel(report)?;
+                if !kept {
+                    undo.build(plat, &path, report)?;
+                    cia::verify_file(&cia::probe(&path)?, None, Some(&undo.output_sha), report)?;
+                }
+                report.log(&format!("되돌리기용 정발 {} v{version} 파일을 팩에서 만들어 SHA-256을 확인했습니다.", item.label));
+            } else if (0..undo.sources.len()).all(|s| undo.source_ready(plat, s)) {
                 undo.build(plat, &path, report)?;
                 cia::verify_file(&cia::probe(&path)?, None, Some(&undo.output_sha), report)?;
             } else {

@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import random
 import re
 import shutil
@@ -1147,48 +1148,118 @@ def test_real_plaza_update_undo_pack(rust_host, tmp_path):
     assert forge_line(world.run("forge-rollback", "plaza"), "plaza") == "ready" and world.version(UPDATE) == 9216
 
 
-def test_real_plaza_packs_are_built_from_installed_japanese_titles(rust_host, tmp_path):
-    """실제 광장 팩(일본판 재료): 일본판 업데이트·추가 콘텐츠가 설치된 본체에서 목표 CIA 두 개를 바이트까지 다시 만들어 설치한다.
+JPN_UPDATE, JPN_DLC = 0x0004000E00020800, 0x0004008C00020800
+PLAZA_INDEX = (EMPTY_INDEX + f"C - plaza 광장\ns 설명\nB {BASE:016X} N\nm {JPN_UPDATE:016X} 일본판 광장 업데이트\nm {JPN_DLC:016X} 일본판 광장 추가 콘텐츠\n"
+               f"w {UPDATE:016X} S 14464 14465 업데이트\nu 9216\nw {DLC:016X} S 32 0 추가 콘텐츠\nu 0\n")
 
-    일본판 원본은 팩을 만들 때 쓴 원본 폴더(받은 일본판 CIA와 같음을 2026-12-05에 대조)를 설치된 타이틀로 놓는다.
-    """
+
+def real_plaza() -> dict:
+    """배포하는 광장 팩 네 개(가장 최근에 만든 것)와 그 재료·정발 CIA. 없으면 시험을 건너뛴다."""
     prep = WORKSPACE / "private" / "kor-plaza-prep-20261203"
     built = max(WORKSPACE.glob("build/plaza-packs-*/report.json"), default=None)
-    official = prep / "plaza-update" / "input1.cia"
-    if built is None or not official.is_file():
-        pytest.skip("만들어 둔 광장 팩이나 정발 CIA 없음(workspace)")
-    report = json.loads(built.read_text(encoding="utf-8"))
+    files = {"update": prep / "plaza-update" / "input1.cia", "dlc": prep / "plaza-dlc" / "input1.cia"}
+    resources = WORKSPACE / "private" / "t79" / "sd" / "cias" / "k3ee-resources"
+    files |= {"jpn_update": resources / "plaza-jpn-update-v14464.cia", "jpn_dlc": resources / "plaza-jpn-dlc-v32.cia"}
+    if built is None or not all(path.is_file() for path in files.values()):
+        pytest.skip("만들어 둔 광장 팩이나 정발·일본판 CIA 없음(workspace)")
+    return files | {"packs": built.parent, "report": json.loads(built.read_text(encoding="utf-8"))}
+
+
+def install_from_cia(world: World, path: Path) -> dict[int, bytes]:
+    """복호화된 CIA를 시험 본체에 ｢설치된 타이틀｣로 놓는다(콘텐츠마다 RomFS 레벨 3). 놓은 바이트를 돌려준다."""
+    from contextlib import ExitStack
+    from k3ee.pack import open_cia
+    with ExitStack() as stack:
+        cia = open_cia(stack, path)
+        world.set_title(cia.tid, cia.version, "S")
+        romfs = world.console / "titles" / "S" / f"{cia.tid:016X}" / "romfs"
+        romfs.mkdir(exist_ok=True)
+        placed = {}
+        for content in cia.contents:
+            if content.level3:
+                offset, size = content.level3
+                placed[content.index] = cia.data[offset:offset + size]
+                (romfs / f"{content.index}.bin").write_bytes(placed[content.index])
+    return placed
+
+
+def plaza_world(rust_host, tmp_path, real: dict) -> World:
     package = tmp_path / "pkg"
     package.mkdir()
-    jpn_update, jpn_dlc = 0x0004000E00020800, 0x0004008C00020800
-    (package / "index.txt").write_text(
-        EMPTY_INDEX + f"C - plaza 광장\ns 설명\nB {BASE:016X} N\nm {jpn_update:016X} 일본판 광장 업데이트\nm {jpn_dlc:016X} 일본판 광장 추가 콘텐츠\n"
-        f"w {UPDATE:016X} S 14464 14465 업데이트\nu 9216\nw {DLC:016X} S 32 0 추가 콘텐츠\nu 0\n", encoding="utf-8", newline="\n")
+    (package / "index.txt").write_text(PLAZA_INDEX, encoding="utf-8", newline="\n")
     world = World(rust_host, tmp_path / "world", package)
     world.set_title(BASE, 1024)
     (world.sd / "k3ee" / "packs").mkdir(parents=True)
-    for pack in built.parent.glob("*.k3k"):
+    for pack in real["packs"].glob("*.k3k"):
         shutil.copyfile(pack, world.sd / "k3ee" / "packs" / pack.name)
-    (world.sd / "cias").mkdir()
-    shutil.copyfile(official, world.sd / "cias" / "update.cia")
+    return world
+
+
+def test_real_plaza_packs_are_built_from_installed_japanese_titles(rust_host, tmp_path):
+    """실제 광장 팩(일본판 재료): 일본판 업데이트·추가 콘텐츠가 설치된 본체에서 목표 CIA 두 개를 바이트까지 다시 만들어 설치한다.
+    한국판 정발 타이틀도 그 CIA도 없는 본체다(T109부터 설치 팩은 일본판만 읽는다)."""
+    real = real_plaza()
+    report = real["report"]
+    world = plaza_world(rust_host, tmp_path, real)
     # 일본판이 없으면 무엇이 필요한지 이름으로 알린다
     missing = world.run("forge-plan", "plaza", check=False)
     assert "일본판 광장 업데이트 v14464" in missing.stdout and "일본판 광장 추가 콘텐츠 v32" in missing.stdout
-    for tid in (jpn_update, jpn_dlc):
-        folder = next(built.parent.glob(f"sources/{tid:016X}-v*"))
-        info = json.loads((folder / "source.json").read_text(encoding="utf-8"))
-        world.set_title(tid, info["version"], "S")
-        data = (folder / "data.bin").read_bytes()
-        romfs = world.console / "titles" / "S" / f"{tid:016X}" / "romfs"
-        romfs.mkdir()
-        for content in info["contents"]:
-            (romfs / f"{content['index']}.bin").write_bytes(data[content["offset"]:content["offset"] + content["size"]])
+    assert "한국판" not in missing.stdout
+    for name in ("jpn_update", "jpn_dlc"):
+        install_from_cia(world, real[name])
     done = world.run("forge-install", "plaza")
     assert forge_line(done, "plaza") == "done" and world.version(UPDATE) == 14464 and world.version(DLC) == 32
     assert f"만듦: 추가 콘텐츠 v32" in done.stdout
     assert report["dlc"]["pack_bytes"] < 16 * 1024 * 1024 and report["update"]["pack_bytes"] < 16 * 1024 * 1024
-    assert {s["title"] for s in report["dlc"]["sources"]} == {f"{jpn_dlc:016X}"}       # 정발 추가 콘텐츠 없이도 만들 수 있다
-    assert world.version(jpn_update) == 14464 and world.version(jpn_dlc) == 32         # 재료는 그대로 둔다
+    assert {s["title"] for s in report["dlc"]["sources"]} == {f"{JPN_DLC:016X}"}       # 정발 추가 콘텐츠 없이도 만들 수 있다
+    assert {s["title"] for s in report["update"]["sources"]} == {f"{JPN_UPDATE:016X}"}  # 정발 업데이트 없이도 만들 수 있다
+    assert world.version(JPN_UPDATE) == 14464 and world.version(JPN_DLC) == 32         # 재료는 그대로 둔다
+    # 정발판이 깔려 있지 않던 본체이므로 되돌리면 두 타이틀이 없어진다
+    assert forge_line(world.run("forge-rollback", "plaza"), "plaza") == "ready"
+    assert world.version(UPDATE) is None and world.version(DLC) is None
+
+
+def test_real_plaza_packs_on_a_console_that_cannot_read_installed_titles(rust_host, tmp_path):
+    """제보된 실기 상황(T109): 정발 업데이트 v9216과 추가 콘텐츠 v0이 깔려 있는데 본체가 설치된 타이틀의 내용을 내주지 않고(D9004676),
+    한국판 CIA 파일도 되돌리기 파일도 SD에 없다. 재료는 SD의 일본판 CIA뿐이다. 그래도 계획이 서고, 설치되고, 정발판으로 바이트까지 되돌아간다."""
+    real = real_plaza()
+    report = real["report"]
+    world = plaza_world(rust_host, tmp_path, real)
+    stock = {UPDATE: install_from_cia(world, real["update"]), DLC: install_from_cia(world, real["dlc"])}
+    assert world.version(UPDATE) == 9216 and world.version(DLC) == 0
+    (world.console / "deny-content").mkdir()
+    for tid in (UPDATE, DLC, JPN_UPDATE, JPN_DLC):
+        (world.console / "deny-content" / f"{tid:016X}").write_bytes(b"")
+    resources = world.sd / "cias" / "k3ee-resources"
+    resources.mkdir(parents=True)
+    for name in ("jpn_update", "jpn_dlc"):
+        try:
+            os.link(real[name], resources / real[name].name)      # 400 MB짜리를 시험마다 베끼지 않는다(도구는 재료를 읽기만 한다)
+        except OSError:
+            shutil.copyfile(real[name], resources / real[name].name)
+    sources = {name: hashlib.sha256(real[name].read_bytes()).hexdigest() for name in ("jpn_update", "jpn_dlc")}
+
+    plan = world.run("forge-plan", "plaza")
+    assert "problem " not in plan.stdout, plan.stdout
+    done = world.run("forge-install", "plaza")
+    assert forge_line(done, "plaza") == "done", done.stdout
+    assert world.version(UPDATE) == 14464 and world.version(DLC) == 32
+    for tid, version, key in ((UPDATE, 9216, "update-undo"), (DLC, 0, "dlc-undo")):
+        kept = world.sd / "k3ee" / "rollback" / f"{tid:016X}-v{version}.cia"
+        assert hashlib.sha256(kept.read_bytes()).hexdigest() == report[key]["output_sha256"]
+    assert hashlib.sha256((world.sd / "k3ee" / "rollback" / f"{UPDATE:016X}-v9216.cia").read_bytes()).digest() == hashlib.sha256(real["update"].read_bytes()).digest()
+    assert hashlib.sha256((world.sd / "k3ee" / "rollback" / f"{DLC:016X}-v0.cia").read_bytes()).digest() == hashlib.sha256(real["dlc"].read_bytes()).digest()
+
+    # 되돌리기 파일을 잃어도 팩에서 다시 만들어 되돌린다
+    (world.sd / "k3ee" / "rollback" / f"{DLC:016X}-v0.cia").unlink()
+    back = world.run("forge-rollback", "plaza")
+    assert forge_line(back, "plaza") == "ready", back.stdout
+    assert world.version(UPDATE) == 9216 and world.version(DLC) == 0
+    for tid, placed in stock.items():
+        for index, data in placed.items():
+            assert world.romfs(tid, index) == data, (f"{tid:016X}", index)
+    # 재료 CIA는 읽기만 했다
+    assert {name: hashlib.sha256((resources / real[name].name).read_bytes()).hexdigest() for name in sources} == sources
 
 
 @pytest.mark.parametrize("strict", [False, True])

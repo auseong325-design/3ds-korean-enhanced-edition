@@ -224,3 +224,33 @@ def test_pikmin_letters_take_stock_colors():
     for want_part, got_part in zip(want, got, strict=True):
         for want_channel, got_channel in zip(want_part, got_part, strict=True):
             assert all(abs(a - b) <= 15 for a, b in zip(want_channel, got_channel, strict=True)), (want_part, got_part)
+
+def test_banner_logos_stay_inside_what_the_model_shows():
+    # 배너 모델의 로고 면은 512×256 텍스처의 위 35.6행을 보여 주지 않는다. RC6의 동물의 숲 로고는 나무가 30행에서 시작해
+    # 실기 HOME에서 나무 끝이 잘렸다(docs/TESTING.md T108).
+    from k3ee.ar_photo import animal_banner, animal_banner_logo, banner, logo_window, pikmin_banner
+
+    data, stock, plain = _animal_banners()
+    left, top, right, bottom = logo_window(data)
+    assert (left, right, bottom) == (0, 512, 256) and 35 < top < 36
+    logo = animal_banner_logo(stock)
+    x0, y0, x1, y1 = logo.getchannel("A").getbbox()
+    assert y0 >= top + 2 and y1 <= bottom - 2 and x0 > left and x1 < right
+    # 일본판 로고가 차지하는 세로 범위에 들고 가로 가운데는 그대로다. 짜임은 줄이기만 했다(나무 열매 셋, 타일 넷).
+    solid = lambda image: image.getchannel("A").point(lambda v: 255 if v > 128 else 0).getbbox()
+    assert abs(solid(logo)[1] - solid(stock)[1]) <= 1 and abs(solid(logo)[3] - solid(stock)[3]) <= 1
+    tiles = _runs(logo, solid(logo)[3] - 20)
+    assert len(tiles) == 4 and abs((tiles[0][0] + tiles[-1][1] + 1) / 2 - 256) <= 1
+    red = [(x, y) for y in range(y0, 110) for x in range(512)
+           if logo.getpixel((x, y))[3] > 200 and logo.getpixel((x, y))[0] > 200 and logo.getpixel((x, y))[1] < 120]
+    assert len(red) > 250 and min(y for _, y in red) > y0 + 3      # 맨 위 열매 위로 나무 관의 테가 남아 있다
+    assert len(animal_banner(data)) > len(data)
+    # 줄이지 않은 로고는 빌드가 막는다.
+    with pytest.raises(ValueError, match="벗어납니다"):
+        banner(data, plain)
+
+    data, _, logo = _pikmin_banners()
+    assert logo_window(data) == (left, top, right, bottom)
+    x0, y0, x1, y1 = logo.getchannel("A").getbbox()
+    assert y0 >= top + 2 and y1 <= bottom - 2
+    assert len(pikmin_banner(data)) > len(data)
