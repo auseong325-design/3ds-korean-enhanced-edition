@@ -1294,7 +1294,10 @@ def test_basic_plaza_packs_name_the_restore_bundle_when_installed_titles_cannot_
     refused = world.run("forge-plan", "plaza", check=False)
     problems = [line for line in refused.stdout.splitlines() if line.startswith("problem ")]
     assert len(problems) == 2 and all("｢광장 복원 팩｣ ZIP" in line and "Universal-Updater" in line for line in problems), refused.stdout
-    assert forge_line(world.run("forge-install", "plaza", check=False), "plaza") != "done"
+    blocked = world.run("forge-install", "plaza", check=False)
+    assert blocked.returncode != 0 and "｢광장 복원 팩｣ ZIP" in blocked.stderr, blocked
+    assert [line for line in blocked.stdout.splitlines() if line.startswith("problem ")] == problems
+    assert "forge plaza done" not in blocked.stdout
     assert world.version(UPDATE) == 9216 and world.version(DLC) == 0 and not (world.sd / "k3ee" / "rollback").exists()
 
     added = add_restore_packs(world, real)
