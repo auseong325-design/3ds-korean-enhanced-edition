@@ -71,3 +71,58 @@ def test_the_dialog_pointer_moves_with_the_notification_icon():
     assert _pane_x_keys(launcher, "N_CPos_News_00") == _pane_x_keys(dialog, "N_CPos_News_00")
     keys = _pane_x_keys(dialog, "N_CPos_News_00")
     assert struct.pack("<f", 24.0) in keys
+
+
+# H20. 빈 칸의 위 화면 큐브: 지역 비교 자리, 그 뒤의 beq, 두 재질 애니메이션 이름
+CUBE_CMP, CUBE_BEQ = 0x1F9230, 0x1F9238
+CUBE_NAMES = {0x1F94B8: b"BannerDef_anim00", 0x1F94AC: b"BannerDef", 0x1F94CC: b"BannerDef_KR"}
+
+
+def _material_anims(model: bytes) -> dict[str, dict[str, tuple[float, ...]]]:
+    """CGFX의 재질 애니메이션마다 멤버 이름 → 색 상수 넷."""
+    def rel(at):
+        return at + struct.unpack_from("<i", model, at)[0]
+
+    def text(at):
+        return model[at:model.index(b"\0", at)].decode()
+
+    def entries(at):
+        assert model[at:at + 4] == b"DICT"
+        return [(text(rel(at + 0x24 + 16 * i)), rel(at + 0x28 + 16 * i)) for i in range(struct.unpack_from("<I", model, at + 8)[0])]
+
+    data = struct.unpack_from("<H", model, 6)[0]
+    assert model[data:data + 4] == b"DATA"
+    out = {}
+    for name, anim in entries(rel(data + 12 + 8 * 10)):      # 10번 칸 = 재질 애니메이션
+        assert model[anim:anim + 4] == b"CANM"
+        out[name] = {member: struct.unpack_from("<4f", model, at + 20) for member, at in entries(rel(anim + 28))}
+    return out
+
+
+def test_the_stock_code_picks_the_house_cube_only_for_korea():
+    code = (HOME / "exefs/code.bin").read_bytes()
+    assert word(code, CUBE_CMP - 4)[3] == 0xEB                      # bl 지역
+    target = CUBE_CMP + 4 + struct.unpack("<i", word(code, CUBE_CMP - 4)[:3] + b"\0")[0] * 4
+    assert target == REGION_FN
+    assert word(code, CUBE_CMP) == bytes.fromhex("050050e3")        # cmp r0, #5
+    assert word(code, CUBE_BEQ) == bytes.fromhex("0b00000a")        # beq → BannerDef_KR
+    for at, name in CUBE_NAMES.items():
+        assert code[at - BASE:at - BASE + len(name) + 1] == name + b"\0"
+    model = decompress((HOME / "romfs/3D/BannerDef_LZ.bin").read_bytes())
+    anims = _material_anims(model)
+    assert set(anims) == {"BannerDef", "BannerDef_KR"}
+    blend, tint = 'Materials["mt_00"].MaterialColor.Constant5', 'Materials["mt_00"].MaterialColor.Constant0'
+    # 알파 1 = 미버스 그림(DefBnrOlv), 0 = 집 그림(DefBnrHome). 색은 미버스 녹색과 회색
+    assert anims["BannerDef"][blend][3] == 1.0 and anims["BannerDef_KR"][blend][3] == 0.0
+    assert anims["BannerDef"][tint][:3] == pytest.approx((0.12, 0.86, 0.0)) and anims["BannerDef_KR"][tint][:3] == (0.5, 0.5, 0.5)
+    assert b"DefBnrOlv64x64\0" in model and b"DefBnrHome64x64\0" in model
+
+
+def test_miiverse_fragment_shows_the_miiverse_cube_and_other_fragments_leave_it():
+    code = (HOME / "exefs/code.bin").read_bytes()
+    fragments = build_fragments(MODULE, module_meta(MODULE))
+    for name, ips in fragments.items():
+        patched = apply_ips(code, ips)
+        want = bytes.fromhex("ff0050e3") if name == "miiverse" else bytes.fromhex("050050e3")
+        assert word(patched, CUBE_CMP) == want, name
+        assert word(patched, CUBE_BEQ) == word(code, CUBE_BEQ) and word(patched, CUBE_CMP + 4) == word(code, CUBE_CMP + 4)
