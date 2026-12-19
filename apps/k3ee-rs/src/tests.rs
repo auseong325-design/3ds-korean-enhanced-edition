@@ -3831,7 +3831,7 @@ fn plaza_reports_each_missing_game_and_requires_all_optional_rights() {
     let all = (1u16 << PLAZA_SAMPLES.len()) - 1;
     for mask in (0..=all).step_by(2) {
         let files = mask | 1; // 공통 자료는 필수. 권한 목록에는 없어도 된다.
-        let ready = PlazaContents { files, rights: all - 1 };
+        let ready = PlazaContents { files, rights: all - 1, direct: false };
         let msg = ready.problem();
         if files == all {
             assert!(msg.is_none());
@@ -3840,10 +3840,15 @@ fn plaza_reports_each_missing_game_and_requires_all_optional_rights() {
             assert!(msg.unwrap().contains(PLAZA_SAMPLES[index].0));
             for rights in [mask, mask | 1] {
                 for existing in [files, all] {
-                    let p = PlazaContents { files: existing, rights };
-                    assert!(!p.rights_confirmed());
+                    let p = PlazaContents { files: existing, rights, direct: false };
+                    assert!(!p.rights_confirmed() && !p.entitled() && !p.behind());
                     let why = p.problem().unwrap();
                     assert!(why.contains("이용 권한") && why.contains("열지 마세요"));
+                    // 본체가 권한을 하나씩 모두 확인해 줬다면 권한 문제가 아니다(자료가 빠졌으면 그것만 알린다)
+                    let direct = PlazaContents { direct: true, ..p };
+                    assert!(direct.entitled() && direct.behind() && direct.rights_count() == 12);
+                    assert_eq!(direct.problem().is_none(), existing == all);
+                    assert!(direct.problem().is_none_or(|why| !why.contains("이용 권한")));
                 }
             }
         }
@@ -4022,6 +4027,134 @@ fn plaza_rights_only_or_changed_query_never_triggers_reinstall() {
     finish_rollback(&w, "undo", true).unwrap();
     assert_eq!(plat.title_version(Media::Sd, UPDATE), Some(9216));
     assert_eq!(plat.title_version(Media::Sd, DLC), Some(0));
+}
+
+/// 이전 판 도구(목표 v14464)로 광장을 설치한 본체의 SD에 새 도구의 색인(목표 v14466, 이전 판 14464·14465)을 놓는다.
+fn plaza_installed_by_the_previous_tool() -> World {
+    let w = two_item_world();
+    let (mut tool, mut plat) = w.tool("first");
+    forge_install(&w, &mut tool, &mut plat, &Quiet).unwrap();
+    put(&format!("{}/saves/system/00020278/meet.dat", w.console), b"after playing");
+    let index = join(&w.pkg, "index.txt");
+    let text = String::from_utf8(get(&index)).unwrap();
+    let newer = text.replace("S 14464 14465 업데이트\n", "S 14466 0 업데이트\np 14464 14465\n");
+    assert_ne!(text, newer);
+    put(&index, newer.as_bytes());
+    w
+}
+
+/// 추가 콘텐츠에 다른 티켓이 먼저 있던 본체(T112): 두 목록은 첫 티켓의 표시만 내고, 권한은 하나씩 물으면 다 있다.
+fn hide_rights_behind_the_first_ticket(w: &World, direct: u16) {
+    let dir = format!("{}/titles/S/{DLC:016X}", w.console);
+    put(&join(&dir, "plaza-masks"), &[0xff, 0x1f, 1, 0]);
+    put(&join(&dir, "plaza-find"), &[0xff, 0x1f, 1, 0]);
+    put(&join(&dir, "plaza-rights"), &direct.to_le_bytes());
+}
+
+fn new_update_pack(w: &World) {
+    let source_rom: Vec<u8> = (0..6000u32).map(|i| (i * 7 + i / 13) as u8).collect();
+    let mut new_rom = b"rights fix ".repeat(40);
+    new_rom.extend_from_slice(&source_rom[1000..4000]);
+    new_rom.extend_from_slice(&[2u8; 400]);
+    make_pack_for(w, UPDATE, 9216, 14466, "plaza-update-v14466", &source_rom, &plain_cia(UPDATE, 14466, &[(0, new_rom)]));
+}
+
+#[test]
+fn plaza_rights_hidden_behind_an_earlier_ticket_rebuild_only_the_update() {
+    let w = plaza_installed_by_the_previous_tool();
+    hide_rights_behind_the_first_ticket(&w, 0x1ffe);
+    let before = console(&w, &[UPDATE, DLC]);
+
+    // 새 팩이 아직 SD에 없다: 광장을 열지 말라고 알리고 아무것도 바꾸지 않는다
+    let (mut tool, mut plat) = w.tool("second");
+    let st = tool.state.forges[0].clone();
+    assert_eq!(st.status, ForgeStatus::Partial);
+    assert!(!st.needs_report && st.items[0].outdated && !st.items[0].done && st.items[1].done, "{st:?}");
+    assert!(st.reason.contains("v14464") && st.reason.contains("열지 말고") && st.reason.contains("k3ee/packs") && st.reason.contains("v14466"), "{}", st.reason);
+    assert_eq!(st.items[1].plaza.map(|p| (p.rights_count(), p.behind())), Some((12, true)));
+    let blocked = forge::plan(&mut tool, 0, &mut plat, &Quiet);
+    assert!(blocked.problems.iter().any(|s| s.contains("팩 파일") && s.contains("v14466")), "{:?}", blocked.problems);
+    assert!(forge::install(&mut tool, 0, &blocked, "second", &mut plat, &Quiet).is_err());
+    assert_eq!(console(&w, &[UPDATE, DLC]), before);
+    let (path, _) = crate::core::selftest::run(&w.sd, &tool.pkg, &mut plat, &[], "old", false, &Quiet).unwrap();
+    let text = String::from_utf8(get(&path)).unwrap();
+    assert!(text.contains("AM 목록: 자료 1FFF / 권한 0001") && text.contains("AM 개별 권한: 1FFE"));
+    assert!(text.contains("목록의 권한 표시가 모자람") && text.contains("업데이트 v14466 필요"), "{text}");
+
+    // 새 팩을 넣으면 업데이트만 다시 만든다. 추가 콘텐츠·티켓·세이브·설치 전 백업은 그대로다
+    new_update_pack(&w);
+    let plan = forge::plan(&mut tool, 0, &mut plat, &Quiet);
+    assert!(plan.problems.is_empty(), "{:?}", plan.problems);
+    let reason = tool.state.forges[0].reason.clone();
+    assert!(reason.contains("손보기") && !reason.contains("k3ee/packs"), "{reason}");
+    assert!(plan.lines.iter().any(|s| s.contains("업데이트 v14464 → v14466")), "{:?}", plan.lines);
+    assert!(plan.lines.iter().any(|s| s.contains("추가 콘텐츠: 이미 설치됨")), "{:?}", plan.lines);
+    assert!(plan.sources.iter().all(|(k, _)| *k == 0));
+    let logs = Logs::default();
+    forge::install(&mut tool, 0, &plan, "second", &mut plat, &logs).unwrap();
+    assert!(logs.0.borrow().iter().any(|s| s.contains("설치: 업데이트 v14466")));
+    assert!(!logs.0.borrow().iter().any(|s| s.contains("설치: 추가 콘텐츠")));
+    assert_eq!(tool.state.forges[0].status, ForgeStatus::Done);
+    let after = console(&w, &[UPDATE, DLC]);
+    assert_eq!(after.titles[0].version, Some(14466));
+    assert_eq!(after.titles[1], before.titles[1]);
+    assert_eq!(after.saves, before.saves);
+    assert_eq!(w.ids(UPDATE), before.titles[0].tickets.iter().map(|(id, _)| *id).collect::<Vec<_>>());
+    assert!(w.tickets(UPDATE).iter().any(|(id, data)| *id == ID_1 && data == PERSONAL_1));
+    assert_eq!(get(&format!("{}/k3ee/save-backup/plaza/20260103-000000/system/meet.dat", w.sd)), b"plaza system save");
+    assert!(!util::exists(&format!("{}/k3ee/save-backup/plaza/second", w.sd)));
+    let screen = Logs::default();
+    let (path, _) = crate::core::selftest::run(&w.sd, &tool.pkg, &mut plat, &[], "new", false, &screen).unwrap();
+    let text = String::from_utf8(get(&path)).unwrap();
+    assert!(text.contains("설치된 업데이트가 목록 표시를 보정함") && text.contains("선택 자료 권한 12/12 (0001)"), "{text}");
+    assert!(text.contains("08 후딱! 슬롯카 / 설치됨 / 권한 확인"));
+    assert!(screen.0.borrow().iter().any(|s| s.contains("자료 13/13 · 권한 12/12")));
+
+    // 다시 켠 도구에서도 설치됨이고, 되돌리면 정발판으로 돌아간다
+    let (again, _) = w.tool("third");
+    assert_eq!(again.state.forges[0].status, ForgeStatus::Done);
+    finish_rollback(&w, "undo", true).unwrap();
+    assert_eq!(plat.title_version(Media::Sd, UPDATE), Some(9216));
+    assert_eq!(plat.title_version(Media::Sd, DLC), Some(0));
+    assert_eq!(get(&format!("{}/saves/system/00020278/meet.dat", w.console)), b"plaza system save");
+}
+
+#[test]
+fn plaza_previous_update_is_kept_unless_this_console_needs_the_new_one() {
+    // 목록이 권한을 다 보여 주는 본체: 이전 판 업데이트 그대로 설치됨이고, 새 팩이 없어도 아무것도 요구하지 않는다
+    let w = plaza_installed_by_the_previous_tool();
+    let before = console(&w, &[UPDATE, DLC]);
+    let (mut tool, mut plat) = w.tool("second");
+    assert_eq!(tool.state.forges[0].status, ForgeStatus::Done);
+    assert!(tool.state.forges[0].items[0].done && !tool.state.forges[0].items[0].outdated);
+    let plan = forge::plan(&mut tool, 0, &mut plat, &Quiet);
+    assert!(plan.problems.is_empty() && plan.space == 0, "{:?}", plan.problems);
+    new_update_pack(&w);
+    let plan = forge::plan(&mut tool, 0, &mut plat, &Quiet);
+    assert!(plan.problems.is_empty() && plan.space == 0 && tool.state.forges[0].status == ForgeStatus::Done);
+    assert_eq!(console(&w, &[UPDATE, DLC]), before);
+
+    // 권한을 하나씩 물어도 다 확인되지 않으면 예전처럼 막는다(업데이트를 바꾸지 않는다)
+    for direct in [0x1efe, 0x0000] {
+        hide_rights_behind_the_first_ticket(&w, direct);
+        let blocked = forge::plan(&mut tool, 0, &mut plat, &Quiet);
+        let st = &tool.state.forges[0];
+        assert!(st.needs_report && st.reason.contains("이용 권한") && !st.items[0].outdated && st.items[0].done, "{st:?}");
+        assert!(!blocked.problems.is_empty() && blocked.space == 0);
+        assert!(forge::install(&mut tool, 0, &blocked, "repair", &mut plat, &Quiet).is_err());
+    }
+    // 두 목록의 표시가 서로 다르면 권한이 다 확인돼도 이 경우로 보지 않는다
+    hide_rights_behind_the_first_ticket(&w, 0x1ffe);
+    put(&format!("{}/titles/S/{DLC:016X}/plaza-find", w.console), &[0xff, 0x1f, 0x0f, 0]);
+    forge::plan(&mut tool, 0, &mut plat, &Quiet);
+    assert!(tool.state.forges[0].needs_report && !tool.state.forges[0].items[0].outdated);
+    assert_eq!(console(&w, &[UPDATE, DLC]), before);
+
+    // 목표판이 이미 설치돼 있으면 표시가 모자라도 설치됨이다
+    hide_rights_behind_the_first_ticket(&w, 0x1ffe);
+    w.title(Media::Sd, UPDATE, 14466);
+    forge::plan(&mut tool, 0, &mut plat, &Quiet);
+    assert_eq!(tool.state.forges[0].status, ForgeStatus::Done);
 }
 
 #[test]

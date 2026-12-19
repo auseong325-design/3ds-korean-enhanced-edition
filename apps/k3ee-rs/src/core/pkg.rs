@@ -214,6 +214,8 @@ pub struct ForgeItem {
     pub media: Media,
     pub version: u16,
     pub alt: Option<u16>,
+    /// 이 도구의 이전 판이 설치하던 번호(`p` 줄). 설치된 것으로 받되, 목표판이 있어야만 되는 본체에서는 다시 만든다(forge::ItemState::outdated)
+    pub older: Vec<u16>,
     /// 정발 버전(되돌릴 때 설치할 버전). 목표와 같은 번호일 수 있다
     pub official: Option<u16>,
     pub label: String,
@@ -221,7 +223,7 @@ pub struct ForgeItem {
 
 impl ForgeItem {
     pub fn accepts(&self, version: u16) -> bool {
-        version == self.version || self.alt == Some(version)
+        version == self.version || self.alt == Some(version) || self.older.contains(&version)
     }
 }
 
@@ -742,12 +744,20 @@ impl Package {
                     media: media(f[1])?,
                     version: number::<u16>(f[2]).filter(|v| *v != 0)?,
                     alt: (alt != 0).then_some(alt),
+                    older: Vec::new(),
                     official: None,
                     label: f[4].to_string(),
                 };
                 self.forges.last_mut()?.items.push(item);
             }
             b'u' => self.forges.last_mut()?.items.last_mut()?.official = Some(number(rest)?),
+            b'p' => {
+                let item = self.forges.last_mut()?.items.last_mut()?;
+                for text in rest.split(' ') {
+                    let version = number::<u16>(text).filter(|v| *v != 0 && *v < item.version)?;
+                    item.older.push(version);
+                }
+            }
             b'O' => {
                 let f = fields(rest, 2)?;
                 self.others.push((f[0].to_string(), f[1].to_string()));
@@ -814,6 +824,23 @@ Y plaza 0004001000027800 00020278 00000278 엇갈림 Mii 광장 세이브\nV 13.
         assert_eq!(pkg.saves[0].system_save, 0x00020278);
         assert!(pkg.luma_is_tested(13 << 16 | 5 << 8) && !pkg.luma_is_tested(13 << 16 | 6 << 8));
         assert_eq!(pkg.frag_path(&pkg.modules[0], 1), "pkg/frags/mset/mcopy.ips");
+    }
+
+    #[test]
+    fn previous_versions_are_accepted_but_must_be_lower_than_the_target() {
+        let line = "w 0004000E00027800 S 14464 14465 업데이트\n";
+        let newer = SAMPLE.replace(line, "w 0004000E00027800 S 14466 0 업데이트\np 14464 14465\n");
+        let pkg = Package::parse("pkg", &newer).unwrap();
+        let (update, dlc) = (&pkg.forges[0].items[0], &pkg.forges[0].items[1]);
+        assert_eq!((update.version, update.alt, update.older.as_slice(), update.official), (14466, None, &[14464, 14465][..], Some(9216)));
+        assert!(update.accepts(14464) && update.accepts(14465) && update.accepts(14466) && !update.accepts(9216) && !update.accepts(14467));
+        assert!(dlc.older.is_empty() && dlc.accepts(32) && !dlc.accepts(0));
+        for bad in ["p 14466\n", "p 14467\n", "p 0\n", "p 14464 x\n", "p \n"] {
+            let text = SAMPLE.replace(line, &format!("w 0004000E00027800 S 14466 0 업데이트\n{bad}"));
+            assert!(Package::parse("pkg", &text).is_err(), "{bad}");
+        }
+        // 항목이 없는 자리의 p 줄은 받지 않는다
+        assert!(Package::parse("pkg", &SAMPLE.replace("y plaza\n", "y plaza\np 14464\n")).is_err());
     }
 
     #[test]

@@ -72,6 +72,8 @@ def store_data(stamp: str, tag: str | None = None, *, cia: bool = False, split: 
         entry["광장 팩만"] = _steps(source, stamp, "-plaza")
     if restore:
         # 도구가 ｢설치된 정발판을 읽을 수 없습니다｣라고 알린 본체에서만 받는다(TESTING T110).
+        if not entry["info"]["description"].endswith("."):      # 나누지 않은 묶음의 설명은 마침표 없이 끝난다(T112)
+            entry["info"]["description"] += "."
         entry["info"]["description"] += " 도구가 설치된 정발판을 읽지 못한다고 알리면 광장 복원 팩도 받으세요."
         entry["광장 복원 팩"] = _steps(source, stamp, "-restore")
     return data

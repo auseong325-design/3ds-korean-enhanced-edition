@@ -731,7 +731,7 @@ impl App {
                     let have = state.have.map_or("없음".to_string(), |v| format!("v{v}"));
                     // 설치됐으면 목표 번호는 적지 않는다(받는 다른 번호로 설치돼 있으면 ｢목표｣와 달라 보여 헷갈린다)
                     let line = if let Some(p) = state.plaza {
-                        format!("{} {have}  자료 {}/13  권한 {}/12", item.label, p.files.count_ones(), (p.rights & !1).count_ones())
+                        format!("{} {have}  자료 {}/13  권한 {}/12", item.label, p.files.count_ones(), p.rights_count())
                     } else if state.have == Some(item.version) && forge::is_plaza_dlc(f, item) {
                         format!("{} {have}  (목록 미확인)", item.label)
                     } else if state.done {

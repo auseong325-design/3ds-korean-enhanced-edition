@@ -272,6 +272,46 @@ def encrypt_ncch_like(plain: bytes, original_header: bytes) -> bytes:
     return bytes(out)
 
 
+def replace_code(ncch: bytes, patch) -> tuple[bytes, dict]:
+    """암호화하지 않은 CXI의 실행 헤더와 .code를 patch(code, exheader) → (code, exheader, 보고)로 바꾼다.
+
+    .code의 크기는 그대로여야 한다(다른 영역을 옮기지 않는다). ExeFS 머리의 .code 해시와 NCCH 머리의
+    실행 헤더·ExeFS 해시를 다시 계산하고, 나머지 바이트는 건드리지 않는다. NCCH 머리의 서명은 원래도 맞지 않는다.
+    """
+    if ncch[0x100:0x104] != b"NCCH" or not ncch[0x18F] & 0x4 or not ncch[0x18D] & 0x2:
+        raise ValueError("암호화하지 않은 CXI가 아님")
+    u32 = lambda off: struct.unpack_from("<I", ncch, off)[0]
+    exheader_size = u32(0x180)
+    exefs, exefs_size, exefs_hashed = u32(0x1A0) * 0x200, u32(0x1A4) * 0x200, u32(0x1A8) * 0x200
+    if exheader_size != 0x400 or not exefs_size or exefs_hashed != 0x200:
+        raise ValueError("NCCH 배치가 예상과 다름")
+    slot = next((i for i in range(10) if ncch[exefs + 0x10 * i:exefs + 0x10 * i + 8].rstrip(b"\0") == b".code"), None)
+    if slot is None:
+        raise ValueError(".code가 없음")
+    offset, size = struct.unpack_from("<II", ncch, exefs + 0x10 * slot + 8)
+    start = exefs + 0x200 + offset
+    if start + size > exefs + exefs_size:
+        raise ValueError(".code가 ExeFS 밖에 있음")
+    hash_at = exefs + 0x1E0 - 0x20 * slot
+    old_code, old_header = ncch[start:start + size], ncch[0x200:0xA00]
+    if hashlib.sha256(old_code).digest() != ncch[hash_at:hash_at + 0x20] or \
+            hashlib.sha256(ncch[exefs:exefs + 0x200]).digest() != ncch[0x1C0:0x1E0] or \
+            hashlib.sha256(old_header[:0x400]).digest() != ncch[0x160:0x180]:
+        raise ValueError("바꾸기 전 NCCH의 해시가 맞지 않음")
+    if old_header[0x0D] & 0x01:
+        raise ValueError(".code가 압축돼 있음")
+    code, header, report = patch(old_code, old_header)
+    if len(code) != size or len(header) != 0x800 or header[0x400:] != old_header[0x400:]:
+        raise ValueError("바꾼 코드·실행 헤더의 크기가 다르거나 접근 기술자가 바뀜")
+    out = bytearray(ncch)
+    out[start:start + size] = code
+    out[0x200:0xA00] = header
+    out[hash_at:hash_at + 0x20] = hashlib.sha256(code).digest()
+    out[0x1C0:0x1E0] = hashlib.sha256(bytes(out[exefs:exefs + 0x200])).digest()
+    out[0x160:0x180] = hashlib.sha256(header[:0x400]).digest()
+    return bytes(out), report
+
+
 def build_romfs(tool: Path, tree: Path, out: Path):
     subprocess.run([str(tool), "-ctf", "romfs", str(out), "--romfs-dir", str(tree)], check=True, capture_output=True)
 

@@ -19,8 +19,8 @@ from k3ee import bcfnt
 from k3ee.plaza import CONTROL, gfa_members, localize, merge_table, messages, row_ids, table_records, translatable
 from k3ee.plaza_dlc import korean_region_files, korean_update_files
 from k3ee.plaza_font import extend
-from k3ee.plaza_port import (compile_hook, install_particle_hook, korean_exheader, patch_code,
-                             skip_meet3_patch_prompt)
+from k3ee.plaza_port import (compile_hook, compile_rights, install_particle_hook, install_rights_hook,
+                             korean_exheader, patch_code, skip_meet3_patch_prompt)
 
 ROOT = Path(__file__).resolve().parents[1]
 from k3ee.titles import load_catalog
@@ -143,6 +143,10 @@ def stage_runtime(roots, out):
     # 정발처럼 [Kor:Particle] 표시를 받침에 맞는 조사로 바꾸는 처리를 되살린다.
     code, header, report["particle_hook"] = install_particle_hook(
         code, header, lambda address: compile_hook(ROOT / "modules/plaza", out / "particle-hook", address))
+    # 본체에 추가 콘텐츠의 다른 티켓이 먼저 있어도 설치한 게임이 ｢구입 안 함｣으로 보이지 않게 한다(TESTING T112).
+    code, header, report["rights_hook"] = install_rights_hook(
+        code, header, lambda address, list_stub, find_stub: compile_rights(
+            ROOT / "modules/plaza", out / "rights-hook", address, list_stub, find_stub))
     dest = out / "runtime-work"
     dest.mkdir()
     (dest / "exheader.bin").write_bytes(header)
@@ -336,7 +340,9 @@ def stage_azahar_dlc(roots, out):
     return report
 
 
-UPDATE_VERSION = 14464   # 일본판 후기 업데이트와 같은 번호. 정발 v9216보다 커서 업데이트로 설치된다.
+# 정발 v9216보다 커서 업데이트로 설치된다. 14464는 일본판 후기 업데이트와 같은 번호(실기 확인된 빌드 25),
+# 14465는 거기에 설명서를 더한 것(build_plaza_manual.py), 14466부터 권한 표시 처리(install_rights_hook)가 들어 있다.
+UPDATE_VERSION = 14466
 
 
 def stage_cia(roots, out):

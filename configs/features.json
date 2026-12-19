@@ -404,7 +404,7 @@
        "stale_luma": ["0004001000027800", "0004000E00027800"],
        "save": "plaza",
        "items": [
-         {"label": "업데이트", "title_id": "0004000E00027800", "media": "sd", "version": 14464, "alt": 14465, "official": 9216},
+         {"label": "업데이트", "title_id": "0004000E00027800", "media": "sd", "version": 14466, "older": [14464, 14465], "official": 9216},
          {"label": "추가 콘텐츠", "title_id": "0004008C00027800", "media": "sd", "version": 32, "official": 0}
        ]},
       {"id": "swapdoodle-jpn-dlc", "label": "교환 일기 추가 콘텐츠 (일본판)",

@@ -214,6 +214,134 @@ def skip_meet3_patch_prompt(code: bytes) -> tuple[bytes, dict]:
     return bytes(patched), {"meet3_patch_prompt": f"{0x100000 + at:#x}"}
 
 
+AM_LIST_HEADER = 0x10030142     # am:app ListDLCContentInfos(일반 인자 5, 변환 인자 2)
+AM_FIND_HEADER = 0x10020104     # am:app FindDLCContentInfos(일반 인자 4, 변환 인자 4)
+_PUSH_R0_R6_LR = 0xE92D407F     # push {r0-r6, lr}: 두 IPC 함수의 첫 명령
+
+
+def compile_rights(source_dir, work_dir, address: int, list_stub: int, find_stub: int) -> tuple[bytes, dict[str, int]]:
+    """modules/plaza/rights.c를 devkitARM으로 address에 맞춰 링크한다. (바이트, 기호 → 주소)를 돌려준다.
+
+    list_stub·find_stub는 실행부에 있는 두 IPC 함수의 주소다(rights.c가 그대로 부른다).
+    """
+    import subprocess
+
+    work_dir.mkdir(parents=True, exist_ok=True)
+    (work_dir / "rights.ld").write_text(
+        "SECTIONS {\n"
+        f"  plaza_am_list = {list_stub:#x};\n"
+        f"  plaza_am_find = {find_stub:#x};\n"
+        f"  . = {address:#x};\n"
+        "  .text : { *(.text*) *(.rodata*) }\n"
+        "  .refused : { *(.data*) *(.bss*) *(COMMON) }\n"
+        "  /DISCARD/ : { *(.comment) *(.ARM.*) *(.note*) }\n"
+        "}\n", "ascii")
+    bin_dir = "/opt/devkitpro/devkitARM/bin"
+    src, out = _wsl_path(source_dir), _wsl_path(work_dir)
+    script = (
+        f"set -e; cd {out}; "
+        f"{bin_dir}/arm-none-eabi-gcc -marm -mcpu=mpcore -mfloat-abi=soft -Os -ffreestanding "
+        f"-fno-builtin -nostdlib -fno-pic -ffunction-sections -c {src}/rights.c -o rights.o; "
+        f"{bin_dir}/arm-none-eabi-ld -T rights.ld rights.o -o rights.elf; "
+        f"{bin_dir}/arm-none-eabi-objcopy -O binary -j .text rights.elf rights.bin; "
+        f"{bin_dir}/arm-none-eabi-nm rights.elf > rights.map; "
+        f"{bin_dir}/arm-none-eabi-size -A rights.elf > rights.size"
+    )
+    subprocess.run(["wsl", "-d", "Ubuntu", "--", "bash", "-lc", script], check=True)
+    symbols = {line.split()[2]: int(line.split()[0], 16)
+               for line in (work_dir / "rights.map").read_text().splitlines() if len(line.split()) == 3}
+    blob = (work_dir / "rights.bin").read_bytes()
+    for name in ("plaza_list_rights", "plaza_find_rights"):
+        if not address <= symbols.get(name, 0) < address + len(blob) or symbols[name] % 4:
+            raise ValueError(f"{name}이 빈 공간 안에 놓이지 않음")
+    sizes = {line.split()[0]: int(line.split()[1]) for line in (work_dir / "rights.size").read_text().splitlines()
+             if len(line.split()) == 3 and line.split()[1].isdigit()}
+    if sizes.get(".refused", 0):
+        raise ValueError("권한 표시 처리에 쓰기 데이터가 들어 있음(빈 공간은 실행 전용)")
+    return blob, symbols
+
+
+def _ipc_stub(code: bytes, header: int) -> int:
+    """IPC 머리값 header를 리터럴로 쓰는 함수의 시작 주소. 코드 전체에서 한 곳뿐이어야 한다."""
+    base = 0x100000
+    hits = [m.start() for m in re.finditer(re.escape(struct.pack("<I", header)), code) if m.start() % 4 == 0]
+    if len(hits) != 1:
+        raise ValueError(f"IPC 머리값 {header:#010x}을 하나로 정하지 못함: {len(hits)}곳")
+    literal = hits[0]
+    for at in range(literal - 4, max(literal - 0x84, -4), -4):
+        if struct.unpack_from("<I", code, at)[0] != _PUSH_R0_R6_LR:
+            continue
+        # 함수 안에서 그 리터럴을 pc 기준으로 읽는 ldr가 있어야 한다
+        for site in range(at, literal, 4):
+            word = struct.unpack_from("<I", code, site)[0]
+            if word & 0xFFFF0000 == 0xE59F0000 and site + 8 + (word & 0xFFF) == literal:
+                return base + at
+        break
+    raise ValueError(f"IPC 머리값 {header:#010x}을 쓰는 함수의 시작을 찾지 못함")
+
+
+def _sole_call(code: bytes, target: int) -> int:
+    """target으로 가는 분기가 `bl` 하나뿐이고 주소를 값으로 쥔 곳도 없을 때, 그 bl의 주소."""
+    from array import array
+
+    base = 0x100000
+    words = array("I")
+    words.frombytes(code[:len(code) // 4 * 4])
+    if words.itemsize != 4:
+        raise ValueError("32비트 배열을 쓸 수 없음")
+    calls = []
+    for index, word in enumerate(words):
+        if word == target:
+            raise ValueError(f"{target:#x}을 값으로 쥔 곳이 있음: {base + index * 4:#x}")
+        if word & 0x0E000000 != 0x0A000000 or word >> 28 == 0xF:
+            continue
+        offset = word & 0xFFFFFF
+        if offset & 0x800000:
+            offset -= 0x1000000
+        if base + index * 4 + 8 + offset * 4 == target:
+            calls.append((base + index * 4, word))
+    if len(calls) != 1 or calls[0][1] >> 24 != 0xEB:
+        raise ValueError(f"{target:#x}을 부르는 곳을 하나로 정하지 못함: {[hex(a) for a, _ in calls]}")
+    return calls[0][0]
+
+
+def rights_hook_sites(code: bytes) -> dict[str, int]:
+    """추가 콘텐츠 정보를 받는 두 IPC 함수와, 그 함수를 부르는 한 곳씩."""
+    list_stub, find_stub = _ipc_stub(code, AM_LIST_HEADER), _ipc_stub(code, AM_FIND_HEADER)
+    return {"list_stub": list_stub, "find_stub": find_stub,
+            "list_call": _sole_call(code, list_stub), "find_call": _sole_call(code, find_stub)}
+
+
+def install_rights_hook(code: bytes, header: bytes, blob_for) -> tuple[bytes, bytes, dict]:
+    """.text 끝의 빈 공간에 권한 표시 처리(modules/plaza/rights.c)를 넣고 두 IPC 호출을 그쪽으로 돌린다.
+
+    왜: 순정 AM은 추가 콘텐츠 목록의 ｢구입함｣ 표시를 그 타이틀의 첫 티켓으로만 채운다. 본체에 다른 티켓이 먼저 있으면
+    이 빌드의 추가 게임이 ｢구입 안 함｣으로 보여 열리지 않는다(docs/TESTING.md T112).
+
+    blob_for(address, list_stub, find_stub) → (그 주소에 링크한 코드 바이트, 기호 → 주소).
+    조사 처리(install_particle_hook)를 넣은 뒤에 불러도 된다: 빈 공간은 그때의 .text 끝에서 시작한다.
+    """
+    base = 0x100000
+    sites = rights_hook_sites(code)
+    text_size = struct.unpack_from("<I", header, TEXT_SIZE)[0]
+    text_pages = struct.unpack_from("<I", header, 0x14)[0]
+    cave = (base + text_size + 15) & ~15
+    limit = base + text_pages * 0x1000
+    blob, symbols = blob_for(cave, sites["list_stub"], sites["find_stub"])
+    if cave + len(blob) > limit or any(code[cave - base:cave - base + len(blob)]):
+        raise ValueError(f"빈 공간 부족 또는 비어 있지 않음: {len(blob)}바이트")
+    patched = bytearray(code)
+    patched[cave - base:cave - base + len(blob)] = blob
+    for call, name in (("list_call", "plaza_list_rights"), ("find_call", "plaza_find_rights")):
+        struct.pack_into("<I", patched, sites[call] - base, _bl(sites[call], symbols[name]))
+    new_header = bytearray(header)
+    struct.pack_into("<I", new_header, TEXT_SIZE, cave + len(blob) - base)
+    report = {name: f"{value:#x}" for name, value in sites.items()}
+    report.update({"cave": f"{cave:#x}", "bytes": len(blob), "free": limit - cave - len(blob),
+                   "list_hook": f"{symbols['plaza_list_rights']:#x}", "find_hook": f"{symbols['plaza_find_rights']:#x}"})
+    return bytes(patched), bytes(new_header), report
+
+
 def korean_exheader(donor: bytes, korean_v9: bytes) -> bytes:
     """후기 실행 헤더에 한국판 타이틀·세이브·확장 데이터 ID를 넣는다.
 

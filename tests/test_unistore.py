@@ -116,6 +116,10 @@ def test_restore_bundle_is_an_optional_store_entry(tmp_path):
     assert get["file"].endswith(f"/download/v7/k3ee-{stamp}-restore.zip")
     assert get["output"] == extract["file"] == clean["file"] and extract["output"] == "sdmc:/"
     assert "광장 복원 팩" in entry["info"]["description"]
+    # 나누지 않은 묶음(전체 설치만)에서도 앞 문장과 마침표로 끊긴다(T112)
+    assert entry["info"]["description"] == plain["info"]["description"] + ". 도구가 설치된 정발판을 읽지 못한다고 알리면 광장 복원 팩도 받으세요."
+    split = store_data(stamp, "v7", cia=True, split=True, restore=True)["storeContent"][0]["info"]["description"]
+    assert "받을 수도 있습니다. 도구가" in split and ".." not in split
     assert {key: value for key, value in entry.items() if key not in ("info", "광장 복원 팩")} == {
         key: value for key, value in plain.items() if key != "info"}
 

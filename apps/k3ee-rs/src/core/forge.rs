@@ -40,6 +40,8 @@ pub struct ItemState {
     missing_ticket: bool,
     /// 목표 버전이 설치돼 있고 이 도구가 만든 것으로 확인됐다
     pub done: bool,
+    /// 이전 판 번호가 설치돼 있는데 이 본체에서는 목표판이어야 한다(`plaza_behind`). 설치된 것으로 치지 않는다
+    pub outdated: bool,
     /// `State::packs`의 번호
     pub pack: Option<usize>,
 }
@@ -47,7 +49,11 @@ pub struct ItemState {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PlazaContents {
     pub files: u16,
+    /// AM 목록의 ｢구입함｣ 표시. 본체는 이 표시를 그 타이틀의 첫 티켓만 보고 채운다(docs/TESTING.md T112).
     pub rights: u16,
+    /// 목록의 표시는 모자라지만 본체가 선택 자료 12개의 권한을 하나씩 모두 확인해 줬다
+    /// (같은 타이틀의 다른 티켓이 이 도구가 넣은 티켓보다 앞에 있는 본체).
+    pub direct: bool,
 }
 
 // v32의 TMD 인덱스 순서다. 게임 목록의 표시 순서나 SD에 저장된 콘텐츠 ID와 다르다.
@@ -77,9 +83,25 @@ impl PlazaContents {
         self.rights & Self::OPTIONAL == Self::OPTIONAL
     }
 
+    /// 권한은 다 있는데 목록의 표시만 모자라다. 순정 광장 코드는 그 표시만 보고 자료를 지우므로,
+    /// 표시를 보정하는 업데이트(목표판)가 있어야 광장을 열 수 있다.
+    pub fn behind(self) -> bool {
+        self.direct && !self.rights_confirmed()
+    }
+
+    /// 선택 자료 12개의 권한이 확인됐다(목록으로든 하나씩으로든).
+    pub fn entitled(self) -> bool {
+        self.rights_confirmed() || self.direct
+    }
+
+    /// 화면과 보고서에 적는 권한 수.
+    pub fn rights_count(self) -> u32 {
+        if self.entitled() { 12 } else { (self.rights & Self::OPTIONAL).count_ones() }
+    }
+
     pub fn problem(self) -> Option<String> {
         // 설치되지 않은 자료가 있어도 이용 권한까지 확인되지 않으면 재설치하지 않는다.
-        if !self.rights_confirmed() {
+        if !self.entitled() {
             let first = (Self::OPTIONAL & !self.rights).trailing_zeros() as usize;
             Some(format!("광장 이용 권한 {}/12 확인. ｢{}｣ 미확인. 광장을 열지 마세요. 구입·삭제·재설치 대신 본체를 다시 켜고 Y로 다시 읽어 보세요.",
                 (self.rights & Self::OPTIONAL).count_ones(), PLAZA_SAMPLES[first].0))
@@ -101,7 +123,7 @@ fn valid_masks((files, rights): (u16, u16)) -> Option<PlazaContents> {
     if files & 1 == 0 || (files | rights) & !PlazaContents::ALL != 0 {
         return None;
     }
-    Some(PlazaContents { files, rights })
+    Some(PlazaContents { files, rights, direct: false })
 }
 
 pub(super) struct PlazaCheck {
@@ -129,8 +151,20 @@ impl PlazaCheck {
             || self.direct.is_some_and(|mask| mask != PlazaContents::OPTIONAL)) {
             return None;
         }
-        Some(list)
+        // 두 조회가 같은 표시를 내는데 본체는 권한을 하나씩 모두 확인해 준다: 목록은 첫 티켓만 본다(T112).
+        // 표시가 서로 다르거나 한쪽이 답하지 않으면 이 경우로 보지 않는다.
+        let direct = !list.rights_confirmed() && self.found.is_some_and(|p| p.rights == list.rights)
+            && self.direct == Some(PlazaContents::OPTIONAL);
+        Some(PlazaContents { direct, ..list })
     }
+}
+
+/// 추가 콘텐츠의 권한이 목록 표시에 빠지는 본체인가(`PlazaContents::behind`). 이전 판 업데이트로는 광장을 열면 안 된다.
+fn plaza_behind(forge: &Forge, plat: &mut dyn Plat) -> bool {
+    forge.items.iter().filter(|item| is_plaza_dlc(forge, item)).any(|dlc| {
+        plat.title_version(dlc.media, dlc.tid) == Some(dlc.version)
+            && plaza_check(dlc.tid, plat).result().is_some_and(PlazaContents::behind)
+    })
 }
 
 pub(super) fn plaza_check(tid: u64, plat: &mut dyn Plat) -> PlazaCheck {
@@ -150,7 +184,7 @@ impl ItemState {
         if is_plaza_dlc(forge, item) && self.have == Some(item.version) {
             match self.plaza {
                 None => return Some("광장 추가 콘텐츠 목록 미확인. 광장을 열지 말고 본체를 다시 켠 뒤 다시 읽어 보세요. 계속되면 점검 보고서를 만드세요.".into()),
-                Some(p) if !p.rights_confirmed() => return p.problem(),
+                Some(p) if !p.entitled() => return p.problem(),
                 _ => {}
             }
         }
@@ -263,7 +297,7 @@ enum PlazaSave {
     Late,
 }
 
-fn is_update(item: &ForgeItem) -> bool {
+pub(super) fn is_update(item: &ForgeItem) -> bool {
     (item.tid >> 32) as u32 == 0x0004_000E
 }
 
@@ -319,7 +353,8 @@ fn restore_problem(tool: &Tool, set: &str, folder: &str, mut live: Option<&mut d
             (stock_ok(have) || have.is_some_and(|v| item.accepts(v))) && !cia::interrupted(&tool.env.sd, item.tid)
                 && (item.media != Media::Sd || plat.title_ticket(item.tid))
         } else {
-            state.items.get(k).is_some_and(|s| s.done || (stock_ok(s.have) && !s.interrupted && !s.missing_ticket))
+            // 이전 판 업데이트(outdated)도 후기판 세이브를 읽는다
+            state.items.get(k).is_some_and(|s| s.done || s.outdated || (stock_ok(s.have) && !s.interrupted && !s.missing_ticket))
         };
     }
     if compatible {
@@ -374,10 +409,16 @@ fn item_state(tool: &Tool, forge: &Forge, item: &ForgeItem, plat: &mut dyn Plat)
     }
     let plaza = (is_plaza_dlc(forge, item) && have == Some(item.version))
         .then(|| plaza_check(item.tid, plat).result()).flatten();
-    if is_plaza_dlc(forge, item) && !plaza.is_some_and(|p| p.files == PlazaContents::ALL && p.rights_confirmed()) {
+    if is_plaza_dlc(forge, item) && !plaza.is_some_and(|p| p.files == PlazaContents::ALL && p.entitled()) {
         done = false;
     }
-    ItemState { have, done, pack, plaza, interrupted, missing_ticket }
+    // 이전 판 번호는 그대로 받지만, 목록의 권한 표시가 모자란 본체에서는 목표판으로 다시 만든다(T112).
+    let outdated = done && have != Some(item.version) && forge.save.as_deref() == Some("plaza") && is_update(item)
+        && plaza_behind(forge, plat);
+    if outdated {
+        done = false;
+    }
+    ItemState { have, done, outdated, pack, plaza, interrupted, missing_ticket }
 }
 
 // 예전 도구나 수동 설치로 올린 판은 삭제하지 않는다. 확실한 목표판인 경우에만 정발 CIA로 되돌릴 수 있다.
@@ -439,6 +480,15 @@ fn evaluate(tool: &Tool, index: usize, plat: &mut dyn Plat) -> ForgeState {
                 " 설치 전 기록을 확인할 수 없습니다. 이 본체에서 쓰던 SD의 k3ee 폴더와 백업을 확인하세요."
             });
         }
+    } else if let Some((item, state)) = forge.items.iter().zip(&st.items).find(|(_, state)| state.outdated) {
+        st.status = ForgeStatus::Partial;
+        st.reason = format!("이 본체에서는 지금 {}(v{})로 광장을 열면 추가 게임이 지워질 수 있습니다. 광장을 열지 말고 ",
+            item.label, state.have.unwrap_or_default());
+        st.reason.push_str(&if state.pack.is_some() {
+            format!("｢만들어 설치(손보기)｣로 새 {}(v{})를 설치하세요.", item.label, item.version)
+        } else {
+            format!("최신 배포 묶음의 k3ee/packs 폴더를 SD 카드에 덮어쓴 뒤 ｢만들어 설치(손보기)｣로 새 {}(v{})를 설치하세요.", item.label, item.version)
+        });
     } else if done == st.items.len() {
         st.status = if st.stale.is_empty() { ForgeStatus::Done } else { ForgeStatus::Partial };
         if !st.stale.is_empty() {
@@ -584,6 +634,9 @@ pub fn plan(tool: &mut Tool, index: usize, plat: &mut dyn Plat, report: &dyn Rep
         }
         if let Some(p) = state.plaza.filter(|p| !state.interrupted && p.files != PlazaContents::ALL) {
             out.lines.push(format!("광장 추가 콘텐츠 {}개 누락. v32를 다시 만듭니다.", 13 - p.files.count_ones()));
+        }
+        if let (true, Some(have)) = (state.outdated, state.have) {
+            out.lines.push(format!("{} v{have} → v{}: 이 본체의 추가 콘텐츠 권한 표시에 맞춘 판으로 바꿉니다.", item.label, item.version));
         }
     }
     for (k, item) in forge.items.iter().enumerate() {
@@ -1012,6 +1065,10 @@ pub fn install(tool: &mut Tool, index: usize, plan: &Plan, stamp: &str, plat: &m
     if forge.save.as_deref() == Some("plaza") {
         let state = &tool.state.forges[index];
         if state.status != ForgeStatus::Done {
+            // 추가 콘텐츠를 넣고 보니 이전 판 업데이트로는 안 되는 본체였다: 남은 일은 업데이트를 다시 만드는 것뿐이다.
+            if !state.needs_report && state.items.iter().any(|i| i.outdated) && state.items.iter().all(|i| i.done || i.outdated) {
+                fail!("설치 후 확인 필요: {}", state.reason);
+            }
             fail!("설치 후 확인 필요: {} 재설치를 반복하지 말고 점검 보고서를 확인하세요.", state.reason);
         }
         report.log(&forge.note);

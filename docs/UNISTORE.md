@@ -25,16 +25,15 @@ https://github.com/auseong325-design/3ds-korean-enhanced-edition/releases/latest
 
 ## 다음 버전 받기
 
-K3EE 스토어를 새로 고친 뒤 표시된 빌드 번호를 확인합니다. RC8에서는 아래에서 한 가지를 고르세요.
+K3EE 스토어를 새로 고친 뒤 표시된 빌드 번호를 확인합니다. RC9에서는 아래에서 한 가지를 고르세요.
 
 | 현재 상태 | Homebrew Launcher | HOME 설치형 |
 | --- | --- | --- |
-| RC4~RC7 전체 설치 때 받은 광장 팩이 그대로 있음(12월 18일의 첫 RC7 포함) | **빠른 업데이트.3dsx** (24.71MB) | **빠른 업데이트.cia** (25.14MB) |
-| 처음 설치하거나 기존 버전·팩 상태가 불확실함 | **k3ee.3dsx** (46.33MB) | **k3ee.cia** (46.75MB) |
-| 도구는 최신이고 광장 기본 팩만 필요함 | **광장 팩만** (21.62MB) | **광장 팩만** (21.62MB) |
+| 처음 설치하거나 RC8 이하에서 올라옴 | **k3ee.3dsx** (46.33MB) | **k3ee.cia** (46.75MB) |
 | 도구가 「설치된 정발판을 읽을 수 없습니다」라고 알림 | **광장 복원 팩** (153.87MB) | **광장 복원 팩** (153.87MB) |
 
-**빠른 업데이트**는 SD의 `/k3ee/packs/`를 그대로 둡니다. 목록에 이 항목이 없으면 전체 설치를 선택하세요.
+RC9는 광장 업데이트 팩이 새것(v14466)으로 바뀌어 **빠른 업데이트**와 **광장 팩만** 항목이 없습니다. 전체 설치를 선택하세요.
+이 두 항목은 광장 팩이 앞 버전과 같은 릴리즈에서만 나옵니다. **빠른 업데이트**는 SD의 `/k3ee/packs/`를 그대로 두고,
 **광장 팩만**은 SD에 기본 설치·복원용 파일 4개를 놓습니다. 광장을 설치하거나 세이브를 되돌리는 작업은 하지 않습니다.
 
 **광장 복원 팩**은 선택 사항입니다. 광장의 **만들어 설치**를 골랐을 때
@@ -59,12 +58,15 @@ CIA판은 같은 타이틀에 업데이트됩니다. 기존 앱을 지울 필요
 
 ```powershell
 .venv\Scripts\python.exe scripts/build_tool.py --out tool-next --cia-version 8
-.venv\Scripts\python.exe scripts/build_release.py --tool tool-next --packs workspace/build/tool-rs/packs --restore-packs workspace/build/plaza-packs-20261218 --out release-next --cia --unistore
+.venv\Scripts\python.exe scripts/build_release.py --tool tool-next --packs workspace/build/tool-rs/packs --restore-packs workspace/build/plaza-packs-20261220 --out release-next --cia --unistore
 ```
+
+`plaza-packs-20261220`은 업데이트 v14466(T112)에 맞춘 복원 팩 원본입니다. RC7·RC8에 쓴 것은 `plaza-packs-20261218`(v14464)입니다. 기본 팩과 목표 버전이나 만드는 CIA가 다른 폴더를 주면 빌드가 멈춥니다.
 
 - 첫 명령으로 같은 Rust 빌드의 3DSX와 `workspace/build/tool-next/cia/k3ee.cia`를 만듭니다. 이전 설치형보다 큰 번호(1~65535)를 사용합니다. 기존 C 관리 앱과는 다른 타이틀입니다.
 - 두 번째 명령은 `workspace/build/release-next/`에 일반 ZIP과 설치형 ZIP을 따로 만듭니다. CIA는 아이콘·배너·내부 자료를 되읽고 같은 빌드인지 대조합니다. CIA 설치 후에는 Universal-Updater가 임시 설치 파일을 지웁니다. 수동 설치 시에는 설치형 ZIP 전체를 SD에 풀고 `/k3ee/installer/`의 해당 CIA만 설치하세요.
 - 빌드할 때 광장 팩의 경로와 SHA-256을 [RC4 기준값](../configs/unistore-rc4-packs.json)과 대조합니다. 모두 같으면 빠른 업데이트용 `-tool-3dsx.zip`, 설치형의 `-tool-cia.zip`과 공통 `-plaza.zip`도 만듭니다. 팩이 달라지면 스토어에 전체 설치만 표시합니다. 사용자의 SD에 있는 팩 상태는 자동으로 검사하지 않습니다.
+  업데이트 팩이 v14466으로 바뀐 T112 이후의 묶음은 기준값과 달라 전체 설치(와 복원 팩)만 나옵니다. 그 뒤로 팩이 그대로인 릴리즈부터 다시 나누려면 기준값 파일과 스토어 설명의 ｢RC4부터｣를 새 기준 릴리즈로 함께 바꿔야 합니다.
 - `--restore-packs`를 주면 `-restore.zip`과 스토어의 **광장 복원 팩** 항목도 만듭니다. 기본 팩과 바이트가 다른 팩만 `k3ee/packs/restore-<이름>.k3k`로 담고, 만드는 CIA가 기본 팩과 같은지, 설치된 정발판을 읽지 않는지 확인합니다. 기본 팩과 같은 이름으로는 풀리지 않게 경로도 검사합니다(T110).
   12월 18일의 첫 RC7(T109)은 이 팩들을 기본 팩 자리에 넣어 전체 설치만 나갔고 186MB였습니다. 12월 19일에 기본 팩을 RC4 것으로 되돌리고 복원 팩을 따로 나눠 다시 냈습니다.
 - 같은 릴리즈에 **생성된 ZIP 전부, `k3ee.unistore`, `k3ee.t3x`, `k3ee-qr.png`**를 이름 그대로 첨부하세요. 단독 CIA에는 광장 팩이 없습니다. 해당 명령은 업로드하지 않습니다.

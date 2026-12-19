@@ -857,7 +857,10 @@ def test_tool_package_adds_pins_and_forges_to_the_same_patches(rust_host, tool_p
     assert [forge["id"] for forge in tool_forges(config, dev=False)] == forges
     families = [line.split(" ")[1] for line in tool if line.startswith("k ")]
     assert families and set(families) == {family["id"] for family in config["release"]["families"]}
-    assert f"w {UPDATE:016X} S 14464 14465 업데이트" in tool and "u 9216" in tool and "y plaza" in tool
+    assert "u 9216" in tool and "y plaza" in tool
+    # 목표는 v14466, 이전 판이 설치하던 14464·14465는 그대로 받는다(p 줄, T112)
+    at = tool.index(f"w {UPDATE:016X} S 14466 0 업데이트")
+    assert tool[at + 1:at + 3] == ["p 14464 14465", "u 9216"]
     # 재료로 쓰는 일본판 타이틀은 이름을 적어 둔다(도구가 무엇을 준비할지 지역·종류로 알린다)
     assert "m 0004000E00020800 일본판 광장 업데이트" in tool and "m 0004008C00020800 일본판 광장 추가 콘텐츠" in tool
 
@@ -1149,8 +1152,10 @@ def test_real_plaza_update_undo_pack(rust_host, tmp_path):
 
 
 JPN_UPDATE, JPN_DLC = 0x0004000E00020800, 0x0004008C00020800
-PLAZA_INDEX = (EMPTY_INDEX + f"C - plaza 광장\ns 설명\nB {BASE:016X} N\nm {JPN_UPDATE:016X} 일본판 광장 업데이트\nm {JPN_DLC:016X} 일본판 광장 추가 콘텐츠\n"
-               f"w {UPDATE:016X} S 14464 14465 업데이트\nu 9216\nw {DLC:016X} S 32 0 추가 콘텐츠\nu 0\n")
+_PLAZA_HEAD = EMPTY_INDEX + f"C - plaza 광장\ns 설명\nB {BASE:016X} N\nm {JPN_UPDATE:016X} 일본판 광장 업데이트\nm {JPN_DLC:016X} 일본판 광장 추가 콘텐츠\n"
+PLAZA_INDEX = _PLAZA_HEAD + f"w {UPDATE:016X} S 14466 0 업데이트\np 14464 14465\nu 9216\nw {DLC:016X} S 32 0 추가 콘텐츠\nu 0\n"
+# RC8까지의 도구가 쓰던 색인(목표 v14464)
+PLAZA_INDEX_RC8 = _PLAZA_HEAD + f"w {UPDATE:016X} S 14464 14465 업데이트\nu 9216\nw {DLC:016X} S 32 0 추가 콘텐츠\nu 0\n"
 
 
 def real_plaza() -> dict:
@@ -1225,7 +1230,7 @@ def test_real_plaza_packs_are_built_from_installed_japanese_titles(rust_host, tm
     for name in ("jpn_update", "jpn_dlc"):
         install_from_cia(world, real[name])
     done = world.run("forge-install", "plaza")
-    assert forge_line(done, "plaza") == "done" and world.version(UPDATE) == 14464 and world.version(DLC) == 32
+    assert forge_line(done, "plaza") == "done" and world.version(UPDATE) == 14466 and world.version(DLC) == 32
     assert f"만듦: 추가 콘텐츠 v32" in done.stdout
     assert report["dlc"]["pack_bytes"] < 16 * 1024 * 1024 and report["update"]["pack_bytes"] < 16 * 1024 * 1024
     assert {s["title"] for s in report["dlc"]["sources"]} == {f"{JPN_DLC:016X}"}       # 정발 추가 콘텐츠 없이도 만들 수 있다
@@ -1261,7 +1266,7 @@ def test_real_plaza_packs_on_a_console_that_cannot_read_installed_titles(rust_ho
     assert "problem " not in plan.stdout, plan.stdout
     done = world.run("forge-install", "plaza")
     assert forge_line(done, "plaza") == "done", done.stdout
-    assert world.version(UPDATE) == 14464 and world.version(DLC) == 32
+    assert world.version(UPDATE) == 14466 and world.version(DLC) == 32
     for tid, version, key in ((UPDATE, 9216, "update-undo"), (DLC, 0, "dlc-undo")):
         kept = world.sd / "k3ee" / "rollback" / f"{tid:016X}-v{version}.cia"
         assert hashlib.sha256(kept.read_bytes()).hexdigest() == report[key]["output_sha256"]
@@ -1308,13 +1313,90 @@ def test_basic_plaza_packs_name_the_restore_bundle_when_installed_titles_cannot_
     shutil.rmtree(world.console / "deny-content")
     done = world.run("forge-install", "plaza")
     assert forge_line(done, "plaza") == "done", done.stdout
-    assert world.version(UPDATE) == 14464 and world.version(DLC) == 32
+    assert world.version(UPDATE) == 14466 and world.version(DLC) == 32
     assert hashlib.sha256((world.sd / "k3ee" / "rollback" / f"{UPDATE:016X}-v9216.cia").read_bytes()).digest() == hashlib.sha256(real["update"].read_bytes()).digest()
     assert forge_line(world.run("forge-rollback", "plaza"), "plaza") == "ready"
     assert world.version(UPDATE) == 9216 and world.version(DLC) == 0
     for tid, placed in stock.items():
         for index, data in placed.items():
             assert world.romfs(tid, index) == data, (f"{tid:016X}", index)
+
+
+@pytest.mark.parametrize("restore", [False, True])
+def test_real_plaza_update_is_rebuilt_where_the_rights_list_shows_only_the_first_ticket(rust_host, tmp_path, restore):
+    """제보(T112): 추가 콘텐츠에 다른 티켓이 먼저 있던 본체는 AM 목록의 ｢구입함｣ 표시가 첫 티켓 것뿐이라, RC8까지의 도구가
+    ｢권한 0/12｣로 막았다. 새 도구는 권한을 하나씩 확인하고, 그 표시를 보정하는 업데이트(v14466)로만 바꿔 설치한다.
+    RC8 도구와 RC4 팩으로 v14464·v32를 설치한 SD에 새 묶음을 덮어쓴 상황을 실제 배포 팩으로 돈다.
+    `restore`는 설치된 타이틀의 내용을 내주지 않는 본체에서 복원 팩 묶음까지 푼 경우다."""
+    real = real_plaza()
+    old_pack = WORKSPACE / "build" / "tool-rs" / "packs-rc4" / "plaza-update-v14464.k3k"
+    if not old_pack.is_file():
+        pytest.skip("RC4의 업데이트 팩(workspace/build/tool-rs/packs-rc4) 없음")
+    world = plaza_world(rust_host, tmp_path, real, restore=False)
+    index = world.package / "index.txt"
+
+    def with_save(text: str) -> str:
+        # 실제 색인처럼 광장 세이브 묶음을 단다(권한 판정은 광장 항목에만 있다)
+        assert text.count("\nw ") == 2
+        return text.replace("\nw ", "\ny plaza\nw ", 1) + f"Y plaza {BASE:016X} 00020278 00000278 엇갈림 Mii 광장 세이브\n"
+
+    index.write_text(with_save(PLAZA_INDEX_RC8), encoding="utf-8", newline="\n")
+    for name, data in (("system/00020278/meet.dat", b"plaza system save"), ("extdata/00000278/user/a.bin", bytes(range(200)))):
+        path = world.console / "saves" / name
+        path.parent.mkdir(parents=True)
+        path.write_bytes(data)
+    shutil.copyfile(old_pack, world.sd / "k3ee" / "packs" / old_pack.name)
+    stock = {UPDATE: install_from_cia(world, real["update"]), DLC: install_from_cia(world, real["dlc"])}
+    resources = world.sd / "cias" / "k3ee-resources"
+    resources.mkdir(parents=True)
+    for name in ("jpn_update", "jpn_dlc"):
+        try:
+            os.link(real[name], resources / real[name].name)
+        except OSError:
+            shutil.copyfile(real[name], resources / real[name].name)
+    first = world.run("forge-install", "plaza")
+    assert forge_line(first, "plaza") == "done" and world.version(UPDATE) == 14464 and world.version(DLC) == 32
+    dlc_dir = world.console / "titles" / "S" / f"{DLC:016X}"
+    dlc_before = {path.name: path.read_bytes() for path in (dlc_dir / "romfs").iterdir()}
+    (world.console / "saves" / "system" / "00020278" / "meet.dat").write_bytes(b"played the late games")
+    saves = {path.relative_to(world.console).as_posix(): path.read_bytes() for path in (world.console / "saves").rglob("*") if path.is_file()}
+    backups = sorted(path.name for path in (world.sd / "k3ee" / "save-backup" / "plaza").iterdir())
+    assert len(saves) == 2 and len(backups) == 1
+
+    # 새 도구(색인). 목록 둘은 첫 티켓의 표시만, 개별 권한은 12개 모두
+    index.write_text(with_save(PLAZA_INDEX), encoding="utf-8", newline="\n")
+    assert forge_line(world.run("status"), "plaza") == "done"            # 목록이 권한을 다 보여 주는 본체는 v14464 그대로 설치됨이다
+    for name in ("plaza-masks", "plaza-find"):
+        (dlc_dir / name).write_bytes(bytes([0xFF, 0x1F, 0x01, 0x00]))
+    (dlc_dir / "plaza-rights").write_bytes(bytes([0xFE, 0x1F]))
+    if restore:
+        (world.console / "deny-content").mkdir()
+        for tid in (UPDATE, DLC):
+            (world.console / "deny-content" / f"{tid:016X}").write_bytes(b"")
+        assert len(add_restore_packs(world, real)) == 3
+    plan = world.run("forge-plan", "plaza")
+    state = next(line for line in plan.stdout.splitlines() if line.startswith("forge plaza "))
+    assert forge_line(plan, "plaza") == "partial" and "v14464" in state and "열지 말고" in state and "손보기" in state and "v14466" in state, state
+    assert "problem " not in plan.stdout and "업데이트 v14464 → v14466" in plan.stdout and "추가 콘텐츠: 이미 설치됨" in plan.stdout, plan.stdout
+    done = world.run("forge-install", "plaza")
+    assert forge_line(done, "plaza") == "done", done.stdout
+    assert "설치: 업데이트 v14466" in done.stdout and "설치: 추가 콘텐츠" not in done.stdout
+    assert world.version(UPDATE) == 14466 and world.version(DLC) == 32
+    assert {path.name: path.read_bytes() for path in (dlc_dir / "romfs").iterdir()} == dlc_before
+    # 진행 중인 세이브는 그대로고, 설치 전 백업도 처음 것 하나뿐이다
+    assert {name: (world.console / name).read_bytes() for name in saves} == saves
+    assert sorted(path.name for path in (world.sd / "k3ee" / "save-backup" / "plaza").iterdir()) == backups
+    # 설치된 실행 코드가 만들어 둔 v14466 CIA의 것이다(팩이 그 CIA를 바이트까지 다시 만든다)
+    built = WORKSPACE / "build" / "plaza-rights" / "report.json"
+    if built.is_file():
+        assert real["report"]["update"]["output_sha256"] == json.loads(built.read_text(encoding="utf-8"))["sha256"]
+
+    back = world.run("forge-rollback", "plaza")
+    assert forge_line(back, "plaza") == "ready", back.stdout
+    assert world.version(UPDATE) == 9216 and world.version(DLC) == 0
+    for tid, placed in stock.items():
+        for content, data in placed.items():
+            assert world.romfs(tid, content) == data, (f"{tid:016X}", content)
 
 
 @pytest.mark.parametrize("strict", [False, True])

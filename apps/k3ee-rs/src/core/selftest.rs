@@ -224,8 +224,19 @@ pub fn run(sd: &str, pkg: &Package, plat: &mut dyn Plat, head: &[String], stamp:
                 let masks = check.result();
                 match masks {
                     Some(p) => out.push(format!("광장 설치 {}/13 ({:04X}) / 선택 자료 권한 {}/12 ({:04X})",
-                        p.files.count_ones(), p.files, (p.rights & !1).count_ones(), p.rights)),
+                        p.files.count_ones(), p.files, p.rights_count(), p.rights)),
                     None => out.push("광장 세부 목록 미확인(버전만 확인)".into()),
+                }
+                // 목록의 권한 표시는 첫 티켓만 반영한다(T112). 권한이 다 있어도 표시가 모자라면 그 표시를 보정하는 업데이트가 있어야 한다.
+                let behind = masks.is_some_and(|p| p.behind());
+                let old_update = forge.items.iter().filter(|i| super::forge::is_update(i))
+                    .find(|i| plat.title_version(i.media, i.tid) != Some(i.version));
+                if behind {
+                    out.push("목록의 권한 표시가 모자람: 이 타이틀의 다른 티켓이 앞에 있음. 개별 권한은 12/12".into());
+                    out.push(match old_update {
+                        Some(i) => format!("{} v{} 필요: 그 전에는 광장을 열지 마세요(만들어 설치·손보기).", i.label, i.version),
+                        None => "설치된 업데이트가 목록 표시를 보정함".into(),
+                    });
                 }
                 // AM의 설치/권한 정보와 FS의 실제 자료 읽기를 분리한다. 읽기 실패로 재설치하지 않는다.
                 let mut readable = 0;
@@ -234,7 +245,7 @@ pub fn run(sd: &str, pkg: &Package, plat: &mut dyn Plat, head: &[String], stamp:
                     let bit = 1 << index;
                     let file = masks.map_or("설치 미확인", |p| if p.files & bit != 0 { "설치됨" } else { "누락" });
                     let rights = if index == 0 { "공통" } else {
-                        masks.map_or("권한 미확인", |p| if p.rights & bit != 0 { "권한 확인" } else { "권한 미확인" })
+                        masks.map_or("권한 미확인", |p| if p.entitled() || p.rights & bit != 0 { "권한 확인" } else { "권한 미확인" })
                     };
                     let sample = match plat.content_open(item.media, item.tid, index as u16) {
                         Ok(mut reader) => if super::cia_resource::sample_readable(&mut *reader, path) {
@@ -248,9 +259,10 @@ pub fn run(sd: &str, pkg: &Package, plat: &mut dyn Plat, head: &[String], stamp:
                 out.push(format!("광장 RomFS 표본 읽기 {readable}/13"));
                 let details = masks.map_or_else(
                     || "자료·권한 미확인".to_string(),
-                    |p| format!("자료 {}/13 · 권한 {}/12", p.files.count_ones(), (p.rights & !1).count_ones()),
+                    |p| format!("자료 {}/13 · 권한 {}/12", p.files.count_ones(), p.rights_count()),
                 );
-                let warning = if !ticket || readable != super::forge::PLAZA_SAMPLES.len() || !masks.is_some_and(|p| p.problem().is_none()) {
+                let warning = if !ticket || readable != super::forge::PLAZA_SAMPLES.len() || !masks.is_some_and(|p| p.problem().is_none())
+                    || (behind && old_update.is_some()) {
                     " (점검 필요)"
                 } else {
                     ""

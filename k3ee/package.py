@@ -275,7 +275,11 @@ def family_of(config: dict, known_ids: set[str]) -> dict[str, tuple[str, str]]:
 
 
 def _tool_lines(config: dict, dev: bool = False) -> list[str]:
-    """본체 도구(apps/k3ee-rs)의 색인 끝부분: 설명서 진행도와 ｢만들어 설치｣ 항목(C·s·n·B·m·X·y·w·u 줄)."""
+    """본체 도구(apps/k3ee-rs)의 색인 끝부분: 설명서 진행도와 ｢만들어 설치｣ 항목(C·s·n·B·m·X·y·w·p·u 줄).
+
+    `p <버전> …`은 바로 앞 w 항목에서 이전 판 도구가 설치하던 번호다(`older`). 설치된 것으로 받되,
+    목표판이 있어야 하는 본체에서는 목표판으로 다시 만든다(docs/TESTING.md T112).
+    """
     release = config["release"]
     lines = [_manual_progress(release["manuals"], "!")]
     save_ids = {save["id"] for save in config.get("save_backups", [])}
@@ -297,6 +301,11 @@ def _tool_lines(config: dict, dev: bool = False) -> list[str]:
             if not 1 <= version <= 65535 or not 0 <= alt <= 65535 or not 0 <= item.get("official", 0) <= 65535:
                 raise BuildError(f"{forge['id']}: 버전이 범위를 벗어났습니다.")
             lines.append(f"w {item['title_id'].upper()} {_media(item['media'])} {version} {alt} {_one_line(item['label'])}")
+            older = item.get("older", [])
+            if older:
+                if any(not 1 <= old < version for old in older) or len(set(older)) != len(older) or alt in older:
+                    raise BuildError(f"{forge['id']}: 이전 판 번호(older)는 목표 버전보다 작고 겹치지 않아야 합니다.")
+                lines.append("p " + " ".join(str(old) for old in older))
             if "official" in item:            # 되돌릴 때 설치할 정발 버전(없으면 지우기만 한다)
                 lines.append(f"u {item['official']}")
     return lines
